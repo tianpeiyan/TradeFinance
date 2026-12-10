@@ -1,36 +1,12 @@
+import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, toAmount, toCnyCents, today } from './money.mjs';
+import { createPurchasing } from './purchase-payment.mjs';
+
+export { currencies, today } from './money.mjs';
+
 export const roles = Object.freeze({ owner: '老板', employeeA: '员工A', employeeB: '员工B' });
 export const customerTypes = Object.freeze({ customer: '客户', supplier: '供应商', forwarder: '货代', other: '其他' });
-export const currencies = Object.freeze(['CNY', 'USD', 'EUR', 'HKD', 'GBP']);
 export const saleStatuses = Object.freeze({ draft: '草稿', pending: '待审批', approved: '通过', rejected: '已驳回' });
 
-const rateScale = 1_000_000n;
-// Preserve the smallest accepted decimal unit when converting the stored amount for display.
-const safeLimit = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 2));
-const todayFormat = new Intl.DateTimeFormat('sv-SE');
-
-export const today = () => todayFormat.format(new Date());
-const clean = (value) => String(value ?? '').trim();
-
-function requiredText(value, message) {
-  const result = clean(value);
-  if (!result) throw new Error(message);
-  return result;
-}
-
-function decimalUnits(value, decimals, label, { allowZero = false } = {}) {
-  const input = clean(value);
-  if (!input) throw new Error('请填写' + label + '。');
-  const parts = /^(\d*)(?:\.(\d+))?$/.exec(input);
-  if (!parts || (parts[2]?.length ?? 0) > decimals) {
-    throw new Error(label + (allowZero ? '必须为非负数' : '必须大于 0') + '，最多 ' + decimals + ' 位小数。');
-  }
-  const units = BigInt(parts[1] + (parts[2] ?? '').padEnd(decimals, '0'));
-  if ((!allowZero && units === 0n) || units > safeLimit) throw new Error(label + '超出可录入范围。');
-  return units;
-}
-
-const toAmount = (cents) => Number(cents) / 100;
-const roundRatio = (numerator, denominator) => (numerator + denominator / 2n) / denominator;
 const financials = (cents) => ({
   effectiveContractAmount: toAmount(cents),
   actualReceipts: 0,
@@ -133,6 +109,10 @@ export function createSession() {
       throw new Error('已有销售订单引用该客户，无法更改类型。');
     }
 
+    if (previous && type !== previous.type && purchasing.usesParty(id)) {
+      throw new Error('已有采购合同或付款申请引用该往来对象，无法更改类型。');
+    }
+
     const code = clean(input.code);
     if (code && [...customers.values()].some((customer) =>
       customer.id !== id && customer.code.toUpperCase() === code.toUpperCase())) {
@@ -156,21 +136,11 @@ export function createSession() {
     }
 
     const currency = input.currency ?? 'CNY';
-    if (!currencies.includes(currency)) throw new Error('请选择支持的币种。');
     const cents = decimalUnits(input.amount, 2, '合同金额');
-    const rateUnits = decimalUnits(input.rate ?? (currency === 'CNY' ? 1 : ''), 6, '人民币汇率');
-    if (currency === 'CNY' && rateUnits !== rateScale) throw new Error('人民币合同的汇率应为 1。');
-
-    // Round the converted amount to the nearest fen before totaling approved contracts.
-    const cnyCents = roundRatio(cents * rateUnits, rateScale);
+    const rateUnits = exchangeRate(currency, input.rate);
+    const cnyCents = toCnyCents(cents, rateUnits);
     if (cnyCents > safeLimit) throw new Error('折算金额超出可录入范围。');
-
-    const date = input.date || today();
-    const timestamp = Date.parse(date);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(timestamp) ||
-      new Date(timestamp).toISOString().slice(0, 10) !== date) {
-      throw new Error('请填写有效的合同日期。');
-    }
+    const date = checkedDate(input.date || today(), '合同日期');
 
     const agreement = advanceAgreement(input.amount, input);
     const summary = saleItemSummary(input.amount, input.items ?? []);
@@ -220,7 +190,14 @@ export function createSession() {
     transition(sale, status, reason);
   }
 
+  const purchasing = createPurchasing({
+    getRole: () => currentRole, requireOwner, readSale,
+    getCustomer: (id) => customers.get(id), transition,
+    nextId: (prefix) => prefix + '-' + nextId++,
+  });
+
   return {
+    ...purchasing.operations,
     get role() { return currentRole; },
     setRole(role) {
       if (!Object.hasOwn(roles, role)) throw new Error('未知身份。');
@@ -250,16 +227,17 @@ export function createSession() {
       requireOwner();
       return [...sales.values()].filter((sale) => sale.status === 'pending').map(saleSnapshot);
     },
-    getFinancials() {
+    getFinancials(filters) {
       requireOwner();
-      return financials(approvedTotal());
+      return { ...financials(approvedTotal()), ...purchasing.companyFinancials(filters) };
     },
     getOrderFinancials(id) {
       requireOwner();
       const sale = readSale(id);
-      return financials(sale.status === 'approved' ? sale.cnyCents : 0n);
+      return { ...financials(sale.status === 'approved' ? sale.cnyCents : 0n), ...purchasing.orderFinancials(id) };
     },
     reset() {
+      purchasing.reset();
       customers.clear();
       sales.clear();
       currentRole = 'owner';
