@@ -1,0 +1,65 @@
+{
+  "A": {
+    "contract": 100000,
+    "procurements": [
+      50000,
+      10000
+    ],
+    "shipment": 95000,
+    "customerCharge": 3000,
+    "receivable": 98000,
+    "receipts": [
+      30000,
+      68000
+    ],
+    "goodsPaid": 60000,
+    "directPaid": 8000,
+    "afterSalesPaid": 1000,
+    "refundDivisor": 1.13,
+    "refundMultiplier": 0.13,
+    "theoreticalRefund": 6902.65,
+    "actualRefund": 6000,
+    "savedResult": 35000,
+    "laterAfterSalesPaid": 2000,
+    "updatedResult": 33000
+  },
+  "B": {
+    "receipt": 100000,
+    "allocations": [
+      30000,
+      50000
+    ],
+    "unallocated": 20000,
+    "unallocatedAfterReversal": 70000,
+    "application": 50000,
+    "details": [
+      20000,
+      30000
+    ],
+    "payments": [
+      30000,
+      20000
+    ],
+    "firstPaymentAllocation": [
+      20000,
+      10000
+    ],
+    "indirectPaid": 1000,
+    "companyPaid": 51000
+  },
+  "FX": {
+    "receivableUSD": 10000,
+    "receivableRate": 6.7,
+    "receivableCNY": 67000,
+    "receiptsUSD": [
+      3000,
+      7000
+    ],
+    "rates": [
+      6.75,
+      6.85
+    ],
+    "receiptsCNY": 68200,
+    "outstandingUSD": 0
+  }
+}
