@@ -26,7 +26,7 @@ npm exec -- playwright install chromium
 npm exec -- playwright test --config=acceptance/playwright.config.cjs
 ```
 
-浏览器测试自行启动开发服务器，执行前请释放 4173 端口。CI 的 `demo-gate` 上传 Playwright HTML 报告。
+本地和 CI 的浏览器测试默认使用 Playwright 配套的 Chromium Headless Shell。首次运行或升级 Playwright 后，请执行上面的浏览器安装命令。浏览器测试自行启动开发服务器，执行前请释放 4173 端口。CI 的 `demo-gate` 上传 Playwright HTML 报告。
 
 ## 项目资料
 
