@@ -1,8 +1,8 @@
 import './style.css';
-import { createSession } from './demo-session.mjs';
+import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
 import {
-  customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo,
-  orderDetails, reviewDialog, saleForm, salesPage, shell, upcoming, workbench,
+  customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
+  orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, upcoming, workbench,
 } from './views.mjs';
 
 const session = createSession();
@@ -136,12 +136,52 @@ function saveCustomer(form, input) {
   finish(id ? '客户资料已更新。' : '客户已保存，可在销售订单中引用。', 'customers');
 }
 
+function saleItems(form) {
+  return Array.from(form.querySelectorAll('[data-sale-item]'), (row) => ({
+    name: row.querySelector('[name="itemName"]').value,
+    quantity: row.querySelector('[name="itemQuantity"]').value,
+    amount: row.querySelector('[name="itemAmount"]').value,
+  }));
+}
+
+function updateAdvanceFields(form) {
+  const { amount, advanceBasis, advanceRate, advanceAmount } = form.elements;
+  const byAmount = advanceBasis.value === 'amount';
+  advanceRate.readOnly = byAmount;
+  advanceAmount.readOnly = !byAmount;
+  const calculatedField = byAmount ? advanceRate : advanceAmount;
+
+  try {
+    const agreement = advanceAgreement(amount.value, {
+      advanceBasis: advanceBasis.value, advanceRate: advanceRate.value, advanceAmount: advanceAmount.value,
+    });
+    calculatedField.value = agreement[calculatedField.name] ?? '';
+  } catch {
+    calculatedField.value = '';
+  }
+}
+
+function updateItemSummary(form) {
+  const total = form.querySelector('[data-item-total]');
+  const mismatch = form.querySelector('[data-item-mismatch]');
+  try {
+    const summary = saleItemSummary(form.elements.amount.value, saleItems(form));
+    total.hidden = summary.itemTotal === null;
+    total.textContent = total.hidden ? '' : '明细合计 ' + money(summary.itemTotal, form.elements.currency.value);
+    mismatch.hidden = !summary.itemTotalMismatch;
+  } catch {
+    total.hidden = true;
+    total.textContent = '';
+    mismatch.hidden = true;
+  }
+}
+
 function saveSale(form, data, intent) {
   const id = form.dataset.id;
   const indicesToRemove = new Set(data.getAll('removeAttachment'));
   const existing = id ? session.getSale(id).attachments.filter((_, index) => !indicesToRemove.has(String(index))) : [];
   const input = {
-    ...Object.fromEntries(data), attachments: [...existing, ...form.elements.attachments.files],
+    ...Object.fromEntries(data), attachments: [...existing, ...form.elements.attachments.files], items: saleItems(form),
   };
   const submit = intent === 'submit';
   if (id) session.updateSale(id, input, { submit });
@@ -175,6 +215,19 @@ const actions = {
   },
   'new-sale': () => showSaleForm(),
   'edit-sale': (button) => showSaleForm(button.dataset.id),
+  'add-sale-item'(button) {
+    const list = button.form.querySelector('[data-sale-items]');
+    list.insertAdjacentHTML('beforeend', saleItemRow());
+    list.lastElementChild.querySelector('input').focus();
+  },
+  'remove-sale-item'(button) {
+    const form = button.form;
+    const row = button.closest('[data-sale-item]');
+    const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+    row.remove();
+    updateItemSummary(form);
+    (neighbor?.querySelector('input') ?? form.querySelector('[data-action="add-sale-item"]')).focus();
+  },
   'review': (button) => openReview(button.dataset.id),
   'show-rejection': showRejectionField,
   'close-dialog': closeDialog,
@@ -210,7 +263,16 @@ document.addEventListener('change', (event) => {
     const rate = event.target.form.elements.rate;
     rate.readOnly = event.target.value === 'CNY';
     rate.value = rate.readOnly ? '1' : '';
+    updateItemSummary(event.target.form);
   }
+  if (event.target.matches('[name="advanceBasis"]')) updateAdvanceFields(event.target.form);
+});
+
+dialog.addEventListener('input', ({ target }) => {
+  const form = target.form;
+  if (form?.dataset.form !== 'save-sale') return;
+  if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
+  if (target.name === 'amount' || target.closest('[data-sale-item]')) updateItemSummary(form);
 });
 
 document.addEventListener('submit', (event) => {
