@@ -1,5 +1,6 @@
 import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, toAmount, toCnyCents, today } from './money.mjs';
 import { createPurchasing } from './purchase-payment.mjs';
+import { createShipping } from './shipment-receivables.mjs';
 
 export { currencies, today } from './money.mjs';
 
@@ -190,14 +191,13 @@ export function createSession() {
     transition(sale, status, reason);
   }
 
-  const purchasing = createPurchasing({
-    getRole: () => currentRole, requireOwner, readSale,
-    getCustomer: (id) => customers.get(id), transition,
-    nextId: (prefix) => prefix + '-' + nextId++,
-  });
+  const documentContext = { getRole: () => currentRole, requireOwner, readSale, nextId: (prefix) => prefix + '-' + nextId++ };
+  const purchasing = createPurchasing({ ...documentContext, getCustomer: (id) => customers.get(id), transition });
+  const shipping = createShipping(documentContext);
 
   return {
     ...purchasing.operations,
+    ...shipping.operations,
     get role() { return currentRole; },
     setRole(role) {
       if (!Object.hasOwn(roles, role)) throw new Error('未知身份。');
@@ -229,15 +229,16 @@ export function createSession() {
     },
     getFinancials(filters) {
       requireOwner();
-      return { ...financials(approvedTotal()), ...purchasing.companyFinancials(filters) };
+      return { ...financials(approvedTotal()), ...purchasing.companyFinancials(filters), ...shipping.financials() };
     },
     getOrderFinancials(id) {
       requireOwner();
       const sale = readSale(id);
-      return { ...financials(sale.status === 'approved' ? sale.cnyCents : 0n), ...purchasing.orderFinancials(id) };
+      return { ...financials(sale.status === 'approved' ? sale.cnyCents : 0n), ...purchasing.orderFinancials(id), ...shipping.financials(id) };
     },
     reset() {
       purchasing.reset();
+      shipping.reset();
       customers.clear();
       sales.clear();
       currentRole = 'owner';

@@ -313,3 +313,17 @@ label.check-label { display: flex; align-items: center; gap: 6px; padding-block:
 .plain-list { padding-inline-start: 18px; }
 .plain-list strong { margin-inline-start: 5px; }
 .dashboard-filters { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 15px; }
+
+.document-section { margin-top: 16px; }
+.metrics.shipment-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.receivable-adjustments { display: grid; gap: 9px; margin-bottom: 8px; }
+.receivable-adjustment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; align-items: end; }
+.source-choices, .reference-links { list-style: none; padding: 0; margin: 0; }
+.source-choices > li + li { border-top: 1px solid var(--border); }
+.source-choices label { align-items: start; overflow-wrap: anywhere; }
+.source-choices label input { margin-top: 4px; }
+.reference-links { display: grid; gap: 5px; margin-top: 5px; }
+@media (max-width: 480px) {
+  .receivable-adjustment { grid-template-columns: minmax(95px, 1fr) minmax(0, 2fr); }
+  .receivable-adjustment > button { grid-column: 2; justify-self: end; }
+}

@@ -1,4 +1,6 @@
 import './style.css';
+import { receivableDetails, receivablesPage, shipmentDetails, shipmentsPage } from './shipping-views.mjs';
+import { createShippingUi } from './shipping-ui.mjs';
 import { paymentDetails, paymentsPage, procurementReview, purchaseDetails, purchasingPage } from './purchasing-views.mjs';
 import { createPurchasingUi } from './purchasing-ui.mjs';
 import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
@@ -19,6 +21,8 @@ const detailPages = {
   sales: { title: '订单详情', read: session.getSale },
   purchasing: { title: '采购详情', read: session.getPurchase },
   payments: { title: '付款申请详情', read: session.getPaymentApplication },
+  shipping: { title: '出运详情', read: session.getShipment },
+  receivables: { title: '结汇详情', read: session.getReceivable },
 };
 
 function routeFromHash() {
@@ -69,6 +73,12 @@ function render() {
     case 'payments':
       html = route.document ? paymentDetails(session, route.document) : paymentsPage(session, activeFilters);
       break;
+    case 'shipping':
+      html = route.document ? shipmentDetails(session, route.document) : shipmentsPage(session, activeFilters);
+      break;
+    case 'receivables':
+      html = route.document ? receivableDetails(session, route.document) : receivablesPage(session, activeFilters);
+      break;
     default:
       html = upcoming(moduleInfo[route.page]);
   }
@@ -106,6 +116,8 @@ function showCustomerForm(id) {
 const documentTypes = {
   sale: { title: '销售审批', read: session.getSale, approve: session.approveSale, reject: session.rejectSale },
   purchase: { title: '采购审批', read: session.getPurchase, approve: session.approvePurchase, reject: session.rejectPurchase },
+  shipment: { read: session.getShipment },
+  receivable: { read: session.getReceivable },
   payment: { title: '付款审批', read: session.getPaymentApplication,
     approve: session.approvePaymentApplication, reject: session.rejectPaymentApplication },
 };
@@ -229,9 +241,12 @@ function reviewDocument(id, intent, reason) {
 }
 
 const procurement = createPurchasingUi(session, { openDialog, finish });
+const shipping = createShippingUi(session, { dialog, openDialog, finish });
+const documentForms = { ...procurement.forms, ...shipping.forms };
 
 const actions = {
   ...procurement.actions,
+  ...shipping.actions,
   'reset'() {
     session.reset();
     filters = {};
@@ -301,10 +316,12 @@ document.addEventListener('change', (event) => {
   }
   if (event.target.matches('[name="advanceBasis"]')) updateAdvanceFields(event.target.form);
   procurement.change(event.target);
+  shipping.change(event.target);
 });
 
 dialog.addEventListener('input', ({ target }) => {
   procurement.input(target);
+  shipping.input(target);
   const form = target.form;
   if (form?.dataset.form !== 'save-sale') return;
   if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
@@ -338,7 +355,7 @@ document.addEventListener('submit', (event) => {
         reviewDocument(form.dataset.id, intent, data.get('reason'));
         break;
       default:
-        procurement.forms[form.dataset.form]?.(form, data, intent);
+        documentForms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
     const message = form.querySelector('.form-error');
