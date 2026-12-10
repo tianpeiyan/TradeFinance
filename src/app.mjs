@@ -1,4 +1,6 @@
 import './style.css';
+import { paymentDetails, paymentsPage, procurementReview, purchaseDetails, purchasingPage } from './purchasing-views.mjs';
+import { createPurchasingUi } from './purchasing-ui.mjs';
 import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
 import {
   customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
@@ -13,19 +15,26 @@ let notice = '';
 let filters = {};
 let returnToSale = false;
 
-function routeFromHash() {
-  const [, page, saleId, extra] = location.hash.split('/');
-  if (!Object.hasOwn(moduleInfo, page) || extra || (saleId && page !== 'sales') ||
-    (page === 'dashboard' && session.role !== 'owner')) return { page: 'workbench' };
+const detailPages = {
+  sales: { title: '订单详情', read: session.getSale },
+  purchasing: { title: '采购详情', read: session.getPurchase },
+  payments: { title: '付款申请详情', read: session.getPaymentApplication },
+};
 
-  if (saleId) {
+function routeFromHash() {
+  const [, page, id, extra] = location.hash.split('/');
+  if (!Object.hasOwn(moduleInfo, page) || extra || (id && !Object.hasOwn(detailPages, page)) ||
+    (page === 'dashboard' && session.role !== 'owner')) return { page: 'workbench', title: '工作台' };
+
+  if (id) {
+    const detail = detailPages[page];
     try {
-      return { page, saleId, sale: session.getSale(saleId) };
+      return { page, id, title: detail.title, document: detail.read(id) };
     } catch {
-      return { page: 'sales' };
+      return { page, title: moduleInfo[page].title };
     }
   }
-  return { page };
+  return { page, title: moduleInfo[page].title };
 }
 
 function nameForCustomer(id) {
@@ -34,7 +43,7 @@ function nameForCustomer(id) {
 
 function render() {
   const route = routeFromHash();
-  const target = '#/' + route.page + (route.saleId ? '/' + route.saleId : '');
+  const target = '#/' + route.page + (route.id ? '/' + route.id : '');
   if (location.hash !== target) history.replaceState(null, '', target);
 
   const activeFilters = { query: '', type: '', status: '', createdBy: '', date: '', ...filters[route.page] };
@@ -44,22 +53,27 @@ function render() {
       html = workbench(session, nameForCustomer);
       break;
     case 'dashboard':
-      html = dashboard(session, nameForCustomer);
+      html = dashboard(session, nameForCustomer, activeFilters);
       break;
     case 'customers':
       html = customersPage(session.listCustomers(), activeFilters);
       break;
     case 'sales':
-      html = route.sale
-        ? orderDetails(session, route.sale, nameForCustomer(route.sale.customerId))
+      html = route.document
+        ? orderDetails(session, route.document, nameForCustomer(route.document.customerId))
         : salesPage(session, nameForCustomer, activeFilters);
+      break;
+    case 'purchasing':
+      html = route.document ? purchaseDetails(session, route.document) : purchasingPage(session, activeFilters);
+      break;
+    case 'payments':
+      html = route.document ? paymentDetails(session, route.document) : paymentsPage(session, activeFilters);
       break;
     default:
       html = upcoming(moduleInfo[route.page]);
   }
   app.innerHTML = shell(session, route, html, notice);
-  const pageTitle = route.saleId ? '订单详情' : moduleInfo[route.page].title;
-  document.title = pageTitle + ' · 外贸财务';
+  document.title = route.title + ' · 外贸财务';
 }
 
 function openDialog(title, content) {
@@ -89,9 +103,23 @@ function showCustomerForm(id) {
   openDialog(id ? '编辑客户资料' : '新建客户', customerForm(customer));
 }
 
+const documentTypes = {
+  sale: { title: '销售审批', read: session.getSale, approve: session.approveSale, reject: session.rejectSale },
+  purchase: { title: '采购审批', read: session.getPurchase, approve: session.approvePurchase, reject: session.rejectPurchase },
+  payment: { title: '付款审批', read: session.getPaymentApplication,
+    approve: session.approvePaymentApplication, reject: session.rejectPaymentApplication },
+};
+
+function typeFor(id) {
+  return documentTypes[id.split('-')[0]];
+}
+
 function openReview(id) {
-  const sale = session.getSale(id);
-  if (sale.reviewable) openDialog('销售审批', reviewDialog(session, sale, nameForCustomer(sale.customerId)));
+  const type = typeFor(id);
+  const doc = type.read(id);
+  if (!doc.reviewable) return;
+  const content = doc.customerId ? reviewDialog(session, doc, nameForCustomer(doc.customerId)) : procurementReview(session, doc);
+  openDialog(type.title, content);
 }
 
 function showRejectionField() {
@@ -104,8 +132,10 @@ function showRejectionField() {
   reason.focus();
 }
 
-function downloadAttachment(id, index) {
-  const file = session.getSale(id).attachments[Number(index)];
+function downloadAttachment({ id, index, record }) {
+  const doc = typeFor(id).read(id);
+  const source = record ? doc.records.find((actual) => actual.id === record) : doc;
+  const file = source?.attachments[Number(index)];
   if (!file) return;
 
   const href = URL.createObjectURL(file);
@@ -191,13 +221,17 @@ function saveSale(form, data, intent) {
   finish(message, id ? 'sales/' + id : 'sales');
 }
 
-function reviewSale(id, intent, reason) {
-  if (intent === 'reject') session.rejectSale(id, reason);
-  else session.approveSale(id);
-  finish(intent === 'reject' ? '销售订单已驳回，申请人可查看原因。' : '审批通过，合同已计入有效合同金额。');
+function reviewDocument(id, intent, reason) {
+  const type = typeFor(id);
+  if (intent === 'reject') type.reject(id, reason);
+  else type.approve(id);
+  finish(intent === 'reject' ? '申请已驳回，申请人可查看原因。' : '审批通过。');
 }
 
+const procurement = createPurchasingUi(session, { openDialog, finish });
+
 const actions = {
+  ...procurement.actions,
   'reset'() {
     session.reset();
     filters = {};
@@ -231,11 +265,11 @@ const actions = {
   'review': (button) => openReview(button.dataset.id),
   'show-rejection': showRejectionField,
   'close-dialog': closeDialog,
-  'download': (button) => downloadAttachment(button.dataset.id, button.dataset.index),
+  'download': (button) => downloadAttachment(button.dataset),
   'clear-filters'() {
     delete filters[routeFromHash().page];
     render();
-    document.querySelector('.filters input').focus();
+    document.querySelector('.filters input')?.focus();
   },
 };
 
@@ -263,12 +297,14 @@ document.addEventListener('change', (event) => {
     const rate = event.target.form.elements.rate;
     rate.readOnly = event.target.value === 'CNY';
     rate.value = rate.readOnly ? '1' : '';
-    updateItemSummary(event.target.form);
+    if (event.target.form.dataset.form === 'save-sale') updateItemSummary(event.target.form);
   }
   if (event.target.matches('[name="advanceBasis"]')) updateAdvanceFields(event.target.form);
+  procurement.change(event.target);
 });
 
 dialog.addEventListener('input', ({ target }) => {
+  procurement.input(target);
   const form = target.form;
   if (form?.dataset.form !== 'save-sale') return;
   if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
@@ -284,7 +320,7 @@ document.addEventListener('submit', (event) => {
 
   if (form.dataset.form.startsWith('filter-')) {
     const page = form.dataset.form.slice('filter-'.length);
-    filters[page] = { ...Object.fromEntries(data), query: data.get('query').trim() };
+    filters[page] = { ...Object.fromEntries(data), query: data.get('query')?.trim() ?? '' };
     render();
     document.querySelector('.filters input').focus();
     return;
@@ -298,9 +334,11 @@ document.addEventListener('submit', (event) => {
       case 'save-sale':
         saveSale(form, data, intent);
         break;
-      case 'review-sale':
-        reviewSale(form.dataset.id, intent, data.get('reason'));
+      case 'review-document':
+        reviewDocument(form.dataset.id, intent, data.get('reason'));
         break;
+      default:
+        procurement.forms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
     const message = form.querySelector('.form-error');
