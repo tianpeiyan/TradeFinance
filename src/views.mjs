@@ -1,6 +1,7 @@
 import { currencies, customerTypes, roles, saleStatuses, today } from './demo-session.mjs';
 import { action, approvalForm, badge, contractAttachments, dataList, e, heading, history, matches, metric, money, options, orderLink, panel, table, text } from './view-components.mjs';
 import { linkedPurchasing, workbenchPurchasing } from './purchasing-views.mjs';
+import { linkedShipping, workbenchShipping } from './shipping-views.mjs';
 
 export { escapeHtml, money } from './view-components.mjs';
 
@@ -13,11 +14,11 @@ const modules = [
     ['customers', '客户管理', '◎'],
     ['sales', '销售管理', '▤'],
     ['purchasing', '采购管理', '◇'],
-    ['shipping', '出运管理', '↗', '后续'],
+    ['shipping', '出运管理', '↗'],
     ['customs', '报关管理', '▱', '后置'],
   ]],
   ['财务管理', [
-    ['receivables', '结汇管理', '⇆', '后续'],
+    ['receivables', '结汇管理', '⇆'],
     ['receipts', '收款管理', '↓', '后续'],
     ['payments', '付款管理', '↑'],
     ['settlement', '出口结算', '◈', '后续'],
@@ -79,10 +80,10 @@ function salesTable(sales, customerName, emptyTitle, emptyDescription) {
 export function workbench(session, customerName) {
   const sales = session.listSales();
   if (session.role !== 'owner') {
-    return heading('工作台', '查看本人提交的合同与付款申请。', action('新建销售订单', 'new-sale', null, 'primary')) +
+    return heading('工作台', '查看本人提交的合同、交付记录及申请。', action('新建销售订单', 'new-sale', null, 'primary')) +
       panel('我的申请', '点击合同编号查看详情与处理记录。', salesTable(
         sales, customerName, '暂无销售申请', '可新建销售订单并提交审批。',
-      )) + workbenchPurchasing(session, customerName);
+      )) + workbenchShipping(session) + workbenchPurchasing(session, customerName);
   }
 
   const pending = session.pendingApprovals();
@@ -96,14 +97,14 @@ export function workbench(session, customerName) {
       <td>${badge(sale.status)}</td><td>${action('查看', 'review', sale.id)}</td>
     </tr>`), '暂无待审批订单', '员工提交销售合同后，待办将显示在这里。');
 
-  return heading('工作台', '集中审批销售、采购和付款申请，登记实际付款。') +
+  return heading('工作台', '集中处理审批、待付款与结汇确认。') +
     `<div class="metrics workbench-metrics">
       ${metric('待审批单据', pendingCount, '等待老板处理', null, 'pending-metric')}
       ${metric('已通过单据', documents.filter((sale) => sale.status === 'approved').length, '已可用于后续业务')}
       ${metric('已驳回单据', documents.filter((sale) => sale.status === 'rejected').length, '申请人可查看原因并修改')}
     </div>` +
     panel('销售审批待办', '在工作台直接核对合同金额、附件及审批依据。', pendingTable,
-      `<span class="count">${pending.length} 笔待处理</span>`) + workbenchPurchasing(session, customerName);
+      `<span class="count">${pending.length} 笔待处理</span>`) + workbenchShipping(session) + workbenchPurchasing(session, customerName);
 }
 
 function financialMetrics(financials) {
@@ -111,6 +112,13 @@ function financialMetrics(financials) {
     ${metric('有效合同金额', money(financials.effectiveContractAmount), '通过审批的销售合同 · CNY', 'effective-contract-amount', 'featured-metric')}
     ${metric('实际收款', money(financials.actualReceipts), '实际到账金额 · CNY', 'actual-receipts')}
     ${metric('实际付款', money(financials.actualPayments), '已登记付款本金 · CNY', 'actual-payments')}
+  </div>`;
+}
+
+function shippingMetrics(financials) {
+  return `<div class="metrics shipment-metrics">
+    ${metric('累计出运', money(financials.shippedAmount), '按出运单汇率折算 · CNY', 'shipped-amount')}
+    ${metric('确认应收', money(financials.receivableAmount), '按已确认结汇单汇率折算 · CNY', 'receivable-amount', 'featured-metric')}
   </div>`;
 }
 
@@ -123,21 +131,22 @@ export function dashboard(session, customerName, filters) {
     <tr><th scope="row">${orderLink(sale)}</th><td>${e(customerName(sale.customerId))}</td>
       <td>${e(sale.date)}</td><td class="number">${money(sale.amount, sale.currency)}</td>
       <td class="number">${money(sale.cnyAmount)}</td>
+      <td class="number">${money(finance.shippedAmount)}</td><td class="number">${money(finance.receivableAmount)}</td>
       <td class="number">${money(finance.payableGoods)}</td><td class="number">${money(finance.actualPayments)}</td></tr>`;
   });
   const dateFilters = `<form class="filters dashboard-filters" data-form="filter-dashboard">
     <label>实付起始日期<input name="from" type="date" value="${e(filters.from)}"></label>
     <label>实付截止日期<input name="to" type="date" value="${e(filters.to)}"></label>
     <button class="button secondary" type="submit">查询</button>${action('清除筛选', 'clear-filters', null, 'quiet')}</form>`;
-  return heading('财务看板', '公司资金按实付日期统计。合同及订单金额按会话内全周期统计。') +
-    dateFilters + financialMetrics(totals) +
+  return heading('财务看板', '公司资金按实付日期统计。合同、出运、确认应收及订单金额按会话全周期统计。') +
+    dateFilters + financialMetrics(totals) + shippingMetrics(totals) +
     `<div class="metrics">
       ${metric('有效采购应付', money(totals.payableGoods), '已审批采购合同 · CNY')}
       ${metric('已付间接费用', money(totals.indirectExpenses), '计入公司实际付款 · CNY')}
       ${metric('付款手续费', money(totals.paymentFees), '含手续费资金流出 ' + money(totals.cashPayments))}
     </div>` +
     panel('有效销售合同', '金额按合同记录的汇率折算为人民币。点击合同编号查看订单详情。', table(
-      ['合同编号', '客户', '合同日期', '原币金额', '折合人民币', '采购应付', '实际付款'], rows, '暂无有效合同', '销售合同通过审批后会纳入汇总。',
+      ['合同编号', '客户', '合同日期', '原币金额', '折合人民币', '累计出运', '确认应收', '采购应付', '实际付款'], rows, '暂无有效合同', '销售合同通过审批后会纳入汇总。',
     ));
 }
 
@@ -314,8 +323,11 @@ export function orderDetails(session, sale, customerName) {
   const edit = sale.editable ? action('编辑订单', 'edit-sale', sale.id, 'primary') : '';
   const review = sale.reviewable ? action('处理审批', 'review', sale.id, 'primary') : '';
   return '<a class="back-link" href="#/sales">← 返回销售管理</a>' +
-    heading('订单详情', '查看合同、采购与付款明细。', `<div class="heading-actions">${edit}${review}${action('新增采购', 'new-purchase-for-sale', sale.id, 'primary')}${action('申请付款', 'new-payment-for-sale', sale.id)}</div>`) +
-    (finance ? financialMetrics(finance) + `<div class="metrics">
+    heading('订单详情', '查看合同、交付、应收及付款明细。', `<div class="heading-actions">
+      ${edit}${review}${action('新增采购', 'new-purchase-for-sale', sale.id, 'primary')}${action('申请付款', 'new-payment-for-sale', sale.id)}
+      ${action('新增出运', 'shipment-from-sale', sale.id, 'primary')}${action('生成结汇', 'receivable-from-sale', sale.id)}
+    </div>`) +
+    (finance ? financialMetrics(finance) + shippingMetrics(finance) + `<div class="metrics">
       ${metric('采购应付', money(finance.payableGoods), '通过审批的采购合同 · CNY')}
       ${metric('已付货款', money(finance.actualGoodsPayments), '归属本订单的货款 · CNY')}
       ${metric('已付直接费用', money(finance.actualDirectExpenses), '归属本订单的费用 · CNY')}
@@ -325,7 +337,7 @@ export function orderDetails(session, sale, customerName) {
     `<div class="detail-panels">
       ${panel('合同附件', '点击文件名下载会话内保留的合同附件。', `<div class="panel-body">${contractAttachments(sale)}</div>`)}
       ${panel('审批记录', '查看提交和处理的历史记录。', `<div class="panel-body">${history(sale)}</div>`)}
-    </div>` + linkedPurchasing(session, sale.id, customerName);
+    </div>` + linkedShipping(session, sale.id) + linkedPurchasing(session, sale.id, customerName);
 }
 
 export function reviewDialog(session, sale, customerName) {
