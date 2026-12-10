@@ -1,0 +1,85 @@
+name: Demo CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  gate:
+    name: demo-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Baseline and public repository checks
+        run: python3 scripts/check_repo.py
+      - name: Prevent weakening established acceptance checks
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=MDTR --no-renames "$BASE" HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py > /tmp/changed-gates
+          if test -s /tmp/changed-gates; then
+            echo 'Existing independent gates changed; acceptance owner must handle separately.'
+            cat /tmp/changed-gates
+            exit 1
+          fi
+      - name: Determine application gate
+        id: mode
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ -f package.json && -f package-lock.json ]]; then
+            echo 'app=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT_NAME" == 'push' && ! -e package.json && ! -d src ]]; then
+            echo 'Bootstrap only: no application exists yet.'
+            echo 'app=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Application PR requires package.json and package-lock.json.'
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.mode.outputs.app == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        if: steps.mode.outputs.app == 'true'
+        run: npm ci
+      - name: Lint and type check
+        if: steps.mode.outputs.app == 'true'
+        run: |
+          npm run lint
+          if git ls-files '*.ts' '*.tsx' | grep -q .; then npm run typecheck; else npm run typecheck --if-present; fi
+      - name: Build
+        if: steps.mode.outputs.app == 'true'
+        run: npm run build
+      - name: Independent integration acceptance
+        if: steps.mode.outputs.app == 'true'
+        run: node --test acceptance/integration/*.test.mjs
+      - name: Install browser
+        if: steps.mode.outputs.app == 'true'
+        run: |
+          node -e "require.resolve('@playwright/test')"
+          npm exec -- playwright install --with-deps chromium
+      - name: Independent browser acceptance
+        if: steps.mode.outputs.app == 'true'
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
+      - name: Browser evidence
+        if: always() && steps.mode.outputs.app == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence
+          path: |
+            playwright-report/
+            acceptance/test-results/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
