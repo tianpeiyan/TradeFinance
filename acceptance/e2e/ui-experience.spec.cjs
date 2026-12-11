@@ -200,9 +200,54 @@ test('U1-01: return from an order restores the filtered long-list position and s
   await button(main(page), '查询').click();
   await expect(main(page).getByRole('link', { name: 'U1-EXCLUDED-ROW', exact: true })).toHaveCount(0);
   const source = main(page).getByRole('link', { name: 'U1-LONG-060', exact: true });
+  const rows = main(page).getByRole('link', { name: /^U1-LONG-\d{3}$/ });
+  let advancedPage = false;
+  // Public long-list contract: pagination exposes one enabled 下一页 button/link;
+  // continuous/virtual lists use the document or an ordinary overflow-y scroller.
+  // Reach the source through those controls, without assuming all 120 rows exist
+  // in the DOM. Sixteen advances bound both runtime and a broken/stuck control.
+  for (let step = 0; step < 16 && await source.count() === 0; step++) {
+    const next = main(page).getByRole('button', { name: '下一页', exact: true })
+      .or(main(page).getByRole('link', { name: '下一页', exact: true }));
+    expect(await next.count(), '下一页 must identify one unambiguous public control').toBeLessThanOrEqual(1);
+    if (await next.count() && await next.isVisible() && await next.isEnabled()) {
+      const previousRows = await rows.allTextContents();
+      await next.click();
+      await expect.poll(() => rows.allTextContents(), { message: 'next page changes the displayed records' }).not.toEqual(previousRows);
+      advancedPage = true;
+      continue;
+    }
+    await expect(rows.first()).toBeAttached();
+    const scroll = await rows.first().evaluate((element) => {
+      let container = element.parentElement;
+      while (container && container !== document.scrollingElement) {
+        const overflow = getComputedStyle(container).overflowY;
+        if (['auto', 'scroll'].includes(overflow) && container.scrollHeight > container.clientHeight + 1) break;
+        container = container.parentElement;
+      }
+      container ??= document.scrollingElement;
+      const isDocument = container === document.scrollingElement;
+      const rect = (isDocument ? element.closest('main') : container).getBoundingClientRect();
+      const top = isDocument ? 0 : Math.max(0, rect.top);
+      const bottom = isDocument ? innerHeight : Math.min(innerHeight, rect.bottom);
+      return {
+        x: Math.max(1, Math.min(innerWidth - 1, rect.left + rect.width / 2)),
+        y: top + (bottom - top) * 0.7,
+        delta: Math.min(640, Math.max(220, container.clientHeight * 0.8)),
+        canAdvance: container.scrollTop < container.scrollHeight - container.clientHeight - 1,
+      };
+    });
+    expect(scroll.canAdvance, 'the source must be reachable by pagination or normal scrolling').toBe(true);
+    await page.mouse.move(scroll.x, scroll.y);
+    await page.mouse.wheel(0, scroll.delta);
+    // Let a standard virtual list respond to the actual wheel event before the
+    // next bounded attempt; this does not invoke its renderer or read its state.
+    await page.waitForTimeout(100);
+  }
+  await expect(source, 'reach a non-first-screen source through the public list UI').toHaveCount(1);
   await source.scrollIntoViewIfNeeded();
   const before = await sourcePosition(source);
-  expect(before.scrolled, 'the return must be tested away from the first screen').toBe(true);
+  expect(advancedPage || before.scrolled, 'the return must be tested on a later page or away from the first screen').toBe(true);
   await source.click();
   await expect(main(page).getByRole('heading', { name: '订单详情', exact: true })).toBeVisible();
   await main(page).getByRole('link', { name: /返回销售管理/ }).click();
