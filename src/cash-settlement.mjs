@@ -1,0 +1,147 @@
+import { checkedDate, clean, decimalUnits, requiredText, roundRatio, sumCents, toAmount, withinRange } from './money.mjs';
+import { cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
+
+function signedAmount(input, label) {
+  const amount = clean(input);
+  const units = decimalUnits(amount.replace(/^[+-]/, ''), 2, label);
+  return amount.startsWith('-') ? -units : units;
+}
+
+const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
+const cnyFor = (items, key, value) => cnyTotal(items.filter((item) => item[key] === value));
+
+function totalAmount(cents) {
+  withinRange(cents < 0n ? -cents : cents, '结算金额超出可统计范围。');
+  return toAmount(cents);
+}
+
+export function createSettlements({ getRole, requireOwner, readSale, nextId, sourceRevision }, ledger, purchasing, shipping) {
+  const versions = new Map();
+
+  function draft(saleId, input) {
+    const sale = readSale(saleId);
+    const taxDivisor = decimalUnits(input.taxDivisor ?? '1.13', 6, '退税除数');
+    const taxMultiplier = decimalUnits(input.taxMultiplier ?? '0.13', 6, '退税乘数', { allowZero: true });
+    const { includedUncollected = [], adjustments = [] } = input;
+    if (!Array.isArray(includedUncollected) || !Array.isArray(adjustments)) throw new Error('请核对纳入明细及核算调整。');
+    const order = ledger.orderSources(saleId);
+
+    const seen = new Set();
+    const included = includedUncollected.map((item) => {
+      const reason = requiredText(item.reason, '请填写未归集款项的纳入依据。');
+      const amount = decimalUnits(item.amount, 2, '纳入金额');
+      const share = order.byId.get(item.fundAllocationId);
+      if (!share || seen.has(share.id)) throw new Error('请选择本订单未归集来源，每条分配只能选择一次。');
+      const applied = ledger.activeCollectionsFor(share.id);
+      if (amount > cashBalance(share, applied).amountCents) throw new Error('纳入金额超过该来源的待归集余额。');
+      const slice = cashSlice(share, applied, amount);
+      seen.add(share.id);
+      return { share, slice, reason };
+    });
+    const entries = adjustments.map((item) => ({
+      amountCents: signedAmount(item.amount, '核算调整金额'),
+      reason: requiredText(item.reason, '请填写独立核算调整的原因。'), attachments: copyAttachments(item),
+    }));
+    const adjustment = sumCents(entries, (item) => item.amountCents);
+    const applied = [
+      ...order.formal.map((item) => ({ share: order.byId.get(item.fundAllocationId), slice: item })),
+      ...included,
+    ];
+    const gross = applied.map(({ share, slice }) => ({ kind: share.kind, type: share.type, cnyCents: slice.cnyCents }));
+    const receipts = cnyFor(gross, 'kind', 'receipt');
+    const goods = cnyFor(gross, 'type', 'goods');
+    const direct = cnyFor(gross, 'type', 'direct');
+
+    const formalSources = order.formal.map((item) => ({
+      ...ledger.sourceLine(order.byId.get(item.fundAllocationId), item), collectionId: item.id, receivableId: item.receivableId,
+      receivableNumber: shipping.readReceivable(item.receivableId).number,
+    }));
+    const uncollectedSources = order.allocations.flatMap((share) => {
+      const balance = cashBalance(share, ledger.activeCollectionsFor(share.id));
+      return balance.amountCents > 0n ? [ledger.sourceLine(share, balance)] : [];
+    });
+    const includedSources = included.map(({ share, slice, reason }) => ({ ...ledger.sourceLine(share, slice), reason }));
+    const taxSources = order.taxes.map((item) => ({
+      ...moneyFields(item), kind: 'tax', sourceId: item.id, date: item.date, number: item.number,
+    }));
+    const obligations = [...ledger.outstandingReceivables(saleId), ...purchasing.orderObligations(saleId)]
+      .map(({ kind, sourceId, number, currency, amountCents, cnyCents, lineId, purpose }) => ({
+        kind, sourceId, number, currency, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), lineId, purpose,
+      }));
+
+    const unresolved = obligations.filter((item) => item.amount > 0);
+    if (sale.status !== 'approved') unresolved.push({ kind: 'sale', sourceId: saleId, number: sale.number, message: '销售订单待通过审批。' });
+    if (!shipping.confirmedReceivables(saleId).length) unresolved.push({ kind: 'notice', message: '订单尚无已确认结汇。' });
+    for (const share of order.allocations) {
+      if (share.kind !== 'payment') continue;
+      const source = ledger.sourceLine(share);
+      if (share.type === 'goods' && !share.purchaseId) {
+        unresolved.push({ ...source, kind: 'payment', message: '已付货款待补充采购合同。' });
+      } else if (share.purchaseId && purchasing.operations.getPurchase(share.purchaseId).status !== 'approved') {
+        unresolved.push({ ...source, kind: 'payment', message: '已付货款关联的采购合同待通过审批。' });
+      }
+      if (source.origin === 'exceptional' && !share.applicationId) {
+        unresolved.push({ ...source, kind: 'payment', message: '补录实付待补充已批准的付款申请。' });
+      }
+    }
+    for (const source of uncollectedSources) unresolved.push({ ...source, message: '仍有订单资金待正式归集。' });
+
+    const sources = [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...obligations, ...unresolved];
+    const sourceIds = [...new Set([saleId, ...sources.flatMap((item) => [
+      item.sourceId, item.fundAllocationId, item.collectionId, item.receivableId, item.purchaseId, item.applicationId,
+    ]).filter(Boolean)])];
+    const options = {
+      taxDivisor: rateNumber(taxDivisor), taxMultiplier: rateNumber(taxMultiplier),
+      includedUncollected: included.map(({ share, slice, reason }) => ({ fundAllocationId: share.id, amount: toAmount(slice.amountCents), reason })),
+      adjustments: entries.map(({ amountCents, reason, attachments }) => ({ amount: toAmount(amountCents), reason, attachments })),
+    };
+    return {
+      saleId, saleNumber: sale.number, sourceRevision: sourceRevision(saleId), options, sourceIds, unresolved,
+      receipts: toAmount(receipts), goodsPayments: toAmount(goods), directExpenses: toAmount(direct),
+      taxBaseGoodsPayments: toAmount(order.goods),
+      theoreticalRefund: totalAmount(roundRatio(order.goods * taxMultiplier, taxDivisor)), actualRefund: toAmount(order.refunds),
+      adjustmentTotal: totalAmount(adjustment), result: totalAmount(receipts + order.refunds - goods - direct + adjustment),
+      uncollectedReceipts: toAmount(order.uncollectedReceipts), uncollectedPayments: toAmount(order.uncollectedPayments),
+      formalSources, includedSources, uncollectedSources, taxSources, obligations,
+    };
+  }
+
+  function previewSettlement(saleId, options = {}) {
+    requireOwner();
+    return draft(saleId, options);
+  }
+
+  function snapshot(saved) {
+    return structuredClone({ ...saved, status: saved.sourceRevision === sourceRevision(saved.saleId) ? 'saved' : 'stale' });
+  }
+
+  function saveSettlement(saleId, input) {
+    requireOwner();
+    if (input.expectedSourceRevision !== sourceRevision(saleId)) throw new Error('相关来源已有变化，请重新提取后保存。');
+    const number = cashNumber(input.number, versions.values(), '结算编号');
+    const date = checkedDate(input.date, '结算日期');
+    const preview = draft(saleId, input);
+    const id = nextId('settlement');
+    const version = [...versions.values()].filter((item) => item.saleId === saleId).length + 1;
+    versions.set(id, { ...preview, id, number, date, version, savedBy: getRole(), savedAt: new Date().toISOString() });
+    return id;
+  }
+
+  return {
+    reset: () => versions.clear(),
+    operations: {
+      previewSettlement, saveSettlement,
+      getSettlement(id) {
+        requireOwner();
+        const saved = versions.get(id);
+        if (!saved) throw new Error('找不到已保存的出口结算。');
+        return snapshot(saved);
+      },
+      listSettlements(saleId) {
+        requireOwner();
+        readSale(saleId);
+        return [...versions.values()].filter((item) => item.saleId === saleId).map(snapshot);
+      },
+    },
+  };
+}

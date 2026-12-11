@@ -1,4 +1,10 @@
 import './style.css';
+import { actualPaymentDetails, receiptDetails, receiptsPage } from './cash-views.mjs';
+import { createCashUi } from './cash-ui.mjs';
+import { cashFormError } from './cash-fields.mjs';
+import { dateRange } from './cash-values.mjs';
+import { createSettlementUi } from './settlement-ui.mjs';
+import { settlementDetails, settlementPage, settlementReview, taxReceiptDetails } from './settlement-views.mjs';
 import { receivableDetails, receivablesPage, shipmentDetails, shipmentsPage } from './shipping-views.mjs';
 import { createShippingUi } from './shipping-ui.mjs';
 import { paymentDetails, paymentsPage, procurementReview, purchaseDetails, purchasingPage } from './purchasing-views.mjs';
@@ -21,20 +27,32 @@ let returnToSale = false;
 const detailPages = {
   sales: { title: '订单详情', read: session.getSale },
   purchasing: { title: '采购详情', read: session.getPurchase },
-  payments: { title: '付款申请详情', read: session.getPaymentApplication },
+  payments: {
+    title: (id) => id.startsWith('actual-') ? '实际付款详情' : '付款申请详情',
+    read: (id) => id.startsWith('actual-') ? session.getActualPayment(id) : session.getPaymentApplication(id),
+  },
   shipping: { title: '出运详情', read: session.getShipment },
   receivables: { title: '结汇详情', read: session.getReceivable },
+  receipts: { title: '收款详情', read: session.getReceipt },
+  settlement: {
+    title: (id) => id.startsWith('tax-') ? '实际退税详情' : id.startsWith('sale-') ? '结算提取' : '结算详情',
+    read: (id) => id.startsWith('tax-') ? session.getTaxReceipt(id) :
+      id.startsWith('sale-') ? session.getSale(id) : session.getSettlement(id),
+  },
 };
+
+const financePages = new Set(['dashboard', 'receipts', 'settlement']);
 
 function routeFromHash() {
   const [, page, id, extra] = location.hash.split('/');
   if (!Object.hasOwn(moduleInfo, page) || extra || (id && !Object.hasOwn(detailPages, page)) ||
-    (page === 'dashboard' && session.role !== 'owner')) return { page: 'workbench', title: '工作台' };
+    (financePages.has(page) && session.role !== 'owner')) return { page: 'workbench', title: '工作台' };
 
   if (id) {
     const detail = detailPages[page];
     try {
-      return { page, id, title: detail.title, document: detail.read(id) };
+      const title = typeof detail.title === 'function' ? detail.title(id) : detail.title;
+      return { page, id, title, document: detail.read(id) };
     } catch {
       return { page, title: moduleInfo[page].title };
     }
@@ -72,13 +90,25 @@ function render({ refreshResults = false } = {}) {
       html = route.document ? purchaseDetails(session, route.document) : purchasingPage(session, activeFilters);
       break;
     case 'payments':
-      html = route.document ? paymentDetails(session, route.document) : paymentsPage(session, activeFilters);
+      if (!route.document) html = paymentsPage(session, activeFilters);
+      else html = route.id.startsWith('actual-') ? actualPaymentDetails(session, route.document) : paymentDetails(session, route.document);
       break;
     case 'shipping':
       html = route.document ? shipmentDetails(session, route.document) : shipmentsPage(session, activeFilters);
       break;
     case 'receivables':
       html = route.document ? receivableDetails(session, route.document) : receivablesPage(session, activeFilters);
+      break;
+    case 'receipts':
+      html = route.document ? receiptDetails(session, route.document) : receiptsPage(session, activeFilters);
+      break;
+    case 'settlement':
+      if (!route.document) html = settlementPage(session);
+      else if (route.id.startsWith('tax-')) html = taxReceiptDetails(session, route.document);
+      else if (route.id.startsWith('sale-')) {
+        const { preview, lastTaxId } = settlement.review(route.id);
+        html = settlementReview(session, route.document, preview, lastTaxId);
+      } else html = settlementDetails(session, route.document);
       break;
     default:
       html = upcoming(moduleInfo[route.page]);
@@ -96,8 +126,18 @@ function render({ refreshResults = false } = {}) {
 function applyFilters(form, delay = 0) {
   const page = form.dataset.form.slice('filter-'.length);
   const { query = '', ...fields } = Object.fromEntries(new FormData(form));
-  filters[page] = { ...fields, query: query.trim() };
   clearTimeout(filterTimer);
+  if (page === 'dashboard') {
+    form.querySelector('.form-error').hidden = true;
+    refreshFieldError(form.elements.to);
+    try {
+      dateRange(fields);
+    } catch (error) {
+      cashFormError(form, error.message, form.elements.to);
+      return;
+    }
+  }
+  filters[page] = { ...fields, query: query.trim() };
   const refresh = () => {
     if (form.isConnected && routeFromHash().page === page) render({ refreshResults: true });
   };
@@ -142,6 +182,9 @@ const documentTypes = {
   purchase: { title: '采购审批', read: session.getPurchase, approve: session.approvePurchase, reject: session.rejectPurchase },
   shipment: { read: session.getShipment },
   receivable: { read: session.getReceivable },
+  receipt: { read: session.getReceipt },
+  actual: { read: session.getActualPayment },
+  tax: { read: session.getTaxReceipt },
   payment: { title: '付款审批', read: session.getPaymentApplication,
     approve: session.approvePaymentApplication, reject: session.rejectPaymentApplication },
 };
@@ -173,9 +216,11 @@ function showRejectionField() {
 function downloadAttachment({ id, index, record }) {
   const doc = typeFor(id).read(id);
   const source = record ? doc.records.find((actual) => actual.id === record) : doc;
-  const file = source?.attachments[Number(index)];
-  if (!file) return;
+  downloadFile(source?.attachments[Number(index)]);
+}
 
+function downloadFile(file) {
+  if (!file) return;
   const href = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = href;
@@ -184,8 +229,9 @@ function downloadAttachment({ id, index, record }) {
   setTimeout(() => URL.revokeObjectURL(href), 1_000);
 }
 
-function finish(message, page) {
+function finish(message, page, clearFilters) {
   closeDialog();
+  if (clearFilters) delete filters[clearFilters];
   if (page) history.pushState(null, '', '#/' + page);
   render();
   document.querySelector('main').focus();
@@ -273,13 +319,18 @@ function reviewDocument(id, intent, reason) {
 
 const procurement = createPurchasingUi(session, { openDialog, finish });
 const shipping = createShippingUi(session, { dialog, openDialog, finish });
-const documentForms = { ...procurement.forms, ...shipping.forms };
+const cash = createCashUi(session, { dialog, openDialog, finish });
+const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
+const documentForms = { ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
 
 const actions = {
   ...procurement.actions,
   ...shipping.actions,
+  ...cash.actions,
+  ...settlement.actions,
   'reset'() {
     session.reset();
+    settlement.reset();
     filters = {};
     finish('演示已重置。', 'workbench');
   },
@@ -325,6 +376,16 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const link = event.target.closest('a[href^="#/"]');
+  if (link && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault();
+    closeDialog();
+    if (link.hash !== location.hash) history.pushState(null, '', link.hash);
+    render();
+    document.querySelector('main').focus();
+    return;
+  }
+
   const button = event.target.closest('button[data-action]');
   if (button) actions[button.dataset.action](button);
 });
@@ -350,10 +411,13 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('[name="advanceBasis"]')) updateAdvanceFields(event.target.form);
   procurement.change(event.target);
   shipping.change(event.target);
+  cash.change(event.target);
+  settlement.change(event.target);
 });
 
 document.addEventListener('input', ({ target }) => {
   if (target.matches('.filters input[type="search"]')) applyFilters(target.form, 180);
+  if (target.form?.dataset.form === 'settlement-options') refreshFieldError(target);
 });
 
 dialog.addEventListener('input', ({ target }) => {
@@ -404,8 +468,12 @@ document.addEventListener('submit', (event) => {
         documentForms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
-    message.textContent = error.message;
-    message.hidden = false;
+    if (Object.hasOwn(cash.forms, form.dataset.form) || Object.hasOwn(settlement.forms, form.dataset.form)) {
+      cashFormError(form, error.message);
+    } else {
+      message.textContent = error.message;
+      message.hidden = false;
+    }
   }
 });
 

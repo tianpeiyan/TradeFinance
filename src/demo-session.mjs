@@ -1,18 +1,15 @@
-import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, toAmount, toCnyCents, today } from './money.mjs';
+import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, sumCents, toAmount, toCnyCents, today } from './money.mjs';
 import { createPurchasing } from './purchase-payment.mjs';
 import { createShipping } from './shipment-receivables.mjs';
+import { createCashLedger } from './cash-ledger.mjs';
+import { createSettlements } from './cash-settlement.mjs';
+import { dateRange } from './cash-values.mjs';
 
 export { currencies, today } from './money.mjs';
 
 export const roles = Object.freeze({ owner: '老板', employeeA: '员工A', employeeB: '员工B' });
 export const customerTypes = Object.freeze({ customer: '客户', supplier: '供应商', forwarder: '货代', other: '其他' });
 export const saleStatuses = Object.freeze({ draft: '草稿', pending: '待审批', approved: '通过', rejected: '已驳回' });
-
-const financials = (cents) => ({
-  effectiveContractAmount: toAmount(cents),
-  actualReceipts: 0,
-  actualPayments: 0,
-});
 
 export function advanceAgreement(contractAmount, { advanceBasis = 'percent', advanceRate, advanceAmount }) {
   if (!['percent', 'amount'].includes(advanceBasis)) throw new Error('请选择预收款约定方式。');
@@ -72,6 +69,8 @@ export function createSession() {
   let nextId = 1;
   const customers = new Map();
   const sales = new Map();
+  const orderRevisions = new Map();
+  const touchOrder = (id) => orderRevisions.set(id, (orderRevisions.get(id) ?? 0) + 1);
 
   const isOwner = () => currentRole === 'owner';
   const canReadSale = (sale) => isOwner() || sale.createdBy === currentRole;
@@ -110,8 +109,8 @@ export function createSession() {
       throw new Error('已有销售订单引用该客户，无法更改类型。');
     }
 
-    if (previous && type !== previous.type && purchasing.usesParty(id)) {
-      throw new Error('已有采购合同或付款申请引用该往来对象，无法更改类型。');
+    if (previous && type !== previous.type && (purchasing.usesParty(id) || cash.usesReceiptParty(id))) {
+      throw new Error('已有采购、付款或收款记录引用该往来对象，无法更改类型。');
     }
 
     const code = clean(input.code);
@@ -131,6 +130,7 @@ export function createSession() {
 
   function saleFields(input, id) {
     if (customers.get(input.customerId)?.type !== 'customer') throw new Error('请选择可引用的客户。');
+    if (id && !cash.allowsSaleCustomer(id, input.customerId)) throw new Error('订单已有指定客户的到账分配，请保留原客户。');
     const number = requiredText(input.number, '请填写合同编号。');
     if ([...sales.values()].some((sale) => sale.id !== id && sale.number.toUpperCase() === number.toUpperCase())) {
       throw new Error('合同编号已存在。');
@@ -180,6 +180,7 @@ export function createSession() {
     };
     if (submit) transition(sale, 'pending');
     sales.set(saleId, sale);
+    touchOrder(saleId);
     return saleId;
   }
 
@@ -191,15 +192,40 @@ export function createSession() {
       throw new Error('有效合同总额超出可统计范围。');
     }
     transition(sale, status, reason);
+    touchOrder(id);
   }
 
-  const documentContext = { getRole: () => currentRole, requireOwner, readSale, nextId: (prefix) => prefix + '-' + nextId++ };
-  const purchasing = createPurchasing({ ...documentContext, getCustomer: (id) => customers.get(id), transition });
+  const documentContext = {
+    getRole: () => currentRole, getCustomer: (id) => customers.get(id), requireOwner, readSale, touchOrder,
+    nextId: (prefix) => prefix + '-' + nextId++,
+  };
+  const purchasing = createPurchasing({ ...documentContext, transition });
   const shipping = createShipping(documentContext);
+  const cash = createCashLedger(documentContext, purchasing.actualPayments, shipping);
+  const sourceRevision = (saleId) => saleId + ':' + (orderRevisions.get(saleId) ?? 0);
+  const settlements = createSettlements({ ...documentContext, sourceRevision }, cash, purchasing, shipping);
+
+  function obligations(saleId) {
+    const documents = purchasing.orderObligations(saleId);
+    return {
+      payableGoods: toAmount(purchasing.approvedPurchases(saleId)),
+      unpaidGoods: toAmount(sumCents(documents.filter((item) => item.kind === 'goods'), (item) => item.cnyCents)),
+      pendingDirectPayments: toAmount(sumCents(documents.filter((item) => item.kind === 'direct'), (item) => item.cnyCents)),
+      outstandingReceivablesCny: toAmount(sumCents(cash.outstandingReceivables(saleId), (item) => item.cnyCents)),
+    };
+  }
 
   return {
     ...purchasing.operations,
     ...shipping.operations,
+    ...purchasing.actualPayments.operations,
+    ...cash.operations,
+    ...settlements.operations,
+    getSettlementSourceRevision(id) {
+      requireOwner();
+      readSale(id);
+      return sourceRevision(id);
+    },
     get role() { return currentRole; },
     setRole(role) {
       if (!Object.hasOwn(roles, role)) throw new Error('未知身份。');
@@ -214,6 +240,7 @@ export function createSession() {
       const sale = readSale(id);
       if (!canEditSale(sale)) throw new Error('仅申请人可以提交草稿或已驳回订单。');
       transition(sale, 'pending');
+      touchOrder(id);
     },
     approveSale: (id) => reviewSale(id, 'approved'),
     rejectSale(id, reason) {
@@ -231,16 +258,32 @@ export function createSession() {
     },
     getFinancials(filters) {
       requireOwner();
-      return { ...financials(approvedTotal()), ...purchasing.companyFinancials(filters), ...shipping.financials() };
+      return {
+        effectiveContractAmount: toAmount(approvedTotal()), ...shipping.financials(),
+        ...cash.companyFinancials(dateRange(filters)), ...obligations(),
+      };
     },
     getOrderFinancials(id) {
       requireOwner();
       const sale = readSale(id);
-      return { ...financials(sale.status === 'approved' ? sale.cnyCents : 0n), ...purchasing.orderFinancials(id), ...shipping.financials(id) };
+      const order = cash.orderSources(id);
+      return {
+        effectiveContractAmount: sale.status === 'approved' ? toAmount(sale.cnyCents) : 0,
+        ...shipping.financials(id), ...obligations(id),
+        actualReceipts: toAmount(order.receipts), actualTaxReceipts: toAmount(order.refunds),
+        actualGoodsPayments: toAmount(order.goods), actualDirectExpenses: toAmount(order.direct),
+        actualPayments: toAmount(order.goods + order.direct),
+        formalReceipts: toAmount(order.formalReceipts), formalPayments: toAmount(order.formalPayments),
+        uncollectedReceipts: toAmount(order.uncollectedReceipts), uncollectedPayments: toAmount(order.uncollectedPayments),
+        currentCashDifference: toAmount(order.receipts + order.refunds - order.goods - order.direct),
+      };
     },
     reset() {
       purchasing.reset();
       shipping.reset();
+      cash.reset();
+      settlements.reset();
+      orderRevisions.clear();
       customers.clear();
       sales.clear();
       currentRole = 'owner';

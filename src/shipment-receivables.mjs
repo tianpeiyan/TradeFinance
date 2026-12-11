@@ -35,7 +35,7 @@ function overlaps(left, right) {
 const adjustmentSnapshot = ({ reason, amountCents }) => ({ reason, amount: toAmount(amountCents) });
 const copyAttachments = (input) => Array.from(input.attachments ?? []);
 
-export function createShipping({ getRole, requireOwner, readSale, nextId }) {
+export function createShipping({ getRole, requireOwner, readSale, nextId, touchOrder }) {
   const shipments = new Map();
   const receivables = new Map();
   const isOwner = () => getRole() === 'owner';
@@ -198,9 +198,13 @@ export function createShipping({ getRole, requireOwner, readSale, nextId }) {
     doc.status = 'confirmed';
     doc.confirmedBy = getRole();
     doc.confirmedAt = new Date().toISOString();
+    touchOrder(doc.saleId);
   }
 
   return {
+    readReceivable: (id) => read(receivables, id, '结汇单'),
+    confirmedReceivables: (saleId) => [...receivables.values()].filter((doc) =>
+      doc.status === 'confirmed' && (!saleId || doc.saleId === saleId)),
     financials(saleId) {
       return { shippedAmount: toAmount(shippedCents(saleId)), receivableAmount: toAmount(receivableCents(saleId)) };
     },

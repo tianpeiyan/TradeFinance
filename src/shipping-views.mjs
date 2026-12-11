@@ -1,5 +1,6 @@
 import { currencies, roles, today } from './demo-session.mjs';
 import { receivableStatuses, sourceTypes } from './shipment-receivables.mjs';
+import { receivableCash } from './cash-views.mjs';
 import {
   action, contractAttachments, dataList, e, filterActions, filterResults, heading, matches, money, options,
   orderLink, panel, requiredLabel, table, text,
@@ -149,16 +150,19 @@ function adjustmentsTable(doc) {
 
 export function receivableDetails(session, doc) {
   const context = shippingContext(session);
+  const canCollect = session.role === 'owner' && doc.status === 'confirmed';
   const actions = (doc.editable ? action('编辑草稿', 'edit-receivable', doc.id) : '') +
-    (doc.confirmable ? action('确认结汇', 'open-confirm-receivable', doc.id, 'primary') : '');
+    (doc.confirmable ? action('确认结汇', 'open-confirm-receivable', doc.id, 'primary') : '') +
+    (canCollect ? action('核对归集', 'review-cash-collections', doc.id, 'primary') : '');
   return '<a class="back-link" href="#/receivables">← 返回结汇管理</a>' +
     heading('结汇详情', '核对出运或销售来源、调整依据及应收金额。', `<div class="heading-actions">${actions}</div>`) +
-    panel('结汇信息', '应收按结汇单独立保存的汇率折算。', filed(dataList([
+    (canCollect ? receivableCash(session, doc) : '') +
+    section(panel('结汇信息', '应收按结汇单独立保存的汇率折算。', filed(dataList([
       ['结汇编号', e(doc.number)], ['确认状态', statusBadge(doc.status)], ...documentFacts(doc, context),
       ['结汇日期', e(doc.date)], ['发票号码', text(doc.invoiceNumber)], ['预计收款日期', text(doc.expectedReceiptDate)],
       ['结汇方式', text(doc.settlementMethod)], ['备注', text(doc.notes)],
       ...(doc.status === 'confirmed' ? [['确认人', roles[doc.confirmedBy]], ['确认时间', e(new Date(doc.confirmedAt).toLocaleString('zh-CN'))]] : []),
-    ]) + referencesList(doc))) +
+    ]) + referencesList(doc)))) +
     section(panel('应收金额', '查看原币及人民币金额。', filed(amountsFacts(doc)))) +
     section(panel('引用来源', sourceTypes[doc.sourceType], sourcesTable(doc))) +
     section(panel('金额调整', '每项调整保留原因和带符号的金额。', adjustmentsTable(doc))) +

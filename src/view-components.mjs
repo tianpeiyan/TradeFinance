@@ -58,9 +58,9 @@ export function table(headers, rows, emptyTitle, emptyDescription) {
   </table></div>`;
 }
 
-export function metric(label, value, description, testId, style = '') {
+export function metric(label, value, description, testId, style = '', legacyId) {
   return `<div class="metric ${style}"><span class="metric-label">${label}</span>
-    <strong class="number"${testId ? ` data-testid="${testId}"` : ''}>${value}</strong><small>${description}</small></div>`;
+    <strong class="number"${testId ? ` data-testid="${testId}"` : ''}>${legacyId ? `<span data-testid="${legacyId}">${value}</span>` : value}</strong><small>${description}</small></div>`;
 }
 
 export function matches(query, ...fields) {

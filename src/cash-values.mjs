@@ -1,0 +1,90 @@
+import {
+  checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText,
+  sumCents, toAmount, toCnyCents, withinRange,
+} from './money.mjs';
+
+export const copyAttachments = (record) => structuredClone(Array.from(record.attachments ?? []));
+export const rateNumber = (units) => Number(units) / Number(rateScale);
+
+export function cashNumber(input, records, label) {
+  const number = requiredText(input, '请填写' + label + '。');
+  if ([...records].some((record) => record.number.toUpperCase() === number.toUpperCase())) {
+    throw new Error(label + '已存在。');
+  }
+  return number;
+}
+
+export function cashFields(input, amountLabel, dateLabel, defaultCurrency = 'CNY') {
+  const currency = input.currency ?? defaultCurrency;
+  const rateUnits = exchangeRate(currency, input.rate);
+  const amountCents = decimalUnits(input.amount, 2, amountLabel);
+  const cnyCents = withinRange(toCnyCents(amountCents, rateUnits), '资金折算金额超出可录入范围。');
+  return {
+    date: checkedDate(input.date, dateLabel), currency, rateUnits, amountCents, cnyCents,
+    attachments: copyAttachments(input),
+  };
+}
+
+export function feeFields(input, rateUnits) {
+  const feeCents = clean(input) ? decimalUnits(input, 2, '手续费', { allowZero: true }) : 0n;
+  return { feeCents, feeCnyCents: toCnyCents(feeCents, rateUnits) };
+}
+
+export function moneyFields({ amountCents, cnyCents, currency, rateUnits }) {
+  return { amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), currency, rate: rateNumber(rateUnits) };
+}
+
+export function dateRange({ from, to } = {}) {
+  const start = clean(from) ? checkedDate(from, '资金起始日期') : '';
+  const end = clean(to) ? checkedDate(to, '资金截止日期') : '';
+  if (start && end && start > end) throw new Error('资金截止日期不能早于起始日期。');
+  return (record) => (!start || record.date >= start) && (!end || record.date <= end);
+}
+
+export const active = (item) => item.status === 'active';
+
+export function cashBalance(source, shares) {
+  return {
+    amountCents: source.amountCents - sumCents(shares, (share) => share.amountCents),
+    cnyCents: source.cnyCents - sumCents(shares, (share) => share.cnyCents),
+  };
+}
+
+function* freeRanges(source, shares) {
+  const taken = shares.flatMap((share) => share.ranges).sort((a, b) => a.start < b.start ? -1 : 1);
+  for (const { start, end } of source.ranges ?? [{ start: 0n, end: source.amountCents }]) {
+    let cursor = start;
+    for (const range of taken) {
+      if (range.end <= cursor) continue;
+      if (range.start >= end) break;
+      if (range.start > cursor) yield { start: cursor, end: range.start };
+      cursor = range.end;
+    }
+    if (cursor < end) yield { start: cursor, end };
+  }
+}
+
+// Split along the original cash record's cent positions. Each slice takes the
+// difference of two cumulatively rounded amounts. Reversing a slice releases
+// those positions without revaluing any surviving allocation or collection.
+export function cashSlice(source, shares, amountCents) {
+  const { currency, rateUnits } = source;
+  const ranges = [];
+  let remaining = amountCents;
+  let cnyCents = 0n;
+  for (const range of freeRanges(source, shares)) {
+    const length = range.end - range.start;
+    const used = length < remaining ? length : remaining;
+    const end = range.start + used;
+    ranges.push({ start: range.start, end });
+    cnyCents += toCnyCents(end, rateUnits) - toCnyCents(range.start, rateUnits);
+    remaining -= used;
+    if (remaining === 0n) break;
+  }
+  if (remaining !== 0n) throw new Error('分配金额超过来源余额。');
+  return { amountCents, cnyCents, currency, rateUnits, ranges };
+}
+
+export function activity(getRole, reason) {
+  return { reason, role: getRole(), date: new Date().toISOString() };
+}
