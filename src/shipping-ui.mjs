@@ -1,6 +1,8 @@
 import {
   adjustmentRow, confirmReceivableForm, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
+  sourceReviewNotice, voidShipmentForm,
 } from './shipping-views.mjs';
+import { createReceivableAdjustmentUi } from './receivable-adjustment-ui.mjs';
 
 function selectedShipments(form) {
   return Array.from(form.querySelectorAll('[name="shipmentIds"]:checked'), (field) => field.value);
@@ -43,23 +45,31 @@ function fileAttachments(form, data, previous) {
   ];
 }
 
-export function createShippingUi(session, { dialog, openDialog, finish }) {
-  function showShipment(saleId) {
+export function createShippingUi(session, { dialog, openDialog, finish, downloadFile }) {
+  const adjustmentUi = createReceivableAdjustmentUi(session, { dialog, openDialog, finish, downloadFile });
+  function showShipment({ saleId, id } = {}) {
     const context = shippingContext(session);
-    const sale = saleId ? session.getSale(saleId) : null;
-    openDialog('新增出运', shipmentForm(context, sale));
+    const doc = id ? session.getShipment(id) : null;
+    if (doc && !doc.editable) return;
+    const order = doc?.saleId ?? saleId;
+    const sale = context.sales.get(order) ?? (doc ? { id: order, number: '—' } : null);
+    const title = doc ? (doc.sourceLocked ? '补充船务信息' : '更正出运') : '新增出运';
+    openDialog(title, shipmentForm(context, sale, doc));
   }
 
   function renderPreview(form) {
     const preview = form.querySelector('[data-receivable-preview]');
     const input = receivableInput(form);
+    delete form.dataset.sourceToken;
     if (!input.saleId) {
       preview.textContent = '选择销售订单后查看应收预览。';
       return;
     }
     const complete = input.adjustments.filter(({ amount, reason }) => amount.trim() && reason.trim());
     try {
-      preview.innerHTML = receivablePreview(session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id));
+      const result = session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id);
+      preview.innerHTML = receivablePreview(result);
+      form.dataset.sourceToken = result.sourceToken;
       if (complete.length !== input.adjustments.length) {
         preview.insertAdjacentHTML('beforeend', '<p class="muted document-section">补齐调整金额及原因后计入预览。</p>');
       }
@@ -74,12 +84,14 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
     if (id && !doc.editable) return;
     if (shipmentId) {
       const shipment = session.getShipment(shipmentId);
+      if (shipment.status !== 'active') return;
       Object.assign(doc, {
         saleId: shipment.saleId, shipmentIds: [shipment.id], sourceType: 'shipment',
         currency: shipment.currency, rate: shipment.rate,
       });
     }
-    openDialog(id ? '编辑结汇草稿' : '生成结汇', receivableForm(context, doc, Boolean(id || saleId || shipmentId)));
+    const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
+    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)));
     const form = dialog.querySelector('[data-form="save-receivable"]');
     if (form) {
       pickedCurrency(form, context);
@@ -93,13 +105,31 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
   }
 
   return {
+    resetAdjustmentForms: adjustmentUi.reset,
     actions: {
+      ...adjustmentUi.actions,
       'new-shipment': () => showShipment(),
-      'shipment-from-sale': (button) => showShipment(button.dataset.id),
+      'shipment-from-sale': (button) => showShipment({ saleId: button.dataset.id }),
+      'edit-shipment': (button) => showShipment({ id: button.dataset.id }),
+      'void-shipment'(button) {
+        const doc = session.getShipment(button.dataset.id);
+        if (doc.voidable) openDialog('作废出运', voidShipmentForm(doc));
+      },
       'new-receivable': () => showReceivable(),
       'receivable-from-sale': (button) => showReceivable({ saleId: button.dataset.id }),
       'receivable-from-shipment': (button) => showReceivable({ shipmentId: button.dataset.id }),
       'edit-receivable': (button) => showReceivable({ id: button.dataset.id }),
+      'refresh-receivable-preview'(button) {
+        const form = button.form;
+        const context = shippingContext(session);
+        form.querySelector('[data-shipment-choices]').innerHTML =
+          shipmentChoices(context, form.elements.saleId.value, selectedShipments(form));
+        const doc = session.getReceivable(form.dataset.id);
+        form.querySelector('[data-source-review]').innerHTML = sourceReviewNotice(doc);
+        form.querySelector('[type="submit"]').textContent = doc.sourceReviewNeeded ? '保存核对结果' : '保存草稿';
+        pickedCurrency(form, context);
+        renderPreview(form);
+      },
       'add-receivable-adjustment'(button) {
         const list = button.form.querySelector('[data-adjustments]');
         list.insertAdjacentHTML('beforeend', adjustmentRow());
@@ -118,6 +148,7 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
     },
 
     change(target) {
+      adjustmentUi.change(target);
       const form = target.form;
       if (form?.dataset.form === 'save-shipment' && target.name === 'saleId') {
         const sale = target.value ? session.getSale(target.value) : null;
@@ -142,6 +173,7 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
     },
 
     input(target) {
+      adjustmentUi.input(target);
       const form = target.form;
       if (form?.dataset.form === 'save-receivable' && ['rate', 'adjustmentAmount', 'adjustmentReason'].includes(target.name)) {
         renderPreview(form);
@@ -149,15 +181,30 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
     },
 
     forms: {
+      ...adjustmentUi.forms,
       'save-shipment'(form, data) {
+        if (form.dataset.id) {
+          const { reason, ...changes } = Object.fromEntries(data);
+          changes.attachments = [...form.elements.attachments.files];
+          const id = session.updateShipment(form.dataset.id, { changes, reason, expectedVersion: Number(form.dataset.version) });
+          finish('出运更正已保存。', 'shipping/' + id);
+          return;
+        }
         const id = session.createShipment({ ...Object.fromEntries(data), attachments: fileAttachments(form, data) });
         const saleId = form.dataset.sourceSale;
         finish('出运单已登记。', saleId ? 'sales/' + saleId : 'shipping/' + id);
       },
+      'void-shipment'(form, data) {
+        const id = session.voidShipment(form.dataset.id, { reason: data.get('reason'), expectedVersion: Number(form.dataset.version) });
+        finish('出运单已作废，原单和历史已保留。', 'shipping/' + id);
+      },
       'save-receivable'(form, data) {
         const id = form.dataset.id;
         const previous = id ? session.getReceivable(id) : null;
-        const input = { ...receivableInput(form), attachments: fileAttachments(form, data, previous) };
+        const input = {
+          ...receivableInput(form), attachments: fileAttachments(form, data, previous),
+          expectedVersion: id ? Number(form.dataset.version) : undefined, expectedSourceToken: form.dataset.sourceToken,
+        };
         if (input.sourceType === 'shipment' && !input.shipmentIds.length) {
           const error = form.querySelector('[data-shipment-error]');
           error.hidden = false;
@@ -169,7 +216,7 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
         finish('结汇草稿已保存，等待老板确认。', 'receivables/' + saved);
       },
       'confirm-receivable'(form) {
-        session.confirmReceivable(form.dataset.id);
+        session.confirmReceivable(form.dataset.id, { expectedVersion: Number(form.dataset.version) });
         finish('结汇已确认，应收汇总已更新。');
       },
     },

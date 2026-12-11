@@ -146,6 +146,15 @@ const approval = {
 const cash = { amountCents: units(1n), cnyCents: cents, currency, rateUnits: units(1n) };
 const cashDoc = { ...doc, ...cash, createdAt: timestamp };
 const activity = record({ reason: text, role, date: timestamp });
+const shipmentStatus = oneOf('active', 'voided');
+const shipmentFields = {
+  ...cash, number: nonempty, date, attachments, saleId: nonempty, customerId: nonempty, description: nonempty,
+  ...texts('invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm', 'paymentTerms', 'packaging', 'notes'),
+};
+const shipmentRevision = record({
+  ...shipmentFields, ...texts('vessel', 'voyage'), status: shipmentStatus, version: count, sourceVersion: count,
+});
+const shipmentEvent = record({ role, date: timestamp, reason: nonempty, before: shipmentRevision, after: shipmentRevision });
 const range = record({ start: cents, end: cents });
 const slice = { ...cash, ranges: array(range), sourceId: nonempty, status: activeStatus, reversal: optional(activity) };
 const allocation = record({
@@ -155,6 +164,13 @@ const allocation = record({
   lineId: optional(text), payeeId: optional(text), history: array(activity),
 });
 const sourceType = oneOf('sale', 'shipment');
+const receivableSources = array(record({
+  id: nonempty, type: sourceType, number: nonempty, currency, date, rate, amountCents: units(1n), version: optional(count),
+}));
+const receivableAdjustment = record({
+  id: nonempty, operationId: nonempty, amountCents: signedCents, reason: nonempty, attachments,
+  role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
+});
 const readSettlementSource = record({
   kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
   ...Object.fromEntries([
@@ -221,12 +237,15 @@ export const tableSchemas = {
     distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
   }),
   shipments: record({
-    ...cashDoc, saleId: nonempty, customerId: nonempty, description: nonempty,
-    ...texts('invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm', 'paymentTerms', 'packaging', 'notes'),
+    ...shipmentFields, id: nonempty, createdBy: role, createdAt: timestamp,
+    vessel: optional(text), voyage: optional(text), status: optional(shipmentStatus),
+    version: optional(count), sourceVersion: optional(count), history: optional(array(shipmentEvent)),
   }),
   receivables: record({
     ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
-    sources: array(record({ id: nonempty, type: sourceType, number: nonempty, currency, date, rate, amountCents: units(1n) })),
+    sources: receivableSources,
+    sourceHistory: optional(array(record({ role, date: timestamp, before: receivableSources, after: receivableSources }))),
+    version: optional(count), postConfirmationAdjustments: optional(array(receivableAdjustment)),
     sourceCents: units(1n), adjustedCents: signedCents,
     adjustments: array(record({ reason: nonempty, amountCents: signedCents })),
     ...texts('invoiceNumber', 'settlementMethod', 'notes'),
