@@ -42,6 +42,7 @@ export function cashFormError(form, message, field) {
     const alert = form.querySelector('.form-error');
     alert.textContent = message;
     alert.hidden = false;
+    alert.tabIndex = -1;
     alert.focus();
   }
 }

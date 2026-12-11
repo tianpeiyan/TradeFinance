@@ -1,8 +1,20 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, withinRange } from './money.mjs';
-import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields, moneyFields } from './cash-values.mjs';
+import {
+  active, activity, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields,
+  fundingRow, fundingRows, fundingSubmission, moneyFields,
+} from './cash-values.mjs';
 import { checkPaymentIdentity } from './payment-identity.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
+
+function exceptionalAllocationInput(input) {
+  return {
+    amountCents: decimalUnits(input.amount, 2, '分配金额'),
+    reason: requiredText(input.reason, '请填写关联说明。'),
+    type: clean(input.type), saleId: clean(input.saleId), purchaseId: clean(input.purchaseId),
+    applicationId: clean(input.applicationId), lineId: clean(input.lineId), payeeId: clean(input.payeeId),
+  };
+}
 
 function approvedPayments(record, application, lines, requested) {
   const available = lines.filter((line) => line.remaining > 0n);
@@ -88,7 +100,7 @@ export function createActualPayments({
       while (used.has(number.toUpperCase())) number = 'PAY-' + number;
     }
     const saved = { ...record, id, number, createdBy: getRole(), createdAt: new Date().toISOString() };
-    saved.allocations = shares.map((share) => newShare(saved, share));
+    saved.allocations = shares.map(({ edit, ...share }) => newShare(saved, share, edit));
     payments.set(id, saved);
     for (const saleId of new Set(shares.map((share) => share.saleId).filter(Boolean))) touchOrder(saleId);
     return id;
@@ -118,10 +130,26 @@ export function createActualPayments({
     const reason = requiredText(input.reason, '请填写补录说明。');
     const number = requiredText(input.number, '请填写付款流水号。');
     const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
+    const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
+    const signature = record.submissionId ? fundingSubmission(requested) : '';
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
-    if (existingId) return existingId;
+    if (existingId) {
+      if ((read(existingId).submissionAllocations ?? '') === signature) return existingId;
+      throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
+    }
     cashNumber(number, records(), '内部登记编号');
-    return savePayment({ ...record, reference: number, ...(distinctTransaction ? { distinctTransaction } : {}) }, []);
+    const shares = [];
+    for (const [index, item] of requested.entries()) {
+      fundingRow(['allocations', index], '实付分配第 ' + (index + 1) + ' 项', () => {
+        const share = proposeExceptionalAllocation(record, item, shares, shares);
+        confirmPayee(record, share.payeeId, share.edit);
+        shares.push(share);
+      });
+    }
+    return savePayment({
+      ...record, reference: number, ...(signature ? { submissionAllocations: signature } : {}),
+      ...(distinctTransaction ? { distinctTransaction } : {}),
+    }, shares);
   }
 
   function effectivePayee(record, requestedId) {
@@ -168,20 +196,23 @@ export function createActualPayments({
     return { type, saleId, purchaseId, applicationId: applicationId || '', lineId: lineId || '', payeeId };
   }
 
+  function proposeExceptionalAllocation(record, item, current, planned = []) {
+    const { amountCents, reason } = item;
+    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过实付待分配余额。');
+    const links = resolveLinks(record, item, amountCents, undefined, planned);
+    const reserved = sumCents(planned.filter((share) => share.purchaseId === links.purchaseId), (share) => share.amountCents);
+    checkPurchaseRange(links.purchaseId, amountCents + reserved);
+    return { ...cashSlice(record, current, amountCents), ...links, edit: activity(getRole, reason) };
+  }
+
   function allocateExceptionalPayment(id, input) {
     requireOwner();
     const record = read(id);
     if (record.origin !== 'exceptional') throw new Error('已按申请登记的实付无需再次分配。');
-    const amountCents = decimalUnits(input.amount, 2, '分配金额');
-    const current = record.allocations.filter(active);
-    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过实付待分配余额。');
-    const edit = activity(getRole, requiredText(input.reason, '请填写关联说明。'));
-    const links = resolveLinks(record, input, amountCents);
-    checkPurchaseRange(links.purchaseId, amountCents);
-    const slice = cashSlice(record, current, amountCents);
-    const share = newShare(record, { ...slice, ...links }, edit);
+    const { edit, ...fields } = proposeExceptionalAllocation(record, exceptionalAllocationInput(input), record.allocations.filter(active));
+    const share = newShare(record, fields, edit);
     record.allocations.push(share);
-    confirmPayee(record, links.payeeId, edit);
+    confirmPayee(record, share.payeeId, edit);
     if (share.saleId) touchOrder(share.saleId);
     return share.id;
   }

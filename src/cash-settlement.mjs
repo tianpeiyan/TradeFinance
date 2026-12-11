@@ -153,6 +153,14 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
         readSale(saleId);
         return [...versions.values()].filter((item) => item.saleId === saleId).map(snapshot);
       },
+      listLatestSettlements() {
+        requireOwner();
+        const latest = new Map();
+        for (const version of versions.values()) {
+          if (version.version > (latest.get(version.saleId)?.version ?? 0)) latest.set(version.saleId, version);
+        }
+        return [...latest.values()].map(snapshot);
+      },
     },
   };
 }

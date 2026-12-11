@@ -1,5 +1,8 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
-import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
+import {
+  active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, fundingRow, fundingRows,
+  fundingSubmission, moneyFields, normalizeBankText,
+} from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
@@ -74,22 +77,75 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     withinRange(cnyTotal([...receipts.values()]) + cnyTotal([...taxReceipts.values()]) + cnyCents, '公司到账合计超出可统计范围。');
   }
 
+  const receiptAllocationInput = (item, path) => ({
+    saleId: clean(item.saleId), amountCents: decimalUnits(item.amount, 2, '分配金额'), reason: clean(item.reason),
+    collections: fundingRows(item.collections ?? [], [...path, 'collections'], '核销', (entry) => ({
+      receivableId: clean(entry.receivableId), amountCents: decimalUnits(entry.amount, 2, '核销金额'),
+    })),
+  });
+
+  function checkReceiptIdentity(proposed, signature) {
+    const known = proposed.submissionId && [...receipts.values()].find((row) => row.submissionId === proposed.submissionId);
+    if (known) {
+      const sameFacts = ['number', 'date', 'currency', 'amountCents', 'rateUnits', 'payerName'].every((key) => known[key] === proposed[key]) &&
+        (known.claim ? '' : known.customerId) === proposed.customerId &&
+        normalizeBankText(known.account) === normalizeBankText(proposed.account) &&
+        normalizeBankText(known.bankReference) === normalizeBankText(proposed.bankReference);
+      if (sameFacts && (known.submissionAllocations ?? '') === signature) return known.id;
+      throw Object.assign(new Error('同一提交身份的到账资料或分配已变更，请查看原水单。'), { existingReceiptId: known.id });
+    }
+    const reference = normalizeBankText(proposed.bankReference);
+    const account = normalizeBankText(proposed.account);
+    const match = reference && [...receipts.values()].find((row) => {
+      const previousAccount = normalizeBankText(row.account);
+      return reference === normalizeBankText(row.bankReference) && (!account || !previousAccount || account === previousAccount);
+    });
+    if (match) {
+      throw Object.assign(new Error('该银行参考号已有到账水单 ' + match.number + '，请核对账户和流水，再复用已有款项。'), {
+        existingReceiptId: match.id, fieldPath: ['bankReference'],
+      });
+    }
+  }
+
   function createReceipt(input) {
     requireOwner();
-    const number = cashNumber(input.number, receipts.values(), '水单编号');
+    const number = requiredText(input.number, '请填写水单编号。');
     const customerId = clean(input.customerId);
     const customer = customerId ? getCustomer(customerId) : null;
     if (customerId && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
     const payerName = requiredText(clean(input.payerName) || customer?.name, '请填写付款人名称。');
     const reason = customer ? clean(input.reason) : requiredText(input.reason, '请填写尚未确认客户的原因。');
     const fields = cashFields(input, '到账金额', '实际到账日期');
-    checkIncomeRange(fields.cnyCents);
-    const id = nextId('receipt');
-    receipts.set(id, {
-      ...fields, id, number, customerId, payerName, reason, account: clean(input.account), allocations: [],
+    const submissionId = clean(input.submissionId);
+    const bankReference = clean(input.bankReference);
+    const record = {
+      ...fields, number, customerId, payerName, reason, account: clean(input.account), allocations: [],
+      ...(bankReference ? { bankReference } : {}), ...(submissionId ? { submissionId } : {}),
       createdBy: getRole(), createdAt: new Date().toISOString(),
-    });
-    return id;
+    };
+    const requested = fundingRows(input.allocations ?? [], ['allocations'], '订单分配', receiptAllocationInput);
+    const signature = submissionId ? fundingSubmission(requested) : '';
+    const existingId = checkReceiptIdentity(record, signature);
+    if (existingId) return existingId;
+    cashNumber(number, receipts.values(), '水单编号');
+    checkIncomeRange(fields.cnyCents);
+    if (requested.length && !customerId) throw Object.assign(new Error('请先确认水单客户再同时办理订单分配。'), { fieldPath: ['customerId'] });
+    const shares = [];
+    const pendingCollections = [];
+    for (const [index, item] of requested.entries()) {
+      const path = ['allocations', index];
+      fundingRow(path, '订单分配第 ' + (index + 1) + ' 项', () => {
+        const share = proposeReceiptShare(record, item, shares);
+        shares.push(share);
+        planReceiptCollections(record, share, item.collections, pendingCollections, [...path, 'collections']);
+      });
+    }
+    // All range and relationship checks finished before assigning IDs or writing anything.
+    record.id = nextId('receipt');
+    if (signature) record.submissionAllocations = signature;
+    receipts.set(record.id, record);
+    storeReceiptShares(record, shares, pendingCollections);
+    return record.id;
   }
 
   function confirmed(id) {
@@ -116,8 +172,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     for (const sale of related) touchOrder(sale.id);
   }
 
-  function receiptCollectionIssue(share, doc) {
-    const record = read(receipts, share.sourceId, '水单');
+  function receiptCollectionIssue(share, doc, record = read(receipts, share.sourceId, '水单')) {
     if (!record.customerId) return '请先认领水单客户，再正式核销。';
     if (record.customerId !== doc.customerId || (share.customerId && share.customerId !== doc.customerId)) {
       return '水单客户与结汇客户不一致，无法核销。';
@@ -139,14 +194,14 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     };
   }
 
-  function proposedCollection(share, doc, amountCents, prior) {
+  function proposedCollection(share, doc, amountCents, prior, receipt) {
     if (!share || !active(share) || !share.saleId || share.saleId !== doc.saleId) {
       throw new Error('请选择同一销售订单的有效资金分配。');
     }
     const alreadyCollected = [...activeCollectionsFor(share.id), ...prior.filter((item) => item.fundAllocationId === share.id)];
     if (amountCents > cashBalance(share, alreadyCollected).amountCents) throw new Error('归集金额超过来源待归集余额。');
     if (share.kind === 'receipt') {
-      const issue = receiptCollectionIssue(share, doc);
+      const issue = receiptCollectionIssue(share, doc, receipt);
       if (issue) throw new Error(issue);
       const applied = [...collectedAt(doc.id), ...prior.filter((item) => item.receivableId === doc.id)];
       if (amountCents > receivableBalance(doc, applied).outstanding) throw new Error('归集金额超过结汇单的剩余应收。');
@@ -163,23 +218,48 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     return id;
   }
 
+  function proposeReceiptShare(record, { saleId, amountCents, reason }, current) {
+    const sale = readSale(saleId);
+    if (record.customerId && record.customerId !== sale.customerId) throw new Error('此水单只能分配给该客户的销售订单。');
+    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过水单未分配余额。');
+    return {
+      ...cashSlice(record, current, amountCents), id: Symbol(), saleId: sale.id, customerId: sale.customerId,
+      kind: 'receipt', status: 'active', history: [activity(getRole, reason)],
+    };
+  }
+
+  function planReceiptCollections(record, share, requested, planned, path) {
+    for (const [index, { receivableId, amountCents }] of requested.entries()) {
+      fundingRow([...path, index], '核销第 ' + (index + 1) + ' 项', () => {
+        planned.push(proposedCollection(share, confirmed(receivableId), amountCents, planned, record));
+      });
+    }
+  }
+
+  function storeReceiptShares(record, shares, planned) {
+    const byShare = Map.groupBy(planned, (item) => item.fundAllocationId);
+    for (const share of shares) {
+      const collectionPlans = byShare.get(share.id) ?? [];
+      share.id = nextId('fund');
+      share.sourceId = record.id;
+      record.allocations.push(share);
+      for (const item of collectionPlans) storeCollection({ ...item, fundAllocationId: share.id, sourceId: record.id });
+    }
+    for (const saleId of new Set(shares.map((share) => share.saleId))) touchOrder(saleId);
+  }
+
   function allocateReceipt(id, input) {
     requireOwner();
     const record = read(receipts, id, '水单');
-    const sale = readSale(input.saleId);
-    if (record.customerId && record.customerId !== sale.customerId) throw new Error('此水单只能分配给该客户的销售订单。');
-    const amountCents = decimalUnits(input.amount, 2, '分配金额');
-    const current = record.allocations.filter(active);
-    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过水单未分配余额。');
-    const share = {
-      ...cashSlice(record, current, amountCents), saleId: sale.id, customerId: sale.customerId, kind: 'receipt', sourceId: id, status: 'active',
-      history: [activity(getRole, clean(input.reason))],
-    };
-    const collection = input.receivableId ? proposedCollection(share, confirmed(input.receivableId), amountCents, []) : null;
-    share.id = nextId('fund');
-    record.allocations.push(share);
-    if (collection) storeCollection({ ...collection, fundAllocationId: share.id });
-    touchOrder(share.saleId);
+    const item = receiptAllocationInput(input, []);
+    if (input.receivableId) {
+      if (item.collections.length) throw new Error('请选择一种核销明细输入方式。');
+      item.collections.push({ receivableId: input.receivableId, amountCents: item.amountCents });
+    }
+    const share = proposeReceiptShare(record, item, record.allocations.filter(active));
+    const planned = [];
+    planReceiptCollections(record, share, item.collections, planned, ['collections']);
+    storeReceiptShares(record, [share], planned);
     return share.id;
   }
 
@@ -304,17 +384,33 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     });
   }
 
+  function orderCashAmounts(allocations, taxes) {
+    const receipts = cnyTotal(allocations.filter(({ kind }) => kind === 'receipt'));
+    const payment = allocations.filter(({ kind }) => kind === 'payment');
+    return {
+      receipts, goods: cnyForType(payment, 'goods'), direct: cnyForType(payment, 'direct'), refunds: cnyTotal(taxes),
+    };
+  }
+
+  function orderCashSummaries() {
+    const sources = new Map();
+    function byOrder(saleId) {
+      if (!sources.has(saleId)) sources.set(saleId, { allocations: [], taxes: [] });
+      return sources.get(saleId);
+    }
+    for (const share of fundAllocations()) {
+      if (share.saleId && active(share)) byOrder(share.saleId).allocations.push(share);
+    }
+    for (const tax of taxReceipts.values()) byOrder(tax.saleId).taxes.push(tax);
+    return new Map([...sources].map(([saleId, { allocations, taxes }]) => [saleId, orderCashAmounts(allocations, taxes)]));
+  }
+
   function orderSources(saleId) {
     const allocations = orderAllocations(saleId);
     const byId = new Map(allocations.map((share) => [share.id, share]));
     const formal = collectionsFor((item) => item.saleId === saleId && active(item));
-    const income = allocations.filter((item) => item.kind === 'receipt');
-    const receipts = cnyTotal(income);
-    const payment = allocations.filter((item) => item.kind === 'payment');
-    const goods = cnyForType(payment, 'goods');
-    const direct = cnyForType(payment, 'direct');
     const taxes = [...taxReceipts.values()].filter((item) => item.saleId === saleId);
-    const refunds = cnyTotal(taxes);
+    const { receipts, goods, direct, refunds } = orderCashAmounts(allocations, taxes);
     const formalReceipts = cnyTotal(formal.filter((item) => item.kind === 'receipt'));
     const formalPayments = cnyTotal(formal.filter((item) => item.kind === 'payment'));
     return {
@@ -357,7 +453,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   }
 
   return {
-    activeCollectionsFor, sourceLine, orderSources, outstandingReceivables, companyFinancials,
+    activeCollectionsFor, sourceLine, orderSources, orderCashSummaries, outstandingReceivables, companyFinancials,
     usesReceiptParty: (id) => [...receipts.values()].some((record) => record.customerId === id),
     checkSaleCustomerChange(id) {
       const allocated = orderAllocations(id);

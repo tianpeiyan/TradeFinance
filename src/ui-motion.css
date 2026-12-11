@@ -1,0 +1,48 @@
+:root {
+  --motion-feedback: 100ms;
+  --motion-content: 160ms;
+  --motion-enter: 190ms;
+  --motion-exit: 130ms;
+  --motion-ease: cubic-bezier(.2, 0, 0, 1);
+  --motion-ease-out: cubic-bezier(.4, 0, 1, 1);
+}
+
+#dialog {
+  opacity: 0;
+  transform: translateY(8px) scale(.99);
+  transition: opacity var(--motion-exit) var(--motion-ease-out),
+    transform var(--motion-exit) var(--motion-ease-out),
+    overlay var(--motion-exit) allow-discrete,
+    display var(--motion-exit) allow-discrete;
+}
+
+#dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--motion-enter);
+  transition-timing-function: var(--motion-ease);
+}
+
+#dialog:not([open]), #dialog:not([open])::backdrop { pointer-events: none; }
+
+@starting-style {
+  #dialog[open] { opacity: 0; transform: translateY(8px) scale(.99); }
+}
+
+:where(.button, .cash-drill, .nav-link, .record-link, .file-link, .icon-button, summary) {
+  transition: background-color var(--motion-feedback) var(--motion-ease), color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease), box-shadow var(--motion-feedback) var(--motion-ease);
+}
+
+.button:active:not(:disabled), .nav-link:active, .icon-button:active {
+  box-shadow: inset 0 0 0 2px #17417845;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-feedback: 0ms; }
+
+  #dialog, #dialog[open] {
+    transition: none;
+    transform: none;
+  }
+}

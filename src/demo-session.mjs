@@ -306,6 +306,19 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
         ...cash.companyFinancials(dateRange(filters)), ...obligations(),
       };
     },
+    listOrderCashSummaries() {
+      requireOwner();
+      const amounts = cash.orderCashSummaries();
+      return new Map([...sales.values()].map((sale) => {
+        const { receipts = 0n, goods = 0n, direct = 0n, refunds = 0n } = amounts.get(sale.id) ?? {};
+        return [sale.id, {
+          effectiveContractAmount: sale.status === 'approved' ? toAmount(sale.cnyCents) : 0,
+          actualReceipts: toAmount(receipts),
+          actualPayments: toAmount(goods + direct),
+          currentCashDifference: toAmount(receipts + refunds - goods - direct),
+        }];
+      }));
+    },
     getOrderFinancials(id) {
       requireOwner();
       const sale = readSale(id);

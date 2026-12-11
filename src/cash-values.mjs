@@ -6,6 +6,30 @@ import { copyBusinessData } from './copy-business-data.mjs';
 
 export const copyAttachments = (record) => copyBusinessData(Array.from(record.attachments ?? []));
 export const rateNumber = (units) => Number(units) / Number(rateScale);
+export const normalizeBankText = (value) => clean(value).normalize('NFKC').toUpperCase();
+
+export function fundingRow(fieldPath, label, apply) {
+  try {
+    return apply();
+  } catch (cause) {
+    throw Object.assign(new Error(label + '：' + cause.message, { cause }), { fieldPath: cause.fieldPath ?? fieldPath });
+  }
+}
+
+export function fundingRows(items, fieldPath, label, apply) {
+  if (!Array.isArray(items)) throw Object.assign(new Error('请核对' + label + '明细。'), { fieldPath });
+  return Array.from(items, (item, index) => {
+    const path = [...fieldPath, index];
+    return fundingRow(path, label + '第 ' + (index + 1) + ' 项', () => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('请填写明细。');
+      return apply(item, path);
+    });
+  });
+}
+
+export function fundingSubmission(rows) {
+  return rows.length ? JSON.stringify(rows, (_key, value) => typeof value === 'bigint' ? value.toString() : value) : '';
+}
 
 export function cashNumber(input, records, label) {
   const number = requiredText(input, '请填写' + label + '。');

@@ -1,7 +1,5 @@
 import { clean, requiredText } from './money.mjs';
-import { activity } from './cash-values.mjs';
-
-const normalized = (value) => clean(value).normalize('NFKC').toUpperCase();
+import { activity, normalizeBankText as normalized } from './cash-values.mjs';
 
 export const paymentDisplayNumber = (record) =>
   (record.origin === 'approved' ? record.reference : record.number) || record.number || record.id;
