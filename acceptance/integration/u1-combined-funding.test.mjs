@@ -26,14 +26,14 @@ function world() {
   return { s, a, b, vendor, saleA, saleA2, saleB, order, due };
 }
 function receipt(w, number, fields = {}) {
-  return { customerId: w.a, number, date, currency: 'CNY', rate: 1, amount: 1200, operationId: number, ...fields };
+  return { customerId: w.a, number, date, currency: 'CNY', rate: 1, amount: 1200, submissionId: number, ...fields };
 }
 function allocation(saleId, amount, receivableId, collectedAmount = amount) {
   return { saleId, amount, collections: receivableId ? [{ receivableId, amount: collectedAmount }] : [] };
 }
 function payment(w, number, fields = {}) {
   return { number, payeeId: w.vendor, amount: 5000, currency: 'CNY', rate: 1, date, fee: 20,
-    account: '合成付款账户', externalReference: number, operationId: number, reason: '合成先付款后补手续', ...fields };
+    account: '合成付款账户', bankReference: number, submissionId: number, reason: '合成先付款后补手续', ...fields };
 }
 async function unchanged(s, attempt) {
   const before = (await s.exportDemoState()).state;
