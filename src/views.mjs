@@ -1,5 +1,8 @@
 import { currencies, customerTypes, roles, saleStatuses, today } from './demo-session.mjs';
-import { action, approvalForm, badge, contractAttachments, dataList, e, heading, history, matches, metric, money, options, orderLink, panel, table, text } from './view-components.mjs';
+import {
+  action, approvalForm, badge, contractAttachments, dataList, e, filterActions, filterResults, heading,
+  history, matches, metric, money, options, orderLink, panel, rejectionNotice, requiredLabel, table, text,
+} from './view-components.mjs';
 import { linkedPurchasing, workbenchPurchasing } from './purchasing-views.mjs';
 import { linkedShipping, workbenchShipping } from './shipping-views.mjs';
 
@@ -29,7 +32,7 @@ const modules = [
 export const moduleInfo = Object.fromEntries(modules.flatMap(([, links]) =>
   links.map(([id, title, , availability]) => [id, { title, availability }])));
 
-export function shell(session, route, html, notice) {
+export function shell(session, route, html) {
   const isOwner = session.role === 'owner';
   const pageName = route.title;
   return `
@@ -53,7 +56,10 @@ export function shell(session, route, html, notice) {
     </aside>
     <div class="workspace">
       <header class="topbar">
-        <div class="breadcrumb"><span>外贸财务</span><span aria-hidden="true">/</span><strong>${pageName}</strong></div>
+        <div class="header-context">
+          <div class="breadcrumb"><span>外贸财务</span><span aria-hidden="true">/</span><strong>${pageName}</strong></div>
+          <div class="notice" role="status" data-notice></div>
+        </div>
         <div class="session-controls">
           <label for="role">当前身份</label>
           <select id="role" data-role>${options(Object.entries(roles), session.role)}</select>
@@ -61,7 +67,6 @@ export function shell(session, route, html, notice) {
         </div>
       </header>
       <main id="main-content" tabindex="-1">
-        <div class="notice" role="status"${notice ? '' : ' hidden'}>${e(notice)}</div>
         ${html}
       </main>
     </div>`;
@@ -95,9 +100,9 @@ export function workbench(session, customerName) {
       <th scope="row">${orderLink(sale)}</th><td>${e(customerName(sale.customerId))}</td>
       <td>${roles[sale.createdBy]}</td><td class="number">${money(sale.amount, sale.currency)}</td>
       <td>${badge(sale.status)}</td><td>${action('查看', 'review', sale.id)}</td>
-    </tr>`), '暂无待审批订单', '员工提交销售合同后，待办将显示在这里。');
+    </tr>`), '暂无待审批订单', '提交销售合同后，待办将显示在这里。');
 
-  return heading('工作台', '集中处理审批、待付款与结汇确认。') +
+  return heading('工作台', '集中处理审批、待付款与结汇确认。', action('新建销售订单', 'new-sale', null, 'primary')) +
     `<div class="metrics workbench-metrics">
       ${metric('待审批单据', pendingCount, '等待老板处理', null, 'pending-metric')}
       ${metric('已通过单据', documents.filter((sale) => sale.status === 'approved').length, '已可用于后续业务')}
@@ -137,9 +142,9 @@ export function dashboard(session, customerName, filters) {
   const dateFilters = `<form class="filters dashboard-filters" data-form="filter-dashboard">
     <label>实付起始日期<input name="from" type="date" value="${e(filters.from)}"></label>
     <label>实付截止日期<input name="to" type="date" value="${e(filters.to)}"></label>
-    <button class="button secondary" type="submit">查询</button>${action('清除筛选', 'clear-filters', null, 'quiet')}</form>`;
+    ${filterActions()}</form>`;
   return heading('财务看板', '公司资金按实付日期统计。合同、出运、确认应收及订单金额按会话全周期统计。') +
-    dateFilters + financialMetrics(totals) + shippingMetrics(totals) +
+    dateFilters + filterResults(financialMetrics(totals) + shippingMetrics(totals) +
     `<div class="metrics">
       ${metric('有效采购应付', money(totals.payableGoods), '已审批采购合同 · CNY')}
       ${metric('已付间接费用', money(totals.indirectExpenses), '计入公司实际付款 · CNY')}
@@ -147,7 +152,7 @@ export function dashboard(session, customerName, filters) {
     </div>` +
     panel('有效销售合同', '金额按合同记录的汇率折算为人民币。点击合同编号查看订单详情。', table(
       ['合同编号', '客户', '合同日期', '原币金额', '折合人民币', '累计出运', '确认应收', '采购应付', '实际付款'], rows, '暂无有效合同', '销售合同通过审批后会纳入汇总。',
-    ));
+    )));
 }
 
 export function customersPage(customers, filters) {
@@ -164,12 +169,11 @@ export function customersPage(customers, filters) {
       <select id="filter-customer-type" name="type">${options([['', '全部类型'], ...Object.entries(customerTypes)], filters.type)}</select></div>
     <div class="field"><label for="filter-customer-role">业务员</label>
       <select id="filter-customer-role" name="createdBy">${options([['', '全部人员'], ...Object.entries(roles)], filters.createdBy)}</select></div>
-    <button class="button secondary" type="submit">查询</button>
-    ${action('清除筛选', 'clear-filters', null, 'quiet')}
+    ${filterActions()}
   </form>`;
   return heading('客户管理', '维护往来对象，并在销售订单中直接引用客户。', action('新建客户', 'new-customer', null, 'primary')) +
     panel('往来对象', '客户、供应商、货代及其他往来单位。', search +
-      table(['名称', '客户代码', '类型', '业务员', '操作'], rows, '暂无匹配的往来对象', '可新建客户或调整筛选条件。'));
+      filterResults(table(['名称', '客户代码', '类型', '业务员', '操作'], rows, '暂无匹配的往来对象', '可新建客户或调整筛选条件。')));
 }
 
 export function salesPage(session, customerName, filters) {
@@ -180,12 +184,11 @@ export function salesPage(session, customerName, filters) {
     <div class="field"><label for="filter-sale-status">审批状态</label>
       <select id="filter-sale-status" name="status">${options([['', '全部状态'], ...Object.entries(saleStatuses)], filters.status)}</select></div>
     <label>合同日期<input name="date" type="date" value="${e(filters.date)}"></label>
-    <button class="button secondary" type="submit">查询</button>
-    ${action('清除筛选', 'clear-filters', null, 'quiet')}
+    ${filterActions()}
   </form>`;
   return heading('销售管理', '创建销售合同、提交审批并追踪订单。', action('新建销售订单', 'new-sale', null, 'primary')) +
     panel('销售订单', '点击合同编号查看订单详情。', search +
-      salesTable(rows, customerName, '暂无匹配的销售订单', '可新建销售订单或调整筛选条件。'));
+      filterResults(salesTable(rows, customerName, '暂无匹配的销售订单', '可新建销售订单或调整筛选条件。')));
 }
 
 export function customerDetails(customer) {
@@ -201,11 +204,11 @@ export function customerDetails(customer) {
 export function customerForm(customer = {}) {
   return `<form data-form="save-customer" data-id="${e(customer.id)}">
     <div class="form-grid">
-      <label>客户名称<input name="name" required maxlength="120" value="${e(customer.name)}" autofocus></label>
+      <label>${requiredLabel('客户名称')}<input name="name" required maxlength="120" value="${e(customer.name)}" autofocus></label>
       <label>客户简称<input name="shortName" maxlength="60" value="${e(customer.shortName)}"></label>
       <label>客户代码<input name="code" maxlength="40" value="${e(customer.code)}"></label>
-      <div class="field"><label for="customer-type">客户类型</label>
-        <select id="customer-type" name="type">${options(Object.entries(customerTypes), customer.type ?? 'customer')}</select></div>
+      <div class="field"><label for="customer-type">${requiredLabel('客户类型')}</label>
+        <select id="customer-type" name="type" required>${options(Object.entries(customerTypes), customer.type ?? 'customer')}</select></div>
       <label>联系人<input name="contact" maxlength="80" value="${e(customer.contact)}"></label>
       <label class="full-width">开户行及账户<input name="bank" maxlength="150" value="${e(customer.bank)}"></label>
     </div>
@@ -216,10 +219,12 @@ export function customerForm(customer = {}) {
 }
 
 export function saleItemRow(item = {}) {
+  const populated = Boolean(item.name);
+  const required = populated ? ' required' : '';
   return `<div class="sale-item-row" data-testid="sale-item-row" data-sale-item>
-    <label>商品名称<input name="itemName" maxlength="120" value="${e(item.name)}"></label>
-    <label>数量<input name="itemQuantity" type="number" inputmode="decimal" step="0.000001" min="0.000001" value="${e(item.quantity)}"></label>
-    <label>金额<input name="itemAmount" type="number" inputmode="decimal" step="0.01" min="0" value="${e(item.amount)}"></label>
+    <label>${requiredLabel('商品名称', populated)}<input name="itemName" maxlength="120" value="${e(item.name)}"${required}></label>
+    <label>${requiredLabel('数量', populated)}<input name="itemQuantity" type="number" inputmode="decimal" step="0.000001" min="0.000001" value="${e(item.quantity)}"${required}></label>
+    <label>${requiredLabel('金额', populated)}<input name="itemAmount" type="number" inputmode="decimal" step="0.01" min="0" value="${e(item.amount)}"${required}></label>
     ${action('移除', 'remove-sale-item', null, 'quiet')}
   </div>`;
 }
@@ -234,19 +239,20 @@ export function saleForm(customers, role, sale = {}) {
   const attachments = sale.attachments ?? [];
   const advanceByAmount = sale.advanceBasis === 'amount';
   return `<form data-form="save-sale" data-id="${e(sale.id)}">
+    ${rejectionNotice(sale)}
     <div class="form-grid">
-      <div class="field"><label for="sale-customer">客户</label>
+      <div class="field"><label for="sale-customer">${requiredLabel('客户')}</label>
         <select id="sale-customer" name="customerId" required autofocus>${options(
         [['', '请选择客户'], ...clients.map((customer) => [customer.id, customer.name])], sale.customerId,
       )}</select></div>
-      <label>合同编号<input name="number" required maxlength="80" value="${e(sale.number)}"></label>
+      <label>${requiredLabel('合同编号')}<input name="number" required maxlength="80" value="${e(sale.number)}"></label>
       <label>客户合同号<input name="customerContractNumber" maxlength="80" value="${e(sale.customerContractNumber)}"></label>
-      <label>合同日期<input name="date" type="date" required value="${e(sale.date ?? today())}"></label>
+      <label>${requiredLabel('合同日期')}<input name="date" type="date" required value="${e(sale.date ?? today())}"></label>
       <div class="read-field"><span>业务员</span><strong>${roles[sale.createdBy ?? role]}</strong></div>
-      <label>合同金额<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e(sale.amount)}"></label>
-      <div class="field"><label for="sale-currency">币种</label>
-        <select id="sale-currency" name="currency" data-currency>${options(currencies.map((currency) => [currency, currency]), sale.currency ?? 'CNY')}</select></div>
-      <label>人民币汇率<input name="rate" type="number" inputmode="decimal" step="0.000001" min="0.000001" required
+      <label>${requiredLabel('合同金额')}<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${e(sale.amount)}"></label>
+      <div class="field"><label for="sale-currency">${requiredLabel('币种')}</label>
+        <select id="sale-currency" name="currency" data-currency required>${options(currencies.map((currency) => [currency, currency]), sale.currency ?? 'CNY')}</select></div>
+      <label>${requiredLabel('人民币汇率')}<input name="rate" type="number" inputmode="decimal" step="0.000001" min="0.000001" required
         value="${e(sale.rate ?? 1)}"${!sale.currency || sale.currency === 'CNY' ? ' readonly' : ''}></label>
       <label>付款约定<input name="paymentTerms" maxlength="200" value="${e(sale.paymentTerms)}"></label>
       <fieldset class="sale-form-group full-width">
@@ -320,7 +326,7 @@ function saleItemDetails(sale) {
 
 export function orderDetails(session, sale, customerName) {
   const finance = session.role === 'owner' ? session.getOrderFinancials(sale.id) : null;
-  const edit = sale.editable ? action('编辑订单', 'edit-sale', sale.id, 'primary') : '';
+  const edit = sale.editable ? action(sale.status === 'rejected' ? '修改并重提' : '编辑订单', 'edit-sale', sale.id, 'primary') : '';
   const review = sale.reviewable ? action('处理审批', 'review', sale.id, 'primary') : '';
   return '<a class="back-link" href="#/sales">← 返回销售管理</a>' +
     heading('订单详情', '查看合同、交付、应收及付款明细。', `<div class="heading-actions">

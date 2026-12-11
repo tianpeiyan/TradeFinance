@@ -155,12 +155,13 @@ main { max-width: 1470px; margin: 0 auto; padding: 34px clamp(20px, 3vw, 42px) 4
 .danger:hover { background: #fff0f1; }
 .danger.solid { color: #fff; background: #9f2339; border-color: #9f2339; }
 .danger.solid:hover { background: #801a2d; }
+.button:disabled { color: #556579; background: #edf1f5; border-color: #dbe2ec; cursor: not-allowed; }
 .record-link, .file-link, .back-link { color: var(--blue); font-weight: 650; }
 .record-link:hover, .file-link:hover, .back-link:hover { text-decoration: underline; }
 .record-link { overflow-wrap: anywhere; }
 .back-link { display: inline-block; margin-bottom: 11px; }
 .file-link { background: none; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
-.notice { background: #eaf5ee; border: 1px solid #bddac8; color: #20593a; border-radius: 7px; padding: 8px 12px; margin-bottom: 14px; }
+.notice { color: #20593a; font-size: 12px; font-weight: 650; }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -217,6 +218,7 @@ dialog {
   border: 1px solid var(--border);
   border-radius: 12px;
   color: inherit;
+  scroll-padding-top: 62px;
   background: #fff;
   box-shadow: 0 22px 80px #0f21364d;
   overflow: auto;
@@ -238,7 +240,7 @@ dialog::backdrop { background: #15284085; }
 .icon-button { width: 30px; height: 30px; border: 0; border-radius: 6px; color: #456183; background: #eef2f8; font: 22px/1 system-ui; }
 .icon-button:hover { background: #e2eafa; }
 .dialog-body { padding: 16px 19px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px 14px; }
 .form-grid label { font-size: 13px; }
 .full-width { grid-column: 1 / -1; }
 .sale-form-group { min-width: 0; margin: 0; padding: 9px 12px 12px; border: 1px solid var(--border); border-radius: 8px; }
@@ -258,9 +260,13 @@ dialog::backdrop { background: #15284085; }
 .file-field small { color: var(--muted); }
 .existing-files { display: grid; gap: 5px; }
 .existing-files label { overflow-wrap: anywhere; }
+.required-marker, .field-error { color: #9f2339; }
+.required-marker::before { content: " *"; white-space: pre; }
+.field-error { display: block; font-size: 12px; font-weight: 550; }
+[aria-invalid="true"] { border-color: #b6384e; }
 .form-error { margin-top: 10px; border-radius: 6px; padding: 7px 9px; background: #fff0f2; color: #8e2540; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 7px; margin-top: 15px; }
-.dialog-actions [data-decision] { display: flex; gap: 7px; }
+.dialog-actions [data-decision] { display: flex; flex-wrap: wrap; justify-content: end; gap: 7px; }
 .review-details h3 { margin: 13px 0 5px; font-size: 14px; }
 .review-details { margin-bottom: 14px; }
 
@@ -302,6 +308,18 @@ dialog::backdrop { background: #15284085; }
 .d2-extra summary { width: fit-content; cursor: pointer; font-weight: 650; color: var(--blue); margin-bottom: 6px; }
 .d2-extra[open] { padding-bottom: 6px; }
 .d2-reference { padding: 12px 14px; margin-bottom: 12px; background: #edf3fd; border: 1px solid #d4def0; border-radius: 7px; }
+.purchase-upstream, .purchase-exception, .rejection-note, .approval-note {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  margin-bottom: 12px;
+}
+.purchase-upstream { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; background: #f6f8fc; }
+.form-grid > .purchase-upstream { margin-bottom: 0; }
+.purchase-exception, .approval-note { background: #fff7e6; border-color: #eddbb7; color: #71460e; }
+.purchase-exception h3 { margin-bottom: 6px; font-size: 14px; }
+.rejection-note { background: #fff0f2; border-color: #efd0d9; color: #832a3d; }
+.rejection-note p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .payment-lines, .actual-records { display: grid; gap: 10px; }
 .payment-line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px 10px; }
 .payment-line > .button { justify-self: start; }

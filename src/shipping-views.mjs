@@ -1,7 +1,8 @@
 import { currencies, roles, today } from './demo-session.mjs';
 import { receivableStatuses, sourceTypes } from './shipment-receivables.mjs';
 import {
-  action, contractAttachments, dataList, e, heading, matches, money, options, orderLink, panel, table, text,
+  action, contractAttachments, dataList, e, filterActions, filterResults, heading, matches, money, options,
+  orderLink, panel, requiredLabel, table, text,
 } from './view-components.mjs';
 
 const section = (content) => `<div class="document-section">${content}</div>`;
@@ -73,7 +74,7 @@ function documentFilters(page, filters, extra = '') {
   return `<form class="filters" data-form="filter-${page}">
     <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="单据编号 / 销售订单 / 客户"></label>
     ${input(page === 'shipping' ? '制单日期' : '结汇日期', 'date', filters.date, 'type="date"')}
-    ${extra}<button type="submit" class="button secondary">查询</button>${action('清除筛选', 'clear-filters', null, 'quiet')}
+    ${extra}${filterActions()}
   </form>`;
 }
 
@@ -87,7 +88,7 @@ export function shipmentsPage(session, filters) {
   const context = shippingContext(session);
   const rows = filterDocuments(context.shipments, context, filters);
   return heading('出运管理', '记录实际交付，可为同一销售订单登记多批出运。', action('新增出运', 'new-shipment', null, 'primary')) +
-    panel('出运单', '从出运详情引用已登记的交付记录。', documentFilters('shipping', filters) + shipmentTable(rows, context));
+    panel('出运单', '从出运详情引用已登记的交付记录。', documentFilters('shipping', filters) + filterResults(shipmentTable(rows, context)));
 }
 
 export function receivablesPage(session, filters) {
@@ -98,7 +99,7 @@ export function receivablesPage(session, filters) {
     select('来源方式', 'sourceType', [['', '全部来源'], ...Object.entries(sourceTypes)], filters.sourceType, '', 'filter-source-type');
   return heading('结汇管理', '核对销售或出运来源，确认应收金额。', action('新建结汇', 'new-receivable', null, 'primary')) +
     panel('结汇单', '已确认金额进入财务看板，收款将在后续阶段登记。',
-      documentFilters('receivables', filters, extra) + receivableTable(rows, context));
+      documentFilters('receivables', filters, extra) + filterResults(receivableTable(rows, context)));
 }
 
 function documentFacts(doc, context) {
@@ -169,7 +170,7 @@ function orderField(context, sale, locked) {
     return `<div class="read-field"><span>销售订单</span><strong>${e(sale.number)}</strong></div>
       <input type="hidden" name="saleId" value="${e(sale.id)}">`;
   }
-  return select('销售订单', 'saleId', [['', '请选择销售订单'], ...[...context.sales.values()].map((doc) => [doc.id, doc.number])], sale?.id, 'required');
+  return select(requiredLabel('销售订单'), 'saleId', [['', '请选择销售订单'], ...[...context.sales.values()].map((doc) => [doc.id, doc.number])], sale?.id, 'required');
 }
 
 function attachmentsField(files = [], label = '附件') {
@@ -191,12 +192,12 @@ export function shipmentForm(context, sale) {
   return `<form data-form="save-shipment" data-source-sale="${e(sale?.id)}"><div class="form-grid">
     ${orderField(context, sale, Boolean(sale))}
     <div class="read-field"><span>客户</span><strong data-shipping-customer>${e(customer(context, sale?.customerId))}</strong></div>
-    ${input('出运编号', 'number', '', 'required maxlength="80"')}
-    ${input('制单日期', 'date', today(), 'type="date" required')}
-    ${input('出运金额', 'amount', '', 'type="number" inputmode="decimal" min="0.01" step="0.01" required')}
-    ${select('币种', 'currency', currencies.map((code) => [code, code]), currency, 'data-currency')}
-    ${input('人民币汇率', 'rate', sale?.rate ?? 1, 'type="number" min="0.000001" step="0.000001" required' + (currency === 'CNY' ? ' readonly' : ''))}
-    ${textarea('交付概述', 'description', '', 'required')}
+    ${input(requiredLabel('出运编号'), 'number', '', 'required maxlength="80"')}
+    ${input(requiredLabel('制单日期'), 'date', today(), 'type="date" required')}
+    ${input(requiredLabel('出运金额'), 'amount', '', 'type="number" inputmode="decimal" min="0.01" step="0.01" required')}
+    ${select(requiredLabel('币种'), 'currency', currencies.map((code) => [code, code]), currency, 'data-currency required')}
+    ${input(requiredLabel('人民币汇率'), 'rate', sale?.rate ?? 1, 'type="number" min="0.000001" step="0.000001" required' + (currency === 'CNY' ? ' readonly' : ''))}
+    ${textarea(requiredLabel('交付概述'), 'description', '', 'required')}
     ${attachmentsField([], '出运附件')}
     <details class="d2-extra full-width"><summary>运输及补充信息</summary><div class="form-grid">
       ${input('发票号码', 'invoiceNumber', '', 'maxlength="80"')}
@@ -225,8 +226,8 @@ export function shipmentChoices(context, saleId, selected = []) {
 
 export function adjustmentRow(item = {}) {
   return `<div class="receivable-adjustment" data-testid="receivable-adjustment-row">
-    ${input('调整金额', 'adjustmentAmount', item.amount, 'type="number" inputmode="decimal" step="0.01" required')}
-    ${input('调整原因', 'adjustmentReason', item.reason, 'required maxlength="300"')}
+    ${input(requiredLabel('调整金额'), 'adjustmentAmount', item.amount, 'type="number" inputmode="decimal" step="0.01" required')}
+    ${input(requiredLabel('调整原因'), 'adjustmentReason', item.reason, 'required maxlength="300"')}
     ${action('移除调整', 'remove-receivable-adjustment', null, 'quiet')}
   </div>`;
 }
@@ -239,15 +240,16 @@ export function receivableForm(context, doc = {}, locked = false) {
     <div class="form-grid">
       ${orderField(context, sale, locked)}
       <div class="read-field"><span>客户</span><strong data-shipping-customer>${e(customer(context, sale?.customerId))}</strong></div>
-      ${input('结汇编号', 'number', doc.number, 'required maxlength="80"')}
-      ${input('结汇日期', 'date', doc.date ?? today(), 'type="date" required')}
-      ${select('来源方式', 'sourceType', Object.entries(sourceTypes), sourceType)}
+      ${input(requiredLabel('结汇编号'), 'number', doc.number, 'required maxlength="80"')}
+      ${input(requiredLabel('结汇日期'), 'date', doc.date ?? today(), 'type="date" required')}
+      ${select(requiredLabel('来源方式'), 'sourceType', Object.entries(sourceTypes), sourceType, 'required')}
       ${input('发票号码', 'invoiceNumber', doc.invoiceNumber, 'maxlength="80"')}
       <fieldset class="sale-form-group full-width" data-shipment-picker${sourceType === 'shipment' ? '' : ' hidden'}>
-        <legend>出运来源</legend><div data-shipment-choices>${shipmentChoices(context, doc.saleId, doc.shipmentIds)}</div>
+        <legend>${requiredLabel('出运来源')}</legend><div data-shipment-choices>${shipmentChoices(context, doc.saleId, doc.shipmentIds)}</div>
+        <p class="field-error" data-shipment-error role="alert" tabindex="-1" hidden>请选择至少一份出运单。</p>
       </fieldset>
       ${input('币种', 'currency', doc.currency, 'readonly')}
-      ${input('人民币汇率', 'rate', doc.rate, 'type="number" inputmode="decimal" min="0.000001" step="0.000001" required')}
+      ${input(requiredLabel('人民币汇率'), 'rate', doc.rate, 'type="number" inputmode="decimal" min="0.000001" step="0.000001" required')}
       ${input('预计收款日期', 'expectedReceiptDate', doc.expectedReceiptDate, 'type="date"')}
       ${input('结汇方式', 'settlementMethod', doc.settlementMethod, 'maxlength="150"')}
       <fieldset class="sale-form-group full-width">

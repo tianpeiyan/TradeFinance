@@ -30,6 +30,7 @@ function pickedCurrency(form, context) {
   const previous = currency.value;
   currency.value = source?.currency ?? '';
   if (previous !== currency.value || !rate.value) rate.value = source?.rate ?? '';
+  rate.disabled = !source;
   rate.readOnly = currency.value === 'CNY';
   if (rate.readOnly) rate.value = '1';
 }
@@ -135,6 +136,7 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
         form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, target.value);
       }
       form.querySelector('[data-shipment-picker]').hidden = form.elements.sourceType.value !== 'shipment';
+      form.querySelector('[data-shipment-error]').hidden = true;
       pickedCurrency(form, context);
       renderPreview(form);
     },
@@ -156,6 +158,12 @@ export function createShippingUi(session, { dialog, openDialog, finish }) {
         const id = form.dataset.id;
         const previous = id ? session.getReceivable(id) : null;
         const input = { ...receivableInput(form), attachments: fileAttachments(form, data, previous) };
+        if (input.sourceType === 'shipment' && !input.shipmentIds.length) {
+          const error = form.querySelector('[data-shipment-error]');
+          error.hidden = false;
+          (form.querySelector('[name="shipmentIds"]') ?? error).focus();
+          return;
+        }
         if (id) session.updateReceivable(id, input);
         const saved = id || session.createReceivable(input);
         finish('结汇草稿已保存，等待老板确认。', 'receivables/' + saved);
