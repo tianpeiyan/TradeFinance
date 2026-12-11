@@ -1,0 +1,357 @@
+import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
+import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
+
+const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
+const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
+
+export function createCashLedger({ getRole, requireOwner, getCustomer, readSale, nextId, touchOrder }, actualPayments, shipping) {
+  const receipts = new Map();
+  const taxReceipts = new Map();
+  const collections = new Map();
+
+  const receiptAllocations = () => [...receipts.values()].flatMap((record) => record.allocations);
+  const fundAllocations = () => [...receiptAllocations(), ...actualPayments.allocations()];
+  const collectionsFor = (predicate) => [...collections.values()].filter(predicate);
+  const activeCollectionsFor = (id) => collectionsFor((item) => active(item) && item.fundAllocationId === id);
+  const collectedAt = (id) => collectionsFor((item) => active(item) && item.receivableId === id);
+
+  function read(records, id, label) {
+    const record = records.get(id);
+    if (!record) throw new Error('找不到' + label + '。');
+    return record;
+  }
+
+  function allocationSnapshot(share) {
+    const { id, kind, sourceId, saleId, type, purchaseId, applicationId, lineId, payeeId, status, reversal, history } = share;
+    const current = activeCollectionsFor(id);
+    const available = active(share) ? cashBalance(share, current) : { amountCents: 0n, cnyCents: 0n };
+    return {
+      ...moneyFields(share), id, kind, sourceId, saleId, type, purchaseId, applicationId, lineId, payeeId, status,
+      collectedAmount: toAmount(sumCents(current, (item) => item.amountCents)),
+      collectedCnyAmount: toAmount(cnyTotal(current)),
+      uncollectedAmount: toAmount(available.amountCents), uncollectedCnyAmount: toAmount(available.cnyCents),
+      collections: collectionsFor((item) => item.fundAllocationId === id).map(collectionSnapshot),
+      reversal: reversal ? { ...reversal } : undefined, history: structuredClone(history),
+    };
+  }
+
+  function fundSnapshot(record) {
+    const { amountCents, cnyCents, rateUnits, allocations, ...other } = record;
+    const balance = cashBalance(record, allocations.filter(active));
+    return {
+      ...structuredClone(other), ...moneyFields({ ...record, amountCents, cnyCents, rateUnits }),
+      allocatedAmount: toAmount(amountCents - balance.amountCents),
+      unallocatedAmount: toAmount(balance.amountCents), unallocatedCnyAmount: toAmount(balance.cnyCents),
+      allocations: allocations.map(allocationSnapshot),
+    };
+  }
+
+  function paymentSnapshot(record) {
+    const { feeCents, feeCnyCents, ...fields } = record;
+    return {
+      ...fundSnapshot(fields), fee: toAmount(feeCents), feeCnyAmount: toAmount(feeCnyCents),
+      cashPayment: toAmount(record.cnyCents + feeCnyCents),
+    };
+  }
+
+  function collectionSnapshot(item) {
+    const { id, kind, sourceId, fundAllocationId, receivableId, saleId, status, reversal, collectedAt, collectedBy } = item;
+    return {
+      ...moneyFields(item), id, kind, sourceId, fundAllocationId, receivableId, saleId, status, collectedAt, collectedBy,
+      reversal: reversal ? { ...reversal } : undefined,
+    };
+  }
+
+  function taxSnapshot(item) {
+    const { amountCents, cnyCents, rateUnits, ...fields } = item;
+    return { ...structuredClone(fields), ...moneyFields({ ...item, amountCents, cnyCents, rateUnits }) };
+  }
+
+  function checkIncomeRange(cnyCents) {
+    withinRange(cnyTotal([...receipts.values()]) + cnyTotal([...taxReceipts.values()]) + cnyCents, '公司到账合计超出可统计范围。');
+  }
+
+  function createReceipt(input) {
+    requireOwner();
+    const number = cashNumber(input.number, receipts.values(), '水单编号');
+    const customerId = clean(input.customerId);
+    const customer = customerId ? getCustomer(customerId) : null;
+    if (customerId && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
+    const payerName = requiredText(clean(input.payerName) || customer?.name, '请填写付款人名称。');
+    const reason = customer ? clean(input.reason) : requiredText(input.reason, '请填写尚未确认客户的原因。');
+    const fields = cashFields(input, '到账金额', '实际到账日期');
+    checkIncomeRange(fields.cnyCents);
+    const id = nextId('receipt');
+    receipts.set(id, {
+      ...fields, id, number, customerId, payerName, reason, account: clean(input.account), allocations: [],
+      createdBy: getRole(), createdAt: new Date().toISOString(),
+    });
+    return id;
+  }
+
+  function confirmed(id) {
+    const doc = shipping.readReceivable(id);
+    if (doc.status !== 'confirmed') throw new Error('请先确认结汇单，再核对归集。');
+    return doc;
+  }
+
+  function receivableBalance(doc, applied = collectedAt(doc.id)) {
+    const income = applied.filter((item) => item.kind === 'receipt');
+    const received = sumCents(income, (item) => item.amountCents);
+    const receivedCny = cnyTotal(income);
+    const expectedCny = toCnyCents(received, doc.rateUnits);
+    return {
+      received, receivedCny, outstanding: doc.amountCents - received,
+      outstandingCny: doc.cnyCents - expectedCny, exchangeDifference: receivedCny - expectedCny,
+      paymentCny: cnyTotal(applied.filter((item) => item.kind === 'payment')),
+    };
+  }
+
+  function proposedCollection(share, doc, amountCents, prior) {
+    if (!share || !active(share) || !share.saleId || share.saleId !== doc.saleId) {
+      throw new Error('请选择同一销售订单的有效资金分配。');
+    }
+    const alreadyCollected = [...activeCollectionsFor(share.id), ...prior.filter((item) => item.fundAllocationId === share.id)];
+    if (amountCents > cashBalance(share, alreadyCollected).amountCents) throw new Error('归集金额超过来源待归集余额。');
+    if (share.kind === 'receipt') {
+      if (share.currency !== doc.currency) throw new Error('本期仅支持同币种收款核销；跨币种需要另行确认换算依据。');
+      const applied = [...collectedAt(doc.id), ...prior.filter((item) => item.receivableId === doc.id)];
+      if (amountCents > receivableBalance(doc, applied).outstanding) throw new Error('归集金额超过结汇单的剩余应收。');
+    }
+    return {
+      ...cashSlice(share, alreadyCollected, amountCents), fundAllocationId: share.id,
+      kind: share.kind, sourceId: share.sourceId, receivableId: doc.id, saleId: share.saleId, status: 'active',
+    };
+  }
+
+  function storeCollection(fields) {
+    const id = nextId('collection');
+    collections.set(id, { ...fields, id, collectedBy: getRole(), collectedAt: new Date().toISOString() });
+    return id;
+  }
+
+  function allocateReceipt(id, input) {
+    requireOwner();
+    const record = read(receipts, id, '水单');
+    const sale = readSale(input.saleId);
+    if (record.customerId && record.customerId !== sale.customerId) throw new Error('此水单只能分配给该客户的销售订单。');
+    const amountCents = decimalUnits(input.amount, 2, '分配金额');
+    const current = record.allocations.filter(active);
+    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过水单未分配余额。');
+    const share = {
+      ...cashSlice(record, current, amountCents), saleId: sale.id, kind: 'receipt', sourceId: id, status: 'active',
+      history: [activity(getRole, clean(input.reason))],
+    };
+    const collection = input.receivableId ? proposedCollection(share, confirmed(input.receivableId), amountCents, []) : null;
+    share.id = nextId('fund');
+    record.allocations.push(share);
+    if (collection) storeCollection({ ...collection, fundAllocationId: share.id });
+    touchOrder(share.saleId);
+    return share.id;
+  }
+
+  function reverseReceiptAllocation(id, input) {
+    requireOwner();
+    const share = receiptAllocations().find((item) => item.id === id);
+    if (!share || !active(share)) throw new Error('该订单分配不存在或已撤销。');
+    if (activeCollectionsFor(id).length) throw new Error('请先撤销正式归集，再撤销订单分配。');
+    share.reversal = activity(getRole, requiredText(input.reason, '请填写撤销原因。'));
+    share.status = 'reversed';
+    touchOrder(share.saleId);
+  }
+
+  function sourceRecord(share) {
+    return share.kind === 'receipt' ? receipts.get(share.sourceId) : actualPayments.read(share.sourceId);
+  }
+
+  function sourceLine(share, amounts = share) {
+    const record = sourceRecord(share);
+    return {
+      ...moneyFields({ ...share, ...amounts }), fundAllocationId: share.id, sourceId: share.sourceId, kind: share.kind,
+      number: record.number || record.id, date: record.date, type: share.type, origin: record.origin,
+      purchaseId: share.purchaseId, applicationId: share.applicationId, lineId: share.lineId,
+    };
+  }
+
+  function getCollectionCandidates(id) {
+    requireOwner();
+    const doc = confirmed(id);
+    const shares = orderAllocations(doc.saleId);
+    const uniqueTarget = shipping.confirmedReceivables(doc.saleId).length === 1;
+    const { outstanding } = receivableBalance(doc);
+    const uncollected = shares.map((share) => ({ share, balance: cashBalance(share, activeCollectionsFor(share.id)) }))
+      .filter(({ balance }) => balance.amountCents > 0n);
+    const eligibleReceipts = uncollected.filter(({ share }) => share.kind === 'receipt' && share.currency === doc.currency);
+    const receiptTotal = sumCents(eligibleReceipts, ({ balance }) => balance.amountCents);
+    return uncollected.map(({ share, balance }) => {
+      const receipt = share.kind === 'receipt';
+      const sameCurrency = share.currency === doc.currency;
+      const eligible = !receipt || (sameCurrency && outstanding > 0n);
+      const recommended = eligible && uniqueTarget && (!receipt || receiptTotal <= outstanding);
+      let guidance = '';
+      if (receipt && !sameCurrency) guidance = '跨币种客户核销暂不支持。';
+      else if (receipt && !outstanding) guidance = '本单已收齐，余款保持待归集或超收。';
+      else if (!uniqueTarget) guidance = '同订单有多份结汇，请核对本单金额。';
+      else if (receipt && !recommended) guidance = '候选金额超过待核销应收，请选择适用款项及金额。';
+      return {
+        ...sourceLine(share, balance), availableAmount: toAmount(balance.amountCents),
+        recommendedAmount: recommended ? toAmount(balance.amountCents) : 0,
+        eligible, guidance,
+      };
+    });
+  }
+
+  function confirmCollections(input) {
+    requireOwner();
+    if (!Array.isArray(input) || !input.length) throw new Error('请选择至少一条要归集的款项。');
+    const shares = new Map(fundAllocations().map((share) => [share.id, share]));
+    const planned = [];
+    for (const [index, item] of input.entries()) {
+      try {
+        const amountCents = decimalUnits(item.amount, 2, '归集金额');
+        planned.push(proposedCollection(shares.get(item.fundAllocationId), confirmed(item.receivableId), amountCents, planned));
+      } catch (error) {
+        throw new Error('第 ' + (index + 1) + ' 项：' + error.message, { cause: error });
+      }
+    }
+    const ids = planned.map(storeCollection);
+    for (const saleId of new Set(planned.map((item) => item.saleId))) touchOrder(saleId);
+    return ids;
+  }
+
+  function reverseCollection(id, input) {
+    requireOwner();
+    const item = read(collections, id, '正式归集记录');
+    if (!active(item)) throw new Error('该正式归集已撤销。');
+    item.reversal = activity(getRole, requiredText(input.reason, '请填写撤销原因。'));
+    item.status = 'reversed';
+    touchOrder(item.saleId);
+  }
+
+  function getReceivableFinancials(id) {
+    requireOwner();
+    const doc = shipping.readReceivable(id);
+    const balance = receivableBalance(doc);
+    return {
+      currency: doc.currency, receivableAmount: toAmount(doc.amountCents), receivedAmount: toAmount(balance.received),
+      outstandingAmount: toAmount(balance.outstanding), receivedCnyAmount: toAmount(balance.receivedCny),
+      receivableCnyAmount: toAmount(doc.cnyCents), exchangeDifferenceCny: toAmount(balance.exchangeDifference),
+      paymentCnyAmount: toAmount(balance.paymentCny),
+    };
+  }
+
+  function recordTaxReceipt(input) {
+    requireOwner();
+    const sale = readSale(input.saleId);
+    const number = cashNumber(input.number, taxReceipts.values(), '退税流水号');
+    const fields = cashFields(input, '到账金额', '实际到账日期');
+    if (fields.currency !== 'CNY') throw new Error('实际退税暂按人民币登记。');
+    checkIncomeRange(fields.cnyCents);
+    const id = nextId('tax');
+    taxReceipts.set(id, {
+      ...fields, saleId: sale.id, number, id, notes: clean(input.notes),
+      createdBy: getRole(), createdAt: new Date().toISOString(),
+    });
+    touchOrder(sale.id);
+    return id;
+  }
+
+  function orderAllocations(saleId) {
+    return fundAllocations().filter((share) => active(share) && share.saleId === saleId);
+  }
+
+  function outstandingReceivables(saleId) {
+    return shipping.confirmedReceivables(saleId).map((doc) => {
+      const { outstanding, outstandingCny } = receivableBalance(doc);
+      return {
+        kind: 'receivable', sourceId: doc.id, number: doc.number, saleId: doc.saleId,
+        currency: doc.currency, rateUnits: doc.rateUnits, amountCents: outstanding, cnyCents: outstandingCny,
+      };
+    });
+  }
+
+  function orderSources(saleId) {
+    const allocations = orderAllocations(saleId);
+    const byId = new Map(allocations.map((share) => [share.id, share]));
+    const formal = collectionsFor((item) => item.saleId === saleId && active(item));
+    const income = allocations.filter((item) => item.kind === 'receipt');
+    const receipts = cnyTotal(income);
+    const payment = allocations.filter((item) => item.kind === 'payment');
+    const goods = cnyForType(payment, 'goods');
+    const direct = cnyForType(payment, 'direct');
+    const taxes = [...taxReceipts.values()].filter((item) => item.saleId === saleId);
+    const refunds = cnyTotal(taxes);
+    const formalReceipts = cnyTotal(formal.filter((item) => item.kind === 'receipt'));
+    const formalPayments = cnyTotal(formal.filter((item) => item.kind === 'payment'));
+    return {
+      allocations, byId, formal, taxes, receipts, goods, direct, refunds, formalReceipts, formalPayments,
+      uncollectedReceipts: receipts - formalReceipts, uncollectedPayments: goods + direct - formalPayments,
+    };
+  }
+
+  function companyFinancials(inPeriod) {
+    const waters = [...receipts.values()];
+    const payments = actualPayments.records();
+    const paid = payments.filter(inPeriod);
+    const receiptsCny = cnyTotal(waters.filter(inPeriod));
+    const taxCny = cnyTotal([...taxReceipts.values()].filter(inPeriod));
+    const principal = cnyTotal(paid);
+    const fees = sumCents(paid, (item) => item.feeCnyCents);
+    return {
+      actualReceipts: toAmount(receiptsCny), actualTaxReceipts: toAmount(taxCny), cashReceipts: toAmount(receiptsCny + taxCny),
+      actualPayments: toAmount(principal), paymentFees: toAmount(fees), cashPayments: toAmount(principal + fees),
+      indirectExpenses: toAmount(cnyForType(paid.flatMap((item) => item.allocations), 'indirect')),
+      netCash: toAmount(receiptsCny + taxCny - principal - fees),
+      unallocatedReceipts: toAmount(sumCents(waters, (item) => cashBalance(item, item.allocations.filter(active)).cnyCents)),
+      unallocatedPayments: toAmount(sumCents(payments, (item) => cashBalance(item, item.allocations).cnyCents)),
+    };
+  }
+
+  function listCashMovements(filters) {
+    requireOwner();
+    const inPeriod = dateRange(filters);
+    const rows = [
+      ...[...receipts.values()].map((record) => ({ record, kind: 'receipt', party: record.payerName })),
+      ...actualPayments.records().map((record) => ({ record, kind: 'payment', party: record.payeeName })),
+      ...[...taxReceipts.values()].map((record) => ({ record, kind: 'tax', party: readSale(record.saleId).number })),
+    ];
+    return rows.filter(({ record }) => inPeriod(record)).map(({ record, kind, party }) => ({
+      ...moneyFields(record), kind, party, id: record.id, number: record.number || record.id, date: record.date,
+      feeCnyAmount: toAmount(record.feeCnyCents ?? 0n),
+    })).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  return {
+    activeCollectionsFor, sourceLine, orderSources, outstandingReceivables, companyFinancials,
+    usesReceiptParty: (id) => [...receipts.values()].some((record) => record.customerId === id),
+    allowsSaleCustomer: (id, customerId) => [...receipts.values()].every((record) => !record.customerId ||
+      record.customerId === customerId || !record.allocations.some((item) => active(item) && item.saleId === id)),
+    reset() {
+      receipts.clear();
+      taxReceipts.clear();
+      collections.clear();
+    },
+    operations: {
+      createReceipt, allocateReceipt, reverseReceiptAllocation,
+      getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },
+      listReceipts() { requireOwner(); return [...receipts.values()].map(fundSnapshot); },
+      getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id)); },
+      listActualPayments() { requireOwner(); return actualPayments.records().map(paymentSnapshot); },
+      getCollectionCandidates, confirmCollections, reverseCollection, getReceivableFinancials,
+      getCollection(id) { requireOwner(); return collectionSnapshot(read(collections, id, '正式归集记录')); },
+      listCollections(id) {
+        requireOwner();
+        shipping.readReceivable(id);
+        return collectionsFor((item) => item.receivableId === id).map(collectionSnapshot);
+      },
+      recordTaxReceipt,
+      getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税流水')); },
+      listTaxReceipts(saleId) {
+        requireOwner();
+        if (saleId) readSale(saleId);
+        return [...taxReceipts.values()].filter((item) => !saleId || item.saleId === saleId).map(taxSnapshot);
+      },
+      listCashMovements,
+    },
+  };
+}
