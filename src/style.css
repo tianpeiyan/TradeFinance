@@ -14,6 +14,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { scroll-padding-top: 92px; }
 body { margin: 0; }
 a { color: var(--blue); text-decoration: none; }
 button, input, select, textarea { font: inherit; }
@@ -82,6 +83,9 @@ main:focus { outline: none; }
 .session-dot { width: 7px; height: 7px; border-radius: 50%; background: #75d8ae; }
 
 .topbar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
   min-height: 62px;
   display: flex;
   align-items: center;
@@ -96,7 +100,14 @@ main:focus { outline: none; }
 .breadcrumb { color: var(--muted); font-size: 13px; }
 .breadcrumb strong { color: #1b2d47; font-weight: 650; }
 .session-controls label { color: var(--muted); font-size: 12px; }
+.session-controls { flex-wrap: wrap; gap: 6px 10px; }
 .session-controls select { width: auto; min-width: 88px; min-height: 32px; padding-block: 3px; }
+.demo-save { display: flex; align-items: center; gap: 5px; min-height: 32px; }
+.demo-save-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+[data-save-phase="saved"] .demo-save-status { color: #1a6b4b; }
+[data-save-phase="failed"] .demo-save-status, [data-save-phase="recovery-failed"] .demo-save-status,
+.demo-save-detail { color: #9b2c24; }
+.demo-save-detail { flex: 1 0 100%; font-size: 13px; }
 main { max-width: 1470px; margin: 0 auto; padding: 34px clamp(20px, 3vw, 42px) 48px; }
 .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 23px; }
 .page-heading h1 { font-size: clamp(26px, 3vw, 33px); line-height: 1.22; letter-spacing: .03em; }
@@ -240,6 +251,19 @@ dialog::backdrop { background: #15284085; }
 .icon-button { width: 30px; height: 30px; border: 0; border-radius: 6px; color: #456183; background: #eef2f8; font: 22px/1 system-ui; }
 .icon-button:hover { background: #e2eafa; }
 .dialog-body { padding: 16px 19px; }
+.demo-management { display: grid; gap: 15px; }
+.demo-management section { display: grid; gap: 8px; padding: 13px; border: 1px solid var(--border); border-radius: 8px; }
+.demo-management h3, .lesson h3 { font-size: 16px; }
+.demo-management section > .button { justify-self: end; }
+.demo-management input[type="file"] { max-width: 100%; }
+.lesson { display: grid; gap: 14px; }
+.lesson h4 { margin: 0 0 3px; font-size: 14px; }
+.lesson ol { margin: 0; padding-inline-start: 1.5em; }
+.lesson li + li { margin-top: 10px; }
+.lesson-records { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.lesson-records > div { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 6px; padding: 4px 0; }
+.lesson-records dd { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; overflow-wrap: anywhere; }
+.lesson-repeat { color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px 14px; }
 .form-grid label { font-size: 13px; }
 .full-width { grid-column: 1 / -1; }
@@ -291,6 +315,7 @@ dialog::backdrop { background: #15284085; }
   .nav-group { display: flex; }
   .nav-group + .nav-group { margin: 0; }
   .nav-caption, .sidebar-footer, .nav-icon { display: none; }
+  html { scroll-padding-top: 148px; }
   .topbar { padding-inline: 15px; }
   main { padding: 21px 14px 32px; }
   .page-heading { align-items: start; flex-wrap: wrap; margin-bottom: 16px; }
@@ -343,6 +368,10 @@ label.check-label { display: flex; align-items: center; gap: 6px; padding-block:
 .reference-links { display: grid; gap: 5px; margin-top: 5px; }
 .cash-section { margin-block: 16px; }
 .cash-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.dashboard-cash-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 920px) {
+  .dashboard-cash-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .cash-record-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .cash-cell-note { display: block; margin-top: 4px; color: var(--muted); white-space: normal; }
 .cash-drill {

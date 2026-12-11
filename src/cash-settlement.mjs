@@ -15,8 +15,8 @@ function totalAmount(cents) {
   return toAmount(cents);
 }
 
-export function createSettlements({ getRole, requireOwner, readSale, nextId, sourceRevision }, ledger, purchasing, shipping) {
-  const versions = new Map();
+export function createSettlements({ tables, getRole, requireOwner, readSale, nextId, sourceRevision }, ledger, purchasing, shipping) {
+  const { settlements: versions } = tables;
 
   function draft(saleId, input) {
     const sale = readSale(saleId);
@@ -128,9 +128,9 @@ export function createSettlements({ getRole, requireOwner, readSale, nextId, sou
   }
 
   return {
-    reset: () => versions.clear(),
+    mutations: { saveSettlement },
     operations: {
-      previewSettlement, saveSettlement,
+      previewSettlement,
       getSettlement(id) {
         requireOwner();
         const saved = versions.get(id);
