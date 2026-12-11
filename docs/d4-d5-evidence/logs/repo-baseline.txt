@@ -1,0 +1,1 @@
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.

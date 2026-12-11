@@ -1,0 +1,20 @@
+[WebServer] (node:53559) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 11 tests using 1 worker
+
+(node:53567) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 acceptance/e2e/cash-settlement.spec.cjs:269:1 › D4: a receipt is split across two orders, formally collected, then reversed at each attribution layer without refunding cash (2.7s)
+  ✓   2 acceptance/e2e/cash-settlement.spec.cjs:321:1 › D4: an already-paid fact is recorded before paperwork, linked later and collected without creating another payment or approval (2.2s)
+  ✓   3 acceptance/e2e/cash-settlement.spec.cjs:387:1 › D5: formal cash produces a 35000 saved result, a later paid expense makes it stale, and a new 33000 version preserves the original (4.9s)
+  ✓   4 acceptance/e2e/procurement-approval.spec.cjs:113:1 › D3.1: employee prepares a purchase draft while the sales order is still a draft (801ms)
+  ✓   5 acceptance/e2e/procurement-approval.spec.cjs:145:1 › D3.1: owner waits for sales approval before ordinary purchase approval (1.1s)
+  ✓   6 acceptance/e2e/procurement-approval.spec.cjs:177:1 › D3.1: owner explicitly confirms early procurement with a traceable reason and no funds movement (1.1s)
+  ✓   7 acceptance/e2e/purchase-payment.spec.cjs:25:1 › D2: order → purchase → workbench approval → payment application → actual payment → linked finance (1.6s)
+  ✓   8 acceptance/e2e/sales-fields.spec.cjs:5:1 › D1: retained core business fields persist from entry to approval and order detail (681ms)
+  ✓   9 acceptance/e2e/sales.spec.cjs:34:1 › employee submits, owner approves from workbench, same session and finance update (676ms)
+  ✓  10 acceptance/e2e/sales.spec.cjs:50:1 › rejection reason visible, contract not effective, explicit reset (699ms)
+  ✓  11 acceptance/e2e/shipment-receivables.spec.cjs:10:1 › D3: order → shipment → receivable draft → owner confirmation → order and company finance (1.1s)
+
+  11 passed (18.2s)

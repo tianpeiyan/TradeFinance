@@ -1,0 +1,4 @@
+35585ad9b6fcfc11fa1d1575d0eeb4245ff11ff5367fb507ff72632756f92ee5  acceptance/integration/cash-settlement.test.mjs
+ea33719ab5ecd96888e0e660cdc4a35aaadb894c618b881856bd9b4a54a64ccb  acceptance/e2e/cash-settlement.spec.cjs
+b18a2df7484bffc8bc937cc2a4f7c90a61c822ceca1cdccff60918bf19170268  acceptance/fixtures/finance.json
+c72511224c4304a7d77b8fa49c126f5fddfb067135cf4536bd2e0fc5250067b7  docs/acceptance/d4-d5.md
