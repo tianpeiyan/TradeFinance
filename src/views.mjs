@@ -68,7 +68,7 @@ export function shell(session, route, html) {
           ${isOwner ? action('演示数据', 'manage-demo') : ''}
           ${action('教学任务卡', 'view-teaching-card', null, 'quiet')}
           ${action('重置演示', 'reset', null, 'quiet')}
-          ${demoControls(session.demoSaveStatus)}
+          ${demoControls(session.demoSaveStatus, isOwner)}
         </div>
       </header>
       <main id="main-content" tabindex="-1">

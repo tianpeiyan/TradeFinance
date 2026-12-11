@@ -13,9 +13,10 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
   let status = statuses.empty;
   let revision = 0;
   let writing = false;
+  let rejectedBackup = null;
 
   function recoveryFailed(detail) {
-    status = { phase: 'recovery-failed', label: '恢复失败', detail };
+    status = { phase: 'recovery-failed', label: '恢复失败', detail, hasRejectedBackup: rejectedBackup !== null };
   }
 
   function start() {
@@ -32,6 +33,7 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
       status = statuses.saved;
     } catch (error) {
       const reason = error instanceof SyntaxError ? '本地保存的 JSON 已损坏。' : error.userMessage ?? error.message;
+      rejectedBackup = saved;
       recoveryFailed(reason + '请导入有效备份或重置演示。');
     }
   }
@@ -50,6 +52,7 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
         const serialized = JSON.stringify(await exportArchive());
         if (attempt !== revision) continue;
         storage.setItem(demoStorageKey, serialized);
+        rejectedBackup = null;
         result = 'saved';
       } catch {
         result = 'failed';
@@ -62,6 +65,7 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
   start();
   return {
     get status() { return { ...status }; },
+    get rejectedBackup() { return rejectedBackup; },
     schedule({ recovery = false } = {}) {
       if (status.phase === 'recovery-failed' && !recovery) return;
       revision += 1;

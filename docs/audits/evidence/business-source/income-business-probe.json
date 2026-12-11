@@ -1,0 +1,867 @@
+{
+  "baseline": "22150c496fff0802433570b93ef2186dd0fb24c9",
+  "synthetic": true,
+  "probeCount": 6,
+  "outputs": [
+    {
+      "id": "P1-unidentified-cross-customer-collection",
+      "ids": {
+        "a": "customer-1",
+        "b": "customer-2",
+        "saleA": "sale-3",
+        "saleB": "sale-4",
+        "dueA": "receivable-5",
+        "dueB": "receivable-6",
+        "receipt": "receipt-7"
+      },
+      "allocA": {
+        "ok": true,
+        "result": "fund-8"
+      },
+      "allocB": {
+        "ok": true,
+        "result": "fund-10"
+      },
+      "receipt": {
+        "date": "2026-12-11",
+        "currency": "CNY",
+        "attachments": [],
+        "id": "receipt-7",
+        "number": "P1-UNKNOWN",
+        "customerId": "",
+        "payerName": "合成待认领汇款人",
+        "reason": "待核实汇款用途",
+        "account": "",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.310Z",
+        "amount": 2000,
+        "cnyAmount": 2000,
+        "rate": 1,
+        "allocatedAmount": 2000,
+        "unallocatedAmount": 0,
+        "unallocatedCnyAmount": 0,
+        "allocations": [
+          {
+            "amount": 1000,
+            "cnyAmount": 1000,
+            "currency": "CNY",
+            "rate": 1,
+            "id": "fund-8",
+            "kind": "receipt",
+            "sourceId": "receipt-7",
+            "saleId": "sale-3",
+            "status": "active",
+            "collectedAmount": 1000,
+            "collectedCnyAmount": 1000,
+            "uncollectedAmount": 0,
+            "uncollectedCnyAmount": 0,
+            "collections": [
+              {
+                "amount": 1000,
+                "cnyAmount": 1000,
+                "currency": "CNY",
+                "rate": 1,
+                "id": "collection-9",
+                "kind": "receipt",
+                "sourceId": "receipt-7",
+                "fundAllocationId": "fund-8",
+                "receivableId": "receivable-5",
+                "saleId": "sale-3",
+                "status": "active",
+                "collectedAt": "2026-12-11T13:05:28.311Z",
+                "collectedBy": "owner"
+              }
+            ],
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.310Z"
+              }
+            ]
+          },
+          {
+            "amount": 1000,
+            "cnyAmount": 1000,
+            "currency": "CNY",
+            "rate": 1,
+            "id": "fund-10",
+            "kind": "receipt",
+            "sourceId": "receipt-7",
+            "saleId": "sale-4",
+            "status": "active",
+            "collectedAmount": 1000,
+            "collectedCnyAmount": 1000,
+            "uncollectedAmount": 0,
+            "uncollectedCnyAmount": 0,
+            "collections": [
+              {
+                "amount": 1000,
+                "cnyAmount": 1000,
+                "currency": "CNY",
+                "rate": 1,
+                "id": "collection-11",
+                "kind": "receipt",
+                "sourceId": "receipt-7",
+                "fundAllocationId": "fund-10",
+                "receivableId": "receivable-6",
+                "saleId": "sale-4",
+                "status": "active",
+                "collectedAt": "2026-12-11T13:05:28.311Z",
+                "collectedBy": "owner"
+              }
+            ],
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.311Z"
+              }
+            ]
+          }
+        ]
+      },
+      "financialA": {
+        "currency": "CNY",
+        "receivableAmount": 1000,
+        "receivedAmount": 1000,
+        "outstandingAmount": 0,
+        "receivedCnyAmount": 1000,
+        "receivableCnyAmount": 1000,
+        "exchangeDifferenceCny": 0,
+        "paymentCnyAmount": 0
+      },
+      "financialB": {
+        "currency": "CNY",
+        "receivableAmount": 1000,
+        "receivedAmount": 1000,
+        "outstandingAmount": 0,
+        "receivedCnyAmount": 1000,
+        "receivableCnyAmount": 1000,
+        "exchangeDifferenceCny": 0,
+        "paymentCnyAmount": 0
+      },
+      "customerStatusStillUnmatched": true,
+      "receiptActions": [
+        "reverse-receipt-share",
+        "reverse-receipt-share"
+      ],
+      "publicMethods": [
+        "getReceipt",
+        "listReceipts",
+        "getCollectionCandidates",
+        "getCollection",
+        "listCollections",
+        "getTaxReceipt",
+        "listTaxReceipts",
+        "createReceipt",
+        "allocateReceipt",
+        "reverseReceiptAllocation",
+        "confirmCollections",
+        "reverseCollection",
+        "recordTaxReceipt",
+        "createCustomer",
+        "updateCustomer",
+        "listCustomers"
+      ],
+      "roundtrip": {
+        "ok": true,
+        "result": {
+          "restored": true,
+          "scenario": null
+        },
+        "identicalPublicData": true,
+        "recoveredCustomerReferences": {
+          "sales": [
+            {
+              "id": "sale-3",
+              "customerId": "customer-1"
+            },
+            {
+              "id": "sale-4",
+              "customerId": "customer-2"
+            }
+          ],
+          "receivables": [
+            {
+              "id": "receivable-5",
+              "customerId": "customer-1",
+              "saleId": "sale-3"
+            },
+            {
+              "id": "receivable-6",
+              "customerId": "customer-2",
+              "saleId": "sale-4"
+            }
+          ],
+          "receipts": [
+            {
+              "id": "receipt-7",
+              "customerId": "",
+              "allocationSales": [
+                "sale-3",
+                "sale-4"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "P2-stale-receivable-customer-after-sale-change",
+      "ids": {
+        "a": "customer-1",
+        "b": "customer-2",
+        "sale": "sale-3",
+        "due": "receivable-4",
+        "receipt": "receipt-5"
+      },
+      "update": {
+        "ok": true,
+        "result": "sale-3"
+      },
+      "confirmation": {
+        "ok": true
+      },
+      "allocateAndCollect": {
+        "ok": true,
+        "result": "fund-6"
+      },
+      "sale": {
+        "customerId": "customer-2",
+        "number": "P2-SALE",
+        "currency": "CNY",
+        "date": "2026-12-11",
+        "customerContractNumber": "",
+        "amount": 1000,
+        "rate": 1,
+        "paymentTerms": "",
+        "description": "",
+        "attachments": [],
+        "advanceBasis": "percent",
+        "advanceRate": null,
+        "advanceAmount": null,
+        "items": [],
+        "itemTotal": null,
+        "itemTotalMismatch": false,
+        "itemTotalReason": "",
+        "id": "sale-3",
+        "createdBy": "owner",
+        "status": "approved",
+        "rejectionReason": "",
+        "history": [
+          {
+            "status": "pending",
+            "role": "owner",
+            "date": "2026-12-11T13:05:28.326Z",
+            "reason": ""
+          },
+          {
+            "status": "approved",
+            "role": "owner",
+            "date": "2026-12-11T13:05:28.326Z",
+            "reason": ""
+          }
+        ],
+        "cnyAmount": 1000,
+        "editable": false,
+        "reviewable": false
+      },
+      "receivable": {
+        "currency": "CNY",
+        "id": "receivable-4",
+        "saleId": "sale-3",
+        "customerId": "customer-1",
+        "number": "P2-DUE",
+        "date": "2026-12-11",
+        "shipmentIds": [],
+        "sourceType": "sale",
+        "attachments": [],
+        "invoiceNumber": "",
+        "expectedReceiptDate": "",
+        "settlementMethod": "",
+        "notes": "",
+        "status": "confirmed",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.326Z",
+        "confirmedBy": "owner",
+        "confirmedAt": "2026-12-11T13:05:28.326Z",
+        "sources": [
+          {
+            "id": "sale-3",
+            "type": "sale",
+            "number": "P2-SALE",
+            "currency": "CNY",
+            "date": "2026-12-11",
+            "rate": 1,
+            "amount": 1000
+          }
+        ],
+        "sourceAmount": 1000,
+        "adjustments": [],
+        "adjustedAmount": 0,
+        "amount": 1000,
+        "cnyAmount": 1000,
+        "rate": 1,
+        "confirmedOverlap": false,
+        "references": [],
+        "editable": false,
+        "confirmable": false
+      },
+      "receipt": {
+        "date": "2026-12-11",
+        "currency": "CNY",
+        "attachments": [],
+        "id": "receipt-5",
+        "number": "P2-B-CASH",
+        "customerId": "customer-2",
+        "payerName": "合成客户 B",
+        "reason": "",
+        "account": "",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.326Z",
+        "amount": 1000,
+        "cnyAmount": 1000,
+        "rate": 1,
+        "allocatedAmount": 1000,
+        "unallocatedAmount": 0,
+        "unallocatedCnyAmount": 0,
+        "allocations": [
+          {
+            "amount": 1000,
+            "cnyAmount": 1000,
+            "currency": "CNY",
+            "rate": 1,
+            "id": "fund-6",
+            "kind": "receipt",
+            "sourceId": "receipt-5",
+            "saleId": "sale-3",
+            "status": "active",
+            "collectedAmount": 1000,
+            "collectedCnyAmount": 1000,
+            "uncollectedAmount": 0,
+            "uncollectedCnyAmount": 0,
+            "collections": [
+              {
+                "amount": 1000,
+                "cnyAmount": 1000,
+                "currency": "CNY",
+                "rate": 1,
+                "id": "collection-7",
+                "kind": "receipt",
+                "sourceId": "receipt-5",
+                "fundAllocationId": "fund-6",
+                "receivableId": "receivable-4",
+                "saleId": "sale-3",
+                "status": "active",
+                "collectedAt": "2026-12-11T13:05:28.326Z",
+                "collectedBy": "owner"
+              }
+            ],
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.326Z"
+              }
+            ]
+          }
+        ]
+      },
+      "financials": {
+        "currency": "CNY",
+        "receivableAmount": 1000,
+        "receivedAmount": 1000,
+        "outstandingAmount": 0,
+        "receivedCnyAmount": 1000,
+        "receivableCnyAmount": 1000,
+        "exchangeDifferenceCny": 0,
+        "paymentCnyAmount": 0
+      },
+      "roundtrip": {
+        "ok": true,
+        "result": {
+          "restored": true,
+          "scenario": null
+        },
+        "identicalPublicData": true,
+        "recoveredCustomerReferences": {
+          "sales": [
+            {
+              "id": "sale-3",
+              "customerId": "customer-2"
+            }
+          ],
+          "receivables": [
+            {
+              "id": "receivable-4",
+              "customerId": "customer-1",
+              "saleId": "sale-3"
+            }
+          ],
+          "receipts": [
+            {
+              "id": "receipt-5",
+              "customerId": "customer-2",
+              "allocationSales": [
+                "sale-3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "P3-unidentified-prepayment-customer-reassignment",
+      "ids": {
+        "a": "customer-1",
+        "b": "customer-2",
+        "sale": "sale-3",
+        "receipt": "receipt-4",
+        "share": "fund-5"
+      },
+      "update": {
+        "ok": true,
+        "result": "sale-3"
+      },
+      "before": {
+        "sale": {
+          "customerId": "customer-1",
+          "number": "P3-SALE",
+          "currency": "CNY",
+          "date": "2026-12-11",
+          "customerContractNumber": "",
+          "amount": 1000,
+          "rate": 1,
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-3",
+          "createdBy": "owner",
+          "status": "draft",
+          "rejectionReason": "",
+          "history": [],
+          "cnyAmount": 1000,
+          "editable": true,
+          "reviewable": false
+        },
+        "receipt": {
+          "date": "2026-12-11",
+          "currency": "CNY",
+          "attachments": [],
+          "id": "receipt-4",
+          "number": "P3-UNKNOWN",
+          "customerId": "",
+          "payerName": "合成客户 A 自由文本名称",
+          "reason": "暂未匹配客户档案",
+          "account": "",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T13:05:28.327Z",
+          "amount": 1000,
+          "cnyAmount": 1000,
+          "rate": 1,
+          "allocatedAmount": 1000,
+          "unallocatedAmount": 0,
+          "unallocatedCnyAmount": 0,
+          "allocations": [
+            {
+              "amount": 1000,
+              "cnyAmount": 1000,
+              "currency": "CNY",
+              "rate": 1,
+              "id": "fund-5",
+              "kind": "receipt",
+              "sourceId": "receipt-4",
+              "saleId": "sale-3",
+              "status": "active",
+              "collectedAmount": 0,
+              "collectedCnyAmount": 0,
+              "uncollectedAmount": 1000,
+              "uncollectedCnyAmount": 1000,
+              "collections": [],
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-11T13:05:28.327Z"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "after": {
+        "sale": {
+          "customerId": "customer-2",
+          "number": "P3-SALE",
+          "currency": "CNY",
+          "date": "2026-12-11",
+          "customerContractNumber": "",
+          "amount": 1000,
+          "rate": 1,
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-3",
+          "createdBy": "owner",
+          "status": "draft",
+          "rejectionReason": "",
+          "history": [],
+          "cnyAmount": 1000,
+          "editable": true,
+          "reviewable": false
+        },
+        "receipt": {
+          "date": "2026-12-11",
+          "currency": "CNY",
+          "attachments": [],
+          "id": "receipt-4",
+          "number": "P3-UNKNOWN",
+          "customerId": "",
+          "payerName": "合成客户 A 自由文本名称",
+          "reason": "暂未匹配客户档案",
+          "account": "",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T13:05:28.327Z",
+          "amount": 1000,
+          "cnyAmount": 1000,
+          "rate": 1,
+          "allocatedAmount": 1000,
+          "unallocatedAmount": 0,
+          "unallocatedCnyAmount": 0,
+          "allocations": [
+            {
+              "amount": 1000,
+              "cnyAmount": 1000,
+              "currency": "CNY",
+              "rate": 1,
+              "id": "fund-5",
+              "kind": "receipt",
+              "sourceId": "receipt-4",
+              "saleId": "sale-3",
+              "status": "active",
+              "collectedAmount": 0,
+              "collectedCnyAmount": 0,
+              "uncollectedAmount": 1000,
+              "uncollectedCnyAmount": 1000,
+              "collections": [],
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-11T13:05:28.327Z"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "roundtrip": {
+        "ok": true,
+        "result": {
+          "restored": true,
+          "scenario": null
+        },
+        "identicalPublicData": true,
+        "recoveredCustomerReferences": {
+          "sales": [
+            {
+              "id": "sale-3",
+              "customerId": "customer-2"
+            }
+          ],
+          "receivables": [],
+          "receipts": [
+            {
+              "id": "receipt-4",
+              "customerId": "",
+              "allocationSales": [
+                "sale-3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "P4-correct-existing-guards",
+      "crossCustomer": {
+        "ok": false,
+        "error": "此水单只能分配给该客户的销售订单。"
+      },
+      "changeKnownSaleCustomer": {
+        "ok": false,
+        "error": "订单已有指定客户的到账分配，请保留原客户。"
+      },
+      "invalidCombined": {
+        "ok": false,
+        "error": "找不到有权查看的结汇单。"
+      },
+      "combinedFailureAtomic": true,
+      "prematureAllocationReverse": {
+        "ok": false,
+        "error": "请先撤销正式归集，再撤销订单分配。"
+      },
+      "beforeReverseCash": 1000,
+      "afterReverseCash": 1000,
+      "receiptAfterReverse": {
+        "date": "2026-12-11",
+        "currency": "CNY",
+        "attachments": [],
+        "id": "receipt-5",
+        "number": "P4-KNOWN",
+        "customerId": "customer-1",
+        "payerName": "合成客户 A",
+        "reason": "",
+        "account": "",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.328Z",
+        "amount": 1000,
+        "cnyAmount": 1000,
+        "rate": 1,
+        "allocatedAmount": 0,
+        "unallocatedAmount": 1000,
+        "unallocatedCnyAmount": 1000,
+        "allocations": [
+          {
+            "amount": 500,
+            "cnyAmount": 500,
+            "currency": "CNY",
+            "rate": 1,
+            "id": "fund-6",
+            "kind": "receipt",
+            "sourceId": "receipt-5",
+            "saleId": "sale-3",
+            "status": "reversed",
+            "collectedAmount": 0,
+            "collectedCnyAmount": 0,
+            "uncollectedAmount": 0,
+            "uncollectedCnyAmount": 0,
+            "collections": [
+              {
+                "amount": 500,
+                "cnyAmount": 500,
+                "currency": "CNY",
+                "rate": 1,
+                "id": "collection-8",
+                "kind": "receipt",
+                "sourceId": "receipt-5",
+                "fundAllocationId": "fund-6",
+                "receivableId": "receivable-7",
+                "saleId": "sale-3",
+                "status": "reversed",
+                "collectedAt": "2026-12-11T13:05:28.329Z",
+                "collectedBy": "owner",
+                "reversal": {
+                  "reason": "演示撤销正式归集",
+                  "role": "owner",
+                  "date": "2026-12-11T13:05:28.329Z"
+                }
+              }
+            ],
+            "reversal": {
+              "reason": "演示撤销订单分配",
+              "role": "owner",
+              "date": "2026-12-11T13:05:28.329Z"
+            },
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.328Z"
+              }
+            ]
+          }
+        ]
+      },
+      "crossCurrency": {
+        "ok": false,
+        "error": "第 1 项：本期仅支持同币种收款核销；跨币种需要另行确认换算依据。"
+      },
+      "usdRecordSurvives": {
+        "date": "2026-12-11",
+        "currency": "USD",
+        "attachments": [],
+        "id": "receipt-9",
+        "number": "P4-USD",
+        "customerId": "customer-1",
+        "payerName": "合成客户 A",
+        "reason": "",
+        "account": "",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.329Z",
+        "amount": 1000,
+        "cnyAmount": 7000,
+        "rate": 7,
+        "allocatedAmount": 1000,
+        "unallocatedAmount": 0,
+        "unallocatedCnyAmount": 0,
+        "allocations": [
+          {
+            "amount": 1000,
+            "cnyAmount": 7000,
+            "currency": "USD",
+            "rate": 7,
+            "id": "fund-10",
+            "kind": "receipt",
+            "sourceId": "receipt-9",
+            "saleId": "sale-3",
+            "status": "active",
+            "collectedAmount": 0,
+            "collectedCnyAmount": 0,
+            "uncollectedAmount": 1000,
+            "uncollectedCnyAmount": 7000,
+            "collections": [],
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.329Z"
+              }
+            ]
+          }
+        ]
+      },
+      "candidatesAfterFx": [
+        {
+          "amount": 1000,
+          "cnyAmount": 7000,
+          "currency": "USD",
+          "rate": 7,
+          "fundAllocationId": "fund-10",
+          "sourceId": "receipt-9",
+          "kind": "receipt",
+          "number": "P4-USD",
+          "date": "2026-12-11",
+          "availableAmount": 1000,
+          "recommendedAmount": 0,
+          "eligible": false,
+          "guidance": "跨币种客户核销暂不支持。"
+        }
+      ]
+    },
+    {
+      "id": "P5-ui-capability-gap",
+      "createForm": {
+        "title": "登记收款",
+        "fields": [
+          "number",
+          "customerId",
+          "payerName",
+          "reason",
+          "amount",
+          "date",
+          "currency",
+          "rate",
+          "account",
+          "attachments"
+        ]
+      },
+      "allocateForm": {
+        "title": "分配订单",
+        "fields": [
+          "saleId",
+          "amount"
+        ]
+      },
+      "publicCombinedApi": {
+        "ok": true,
+        "result": "fund-6"
+      },
+      "saleActions": [
+        "new-purchase-for-sale",
+        "new-payment-for-sale",
+        "shipment-from-sale",
+        "receivable-from-sale",
+        "refresh-settlement"
+      ],
+      "receivableActions": [
+        "review-cash-collections",
+        "reverse-cash-collection"
+      ],
+      "obsoleteReceivableCopy": true,
+      "financials": {
+        "currency": "CNY",
+        "receivableAmount": 1000,
+        "receivedAmount": 1000,
+        "outstandingAmount": 0,
+        "receivedCnyAmount": 1000,
+        "receivableCnyAmount": 1000,
+        "exchangeDifferenceCny": 0,
+        "paymentCnyAmount": 0
+      }
+    },
+    {
+      "id": "P6-deferred-original-correction-boundary",
+      "receipt": {
+        "date": "2026-12-11",
+        "currency": "CNY",
+        "attachments": [],
+        "id": "receipt-4",
+        "number": "P6-TYPO",
+        "customerId": "customer-1",
+        "payerName": "合成客户 A",
+        "reason": "",
+        "account": "",
+        "createdBy": "owner",
+        "createdAt": "2026-12-11T13:05:28.336Z",
+        "amount": 10000,
+        "cnyAmount": 10000,
+        "rate": 1,
+        "allocatedAmount": 0,
+        "unallocatedAmount": 10000,
+        "unallocatedCnyAmount": 10000,
+        "allocations": [
+          {
+            "amount": 1000,
+            "cnyAmount": 1000,
+            "currency": "CNY",
+            "rate": 1,
+            "id": "fund-5",
+            "kind": "receipt",
+            "sourceId": "receipt-4",
+            "saleId": "sale-3",
+            "status": "reversed",
+            "collectedAmount": 0,
+            "collectedCnyAmount": 0,
+            "uncollectedAmount": 0,
+            "uncollectedCnyAmount": 0,
+            "collections": [],
+            "reversal": {
+              "reason": "合成演示：原始金额多录一个零",
+              "role": "owner",
+              "date": "2026-12-11T13:05:28.337Z"
+            },
+            "history": [
+              {
+                "reason": "",
+                "role": "owner",
+                "date": "2026-12-11T13:05:28.336Z"
+              }
+            ]
+          }
+        ]
+      },
+      "actualReceipts": 10000,
+      "correctionMethods": [],
+      "receiptActions": [
+        "allocate-cash-receipt"
+      ],
+      "registrationWarnsNoCorrection": false
+    }
+  ]
+}

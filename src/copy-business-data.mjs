@@ -10,3 +10,12 @@ export function copyBusinessData(value) {
   }
   return value;
 }
+
+export function isBusinessAttachment(file) {
+  if (file instanceof Blob) return true;
+  if (!file || ![null, Object.prototype].includes(Object.getPrototypeOf(file))) return false;
+  return typeof file.name === 'string' && Number.isSafeInteger(file.size) && file.size >= 0 &&
+    (!Object.hasOwn(file, 'type') || typeof file.type === 'string') &&
+    (!Object.hasOwn(file, 'lastModified') || (Number.isSafeInteger(file.lastModified) && file.lastModified >= 0)) &&
+    Object.keys(file).every((key) => ['name', 'size', 'type', 'lastModified'].includes(key));
+}

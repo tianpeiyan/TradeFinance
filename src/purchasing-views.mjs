@@ -1,6 +1,7 @@
 import { currencies, roles, saleStatuses, today } from './demo-session.mjs';
 import { paymentStatuses, paymentTypes, unapprovedSaleMessage } from './purchase-payment.mjs';
 import { actualPaymentsTable, recordLink } from './cash-views.mjs';
+import { paymentIdentityFields } from './payment-identity-ui.mjs';
 import {
   action, approvalForm, badge, contractAttachments, dataList, dateTime, e, filterActions, filterResults,
   heading, history, matches, money, options, orderLink, panel, rejectionNotice, requiredLabel, table, text,
@@ -89,7 +90,7 @@ export function paymentsPage(session, filters) {
   const owner = session.role === 'owner';
   const actual = owner ? session.listActualPayments() : [];
   const sharesByApplication = Map.groupBy(actual.flatMap((doc) => doc.allocations)
-    .filter((item) => item.applicationId && item.saleId), (item) => item.applicationId);
+    .filter((item) => item.status === 'active' && item.applicationId && item.saleId), (item) => item.applicationId);
   const rows = session.listPaymentApplications().filter((doc) =>
     matches(filters.query, doc.number, partyName(context, doc.payeeId), uniqueSales(context, doc, false),
       ...doc.lines.map(({ purchaseId }) => purchaseName(context, purchaseId))) &&
@@ -108,7 +109,7 @@ export function paymentsPage(session, filters) {
     <label>申请日期<input name="date" type="date" value="${e(filters.date)}"></label>
     ${filterActions()}
   </form>`;
-  const visibleActual = actual.filter((doc) => matches(filters.query, doc.number, doc.payeeName,
+  const visibleActual = actual.filter((doc) => matches(filters.query, doc.number, doc.bankReference ?? doc.reference, doc.payeeName,
     ...doc.allocations.map((share) => saleName(context, share.saleId))));
   return heading('付款管理', '跟踪申请、审批、实际付款及归属。', `<div class="heading-actions">
     ${owner ? action('补录实际付款', 'new-exceptional-payment') : ''}
@@ -354,16 +355,21 @@ function lineTarget(line, context) {
 function actuals(doc, context, owner) {
   if (!doc.records.length) return '<p class="muted">暂无实付记录。</p>';
   return `<div class="actual-records">${doc.records.map((record) => `
-    <section><h3>${e(record.date)} · ${documentMoney(record)}</h3>
+    <section><h3>${e(record.date)} · 本申请实付本金 ${documentMoney(record)}</h3>
     ${dataList([
-      ['付款账户', text(record.account)], ['人民币汇率', e(record.rate)], ['本金折合人民币', money(record.cnyAmount)],
-      ['手续费', documentMoney(record, record.fee)], ['手续费折合人民币', money(record.feeCnyAmount)],
-      ['付款流水号', owner ? recordLink('payments', record.id, record.reference) : text(record.reference)],
-      ['经办人', roles[record.createdBy]], ['备注', text(record.notes)],
+      ['人民币汇率', e(record.rate)], ['本申请本金折合人民币', money(record.cnyAmount)],
+      ...(record.originalAccessible ? [
+        ['原流水付款账户', text(record.account)], ['原流水手续费', documentMoney(record, record.fee)],
+        ['原流水手续费折合人民币', money(record.feeCnyAmount)],
+        ['银行外部参考号', text(record.reference)],
+        ['原始付款', owner ? recordLink('payments', record.id, record.number) : text(record.number)],
+        ['经办人', roles[record.createdBy]], ['备注', text(record.notes)],
+      ] : []),
     ])}
+    ${record.feeNotAllocated && record.originalAccessible ? '<p class="muted">原流水手续费由公司计入一次，未分摊至本申请。</p>' : ''}
     <ul class="plain-list">${record.allocations.map((allocation) => `<li>${e(lineTarget(doc.lines.find((line) => line.id === allocation.lineId), context))}
       <strong>${documentMoney(record, allocation.amount)}</strong></li>`).join('')}</ul>
-    ${contractAttachments(doc, record)}
+    ${record.originalAccessible ? contractAttachments(doc, record) : '<p class="muted">此处仅展示本申请的分配。查看原付款账户、手续费和凭证须由老板操作。</p>'}
     </section>`).join('')}</div>`;
 }
 
@@ -381,7 +387,7 @@ export function paymentDetails(session, doc) {
   const context = purchasingContext(session);
   const owner = session.role === 'owner';
   const shares = owner ? session.listActualPayments().flatMap((record) => record.allocations)
-    .filter((item) => item.applicationId === doc.id && item.saleId) : [];
+    .filter((item) => item.status === 'active' && item.applicationId === doc.id && item.saleId) : [];
   const projection = paymentProjection(session, doc);
   const actions = (doc.editable ? action(doc.status === 'rejected' ? '修改并重提' : '编辑申请', 'edit-payment', doc.id, 'primary') : '') +
     (doc.reviewable ? action('处理审批', 'review', doc.id, 'primary') : '') +
@@ -441,6 +447,7 @@ export function actualPaymentForm(session, doc) {
       ${numberInput('手续费', 'fee', '', 'min="0" step="0.01"')}
       ${textInput('付款账户', 'account', '', 'maxlength="150"')}
       ${textInput('付款流水号', 'reference', '', 'maxlength="80"')}
+      <p class="muted full-width">请填写银行外部参考号和付款账户，方便跨申请核对。内部登记编号由系统生成。</p>
       <fieldset class="sale-form-group full-width" data-manual-allocation hidden>
         <legend>本次分配</legend>
         <p class="muted">金额按剩余明细顺序建议，可按实际归属调整。</p>
@@ -452,6 +459,7 @@ export function actualPaymentForm(session, doc) {
       ${attachmentField({}, '付款凭证')}
       <div class="field full-width"><label for="actual-notes">备注</label>
         <textarea id="actual-notes" name="notes" rows="2" maxlength="500"></textarea></div>
+      ${paymentIdentityFields()}
     </div>
     <p class="form-error" role="alert" hidden></p><div class="dialog-actions">
       ${action('取消', 'close-dialog', null, 'quiet')}

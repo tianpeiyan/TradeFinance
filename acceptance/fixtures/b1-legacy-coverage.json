@@ -1,0 +1,571 @@
+{
+  "kind": "trade-finance-demo",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-11T14:16:04.747Z",
+  "scenario": null,
+  "state": {
+    "nextId": 17,
+    "tables": {
+      "customers": [
+        {
+          "id": "customer-1",
+          "name": "B1 合成升级客户",
+          "code": "",
+          "type": "customer",
+          "shortName": "",
+          "contact": "",
+          "bank": "",
+          "createdBy": "owner"
+        }
+      ],
+      "sales": [
+        {
+          "customerId": "customer-1",
+          "number": "LEG-SO",
+          "currency": "CNY",
+          "date": "2026-06-20",
+          "customerContractNumber": "",
+          "amount": 1000,
+          "rate": 1,
+          "cnyCents": "100000",
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-2",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.745Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.745Z",
+              "reason": ""
+            }
+          ]
+        },
+        {
+          "customerId": "customer-1",
+          "number": "LEG-OTHER-SO",
+          "currency": "CNY",
+          "date": "2026-06-20",
+          "customerContractNumber": "",
+          "amount": 1000,
+          "rate": 1,
+          "cnyCents": "100000",
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-9",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.746Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.746Z",
+              "reason": ""
+            }
+          ]
+        },
+        {
+          "customerId": "customer-1",
+          "number": "LEG-WHOLE-SO",
+          "currency": "CNY",
+          "date": "2026-06-20",
+          "customerContractNumber": "",
+          "amount": 1000,
+          "rate": 1,
+          "cnyCents": "100000",
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-11",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.746Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-11T14:16:04.746Z",
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "purchases": [],
+      "applications": [],
+      "payments": [],
+      "shipments": [
+        {
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "LEG-SHIP-1",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "60000",
+          "cnyCents": "60000",
+          "date": "2026-06-20",
+          "description": "合成首批交付",
+          "attachments": [],
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.745Z",
+          "id": "shipment-3"
+        },
+        {
+          "saleId": "sale-11",
+          "customerId": "customer-1",
+          "number": "LEG-WHOLE-SHIP",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "40000",
+          "cnyCents": "40000",
+          "date": "2026-06-20",
+          "description": "全单应收已覆盖的合成后续交付",
+          "attachments": [],
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.746Z",
+          "id": "shipment-14"
+        },
+        {
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "LEG-SHIP-2",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "40000",
+          "cnyCents": "40000",
+          "date": "2026-06-20",
+          "description": "合成第二批交付",
+          "attachments": [],
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.746Z",
+          "id": "shipment-15"
+        }
+      ],
+      "receivables": [
+        {
+          "sources": [
+            {
+              "id": "shipment-3",
+              "type": "shipment",
+              "number": "LEG-SHIP-1",
+              "currency": "CNY",
+              "date": "2026-06-20",
+              "rate": 1,
+              "amountCents": "60000"
+            }
+          ],
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "sourceCents": "60000",
+          "adjustments": [],
+          "adjustedCents": "0",
+          "amountCents": "60000",
+          "cnyCents": "60000",
+          "id": "receivable-4",
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "LEG-INV-1",
+          "date": "2026-06-20",
+          "shipmentIds": [
+            "shipment-3"
+          ],
+          "sourceType": "shipment",
+          "attachments": [],
+          "invoiceNumber": "",
+          "expectedReceiptDate": "",
+          "settlementMethod": "",
+          "notes": "",
+          "status": "confirmed",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.745Z",
+          "confirmedBy": "owner",
+          "confirmedAt": "2026-12-11T14:16:04.745Z"
+        },
+        {
+          "sources": [
+            {
+              "id": "sale-11",
+              "type": "sale",
+              "number": "LEG-WHOLE-SO",
+              "currency": "CNY",
+              "date": "2026-06-20",
+              "rate": 1,
+              "amountCents": "100000"
+            }
+          ],
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "sourceCents": "100000",
+          "adjustments": [
+            {
+              "reason": "合成全额合同折让",
+              "amountCents": "-100000"
+            }
+          ],
+          "adjustedCents": "-100000",
+          "amountCents": "0",
+          "cnyCents": "0",
+          "id": "receivable-12",
+          "saleId": "sale-11",
+          "customerId": "customer-1",
+          "number": "LEG-WHOLE-INV",
+          "date": "2026-06-20",
+          "shipmentIds": [],
+          "sourceType": "sale",
+          "attachments": [],
+          "invoiceNumber": "",
+          "expectedReceiptDate": "",
+          "settlementMethod": "",
+          "notes": "",
+          "status": "confirmed",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.746Z",
+          "confirmedBy": "owner",
+          "confirmedAt": "2026-12-11T14:16:04.746Z"
+        },
+        {
+          "sources": [
+            {
+              "id": "shipment-15",
+              "type": "shipment",
+              "number": "LEG-SHIP-2",
+              "currency": "CNY",
+              "date": "2026-06-20",
+              "rate": 1,
+              "amountCents": "40000"
+            }
+          ],
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "sourceCents": "40000",
+          "adjustments": [],
+          "adjustedCents": "0",
+          "amountCents": "40000",
+          "cnyCents": "40000",
+          "id": "receivable-16",
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "LEG-INV-2",
+          "date": "2026-06-20",
+          "shipmentIds": [
+            "shipment-15"
+          ],
+          "sourceType": "shipment",
+          "attachments": [],
+          "invoiceNumber": "",
+          "expectedReceiptDate": "",
+          "settlementMethod": "",
+          "notes": "",
+          "status": "draft",
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.746Z"
+        }
+      ],
+      "receipts": [
+        {
+          "date": "2026-06-20",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "60000",
+          "cnyCents": "60000",
+          "attachments": [],
+          "id": "receipt-5",
+          "number": "LEG-BANK-1",
+          "customerId": "customer-1",
+          "payerName": "B1 合成升级客户",
+          "reason": "",
+          "account": "",
+          "allocations": [
+            {
+              "amountCents": "60000",
+              "cnyCents": "60000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "60000"
+                }
+              ],
+              "saleId": "sale-2",
+              "kind": "receipt",
+              "sourceId": "receipt-5",
+              "status": "active",
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-11T14:16:04.746Z"
+                }
+              ],
+              "id": "fund-6"
+            }
+          ],
+          "createdBy": "owner",
+          "createdAt": "2026-12-11T14:16:04.745Z"
+        }
+      ],
+      "collections": [
+        {
+          "amountCents": "60000",
+          "cnyCents": "60000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "ranges": [
+            {
+              "start": "0",
+              "end": "60000"
+            }
+          ],
+          "fundAllocationId": "fund-6",
+          "kind": "receipt",
+          "sourceId": "receipt-5",
+          "receivableId": "receivable-4",
+          "saleId": "sale-2",
+          "status": "active",
+          "id": "collection-7",
+          "collectedBy": "owner",
+          "collectedAt": "2026-12-11T14:16:04.746Z"
+        }
+      ],
+      "taxReceipts": [],
+      "settlements": [
+        {
+          "saleId": "sale-2",
+          "saleNumber": "LEG-SO",
+          "sourceRevision": "sale-2:5",
+          "options": {
+            "taxDivisor": 1.13,
+            "taxMultiplier": 0.13,
+            "includedUncollected": [],
+            "adjustments": []
+          },
+          "sourceIds": [
+            "sale-2",
+            "receipt-5",
+            "fund-6",
+            "collection-7",
+            "receivable-4"
+          ],
+          "unresolved": [],
+          "receipts": 600,
+          "goodsPayments": 0,
+          "directExpenses": 0,
+          "taxBaseGoodsPayments": 0,
+          "theoreticalRefund": 0,
+          "actualRefund": 0,
+          "adjustmentTotal": 0,
+          "result": 600,
+          "uncollectedReceipts": 0,
+          "uncollectedPayments": 0,
+          "formalSources": [
+            {
+              "amount": 600,
+              "cnyAmount": 600,
+              "currency": "CNY",
+              "rate": 1,
+              "fundAllocationId": "fund-6",
+              "sourceId": "receipt-5",
+              "kind": "receipt",
+              "number": "LEG-BANK-1",
+              "date": "2026-06-20",
+              "collectionId": "collection-7",
+              "receivableId": "receivable-4",
+              "receivableNumber": "LEG-INV-1"
+            }
+          ],
+          "includedSources": [],
+          "uncollectedSources": [],
+          "taxSources": [],
+          "obligations": [
+            {
+              "kind": "receivable",
+              "sourceId": "receivable-4",
+              "number": "LEG-INV-1",
+              "currency": "CNY",
+              "amount": 0,
+              "cnyAmount": 0
+            }
+          ],
+          "id": "settlement-8",
+          "number": "LEG-SET-1",
+          "date": "2026-06-20",
+          "version": 1,
+          "savedBy": "owner",
+          "savedAt": "2026-12-11T14:16:04.746Z"
+        },
+        {
+          "saleId": "sale-9",
+          "saleNumber": "LEG-OTHER-SO",
+          "sourceRevision": "sale-9:2",
+          "options": {
+            "taxDivisor": 1.13,
+            "taxMultiplier": 0.13,
+            "includedUncollected": [],
+            "adjustments": []
+          },
+          "sourceIds": [
+            "sale-9"
+          ],
+          "unresolved": [
+            {
+              "kind": "notice",
+              "message": "订单尚无已确认结汇。"
+            }
+          ],
+          "receipts": 0,
+          "goodsPayments": 0,
+          "directExpenses": 0,
+          "taxBaseGoodsPayments": 0,
+          "theoreticalRefund": 0,
+          "actualRefund": 0,
+          "adjustmentTotal": 0,
+          "result": 0,
+          "uncollectedReceipts": 0,
+          "uncollectedPayments": 0,
+          "formalSources": [],
+          "includedSources": [],
+          "uncollectedSources": [],
+          "taxSources": [],
+          "obligations": [],
+          "id": "settlement-10",
+          "number": "LEG-OTHER-SET",
+          "date": "2026-06-20",
+          "version": 1,
+          "savedBy": "owner",
+          "savedAt": "2026-12-11T14:16:04.746Z"
+        },
+        {
+          "saleId": "sale-11",
+          "saleNumber": "LEG-WHOLE-SO",
+          "sourceRevision": "sale-11:3",
+          "options": {
+            "taxDivisor": 1.13,
+            "taxMultiplier": 0.13,
+            "includedUncollected": [],
+            "adjustments": []
+          },
+          "sourceIds": [
+            "sale-11",
+            "receivable-12"
+          ],
+          "unresolved": [],
+          "receipts": 0,
+          "goodsPayments": 0,
+          "directExpenses": 0,
+          "taxBaseGoodsPayments": 0,
+          "theoreticalRefund": 0,
+          "actualRefund": 0,
+          "adjustmentTotal": 0,
+          "result": 0,
+          "uncollectedReceipts": 0,
+          "uncollectedPayments": 0,
+          "formalSources": [],
+          "includedSources": [],
+          "uncollectedSources": [],
+          "taxSources": [],
+          "obligations": [
+            {
+              "kind": "receivable",
+              "sourceId": "receivable-12",
+              "number": "LEG-WHOLE-INV",
+              "currency": "CNY",
+              "amount": 0,
+              "cnyAmount": 0
+            }
+          ],
+          "id": "settlement-13",
+          "number": "LEG-WHOLE-SET",
+          "date": "2026-06-20",
+          "version": 1,
+          "savedBy": "owner",
+          "savedAt": "2026-12-11T14:16:04.746Z"
+        }
+      ],
+      "orderRevisions": [
+        {
+          "id": "sale-2",
+          "revision": 5
+        },
+        {
+          "id": "sale-9",
+          "revision": 2
+        },
+        {
+          "id": "sale-11",
+          "revision": 3
+        }
+      ]
+    }
+  }
+}
