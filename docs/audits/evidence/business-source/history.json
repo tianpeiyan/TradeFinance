@@ -1,0 +1,29 @@
+{
+  "refs": {
+    "D4-D5": {
+      "commit": "a3b520b3010d9d5ba23be9b8b9ec939ec93c2d92",
+      "blobs": {
+        "src/cash-ui.mjs": "76b5db974eb3e0320f54a137d8a7b9c4420e10d2",
+        "src/cash-views.mjs": "39d5e04f0c46cff95d018ce5c86f382bb83a4f85",
+        "src/cash-ledger.mjs": "76d2a7479a35ed9a6225c9adeb84ba1dc1e70deb"
+      }
+    },
+    "D6-main": {
+      "commit": "22150c496fff0802433570b93ef2186dd0fb24c9",
+      "blobs": {
+        "src/cash-ui.mjs": "76b5db974eb3e0320f54a137d8a7b9c4420e10d2",
+        "src/cash-views.mjs": "39d5e04f0c46cff95d018ce5c86f382bb83a4f85",
+        "src/cash-ledger.mjs": "f8cd95e3add221049b58b40f98662c6cf1633d0e"
+      }
+    },
+    "U1-design": {
+      "commit": "198cb267b3bee756a7b555e9b52c3f203955fdf0",
+      "blobs": {
+        "src/cash-ui.mjs": "76b5db974eb3e0320f54a137d8a7b9c4420e10d2",
+        "src/cash-views.mjs": "39d5e04f0c46cff95d018ce5c86f382bb83a4f85",
+        "src/cash-ledger.mjs": "f8cd95e3add221049b58b40f98662c6cf1633d0e"
+      }
+    }
+  },
+  "srcDiffD6ToU1": []
+}

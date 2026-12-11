@@ -1,0 +1,207 @@
+{
+  "baseline": "22150c496fff0802433570b93ef2186dd0fb24c9",
+  "evidence": [
+    {
+      "case": "S1-confirmed-receivable-correction",
+      "updateError": "只有有权处理的结汇草稿可以编辑。",
+      "confirmReplacementError": "已有已确认结汇覆盖本单来源，请核对后调整草稿。",
+      "receivableFinancials": {
+        "currency": "CNY",
+        "receivableAmount": 1000,
+        "receivedAmount": 900,
+        "outstandingAmount": 100,
+        "receivedCnyAmount": 900,
+        "receivableCnyAmount": 1000,
+        "exchangeDifferenceCny": 0,
+        "paymentCnyAmount": 0
+      },
+      "settlementAdjustedResult": 800,
+      "unresolved": [
+        {
+          "kind": "receivable",
+          "sourceId": "receivable-4",
+          "number": "AUDIT-AR",
+          "currency": "CNY",
+          "amount": 100,
+          "cnyAmount": 100
+        }
+      ],
+      "availableRelatedApi": [
+        "getReceivable",
+        "listReceivables",
+        "previewReceivable",
+        "getReceivableFinancials",
+        "createReceivable",
+        "updateReceivable",
+        "confirmReceivable"
+      ]
+    },
+    {
+      "case": "S2-shipment-correction",
+      "wrong": "shipment-4",
+      "replacement": "shipment-5",
+      "afterWrong": 10000,
+      "afterReplacement": 11000,
+      "negativeCorrectionError": "出运金额必须大于 0，最多 2 位小数。",
+      "availableRelatedApi": [
+        "getShipment",
+        "listShipments",
+        "createShipment"
+      ]
+    },
+    {
+      "case": "S3-unbilled-delivery-not-in-settlement-warnings",
+      "revisionBefore": "sale-3:4",
+      "revisionAfter": "sale-3:4",
+      "currentFinancials": {
+        "effectiveContractAmount": 1000,
+        "shippedAmount": 1000,
+        "receivableAmount": 600,
+        "payableGoods": 0,
+        "unpaidGoods": 0,
+        "pendingDirectPayments": 0,
+        "outstandingReceivablesCny": 0,
+        "actualReceipts": 600,
+        "actualTaxReceipts": 0,
+        "actualGoodsPayments": 0,
+        "actualDirectExpenses": 0,
+        "actualPayments": 0,
+        "formalReceipts": 600,
+        "formalPayments": 0,
+        "uncollectedReceipts": 0,
+        "uncollectedPayments": 0,
+        "currentCashDifference": 600
+      },
+      "firstSavedResult": 600,
+      "savedStatusAfterNewShipment": "saved",
+      "draftReceivable": {
+        "number": "AUDIT-AR-2",
+        "status": "draft",
+        "amount": 400
+      },
+      "unresolved": [],
+      "shownNoUnresolved": true,
+      "shownStageWarning": false
+    },
+    {
+      "case": "S4-formal-only-default-is-policy-not-implementation-bug",
+      "currentCashDifference": 400,
+      "defaultSettlement": {
+        "receipts": 1000,
+        "goodsPayments": 0,
+        "result": 1000,
+        "uncollectedPayments": 600,
+        "taxBaseGoodsPayments": 600,
+        "theoreticalRefund": 69.03
+      },
+      "defaultUnresolved": [
+        {
+          "amount": 600,
+          "cnyAmount": 600,
+          "currency": "CNY",
+          "rate": 1,
+          "fundAllocationId": "fund-11",
+          "sourceId": "actual-10",
+          "kind": "payment",
+          "number": "AUDIT-PAYMENT",
+          "date": "2026-12-01",
+          "type": "goods",
+          "origin": "approved",
+          "purchaseId": "purchase-8",
+          "applicationId": "payment-9",
+          "lineId": "line-1",
+          "message": "仍有订单资金待正式归集。"
+        }
+      ],
+      "explicitlyIncludingPaidGoodsResult": 400,
+      "company": {
+        "actualPayments": 600,
+        "paymentFees": 10,
+        "cashPayments": 610,
+        "netCash": 390
+      },
+      "order": {
+        "actualPayments": 600,
+        "currentCashDifference": 400
+      }
+    },
+    {
+      "case": "P1-positive-settlement-history-and-tax",
+      "staleSaveError": "相关来源已有变化，请重新提取后保存。",
+      "taxId": "tax-13",
+      "oldVersion": {
+        "result": 1000,
+        "status": "stale",
+        "version": 1
+      },
+      "newVersion": {
+        "result": 1050,
+        "status": "saved",
+        "version": 2
+      },
+      "taxRecordCount": 1,
+      "actualTaxReceipts": 50
+    },
+    {
+      "case": "S5-tax-batch-allocation-design-limitation",
+      "secondPartError": "退税流水号已存在。",
+      "records": [
+        {
+          "number": "BANK-TAX-ONE",
+          "saleId": "sale-3",
+          "amount": 60
+        }
+      ],
+      "availableTaxApi": [
+        "getTaxReceipt",
+        "listTaxReceipts",
+        "recordTaxReceipt"
+      ]
+    },
+    {
+      "case": "P2-positive-prepayment-boundary",
+      "financials": {
+        "effectiveContractAmount": 1000,
+        "shippedAmount": 0,
+        "receivableAmount": 0,
+        "payableGoods": 0,
+        "unpaidGoods": 0,
+        "pendingDirectPayments": 0,
+        "outstandingReceivablesCny": 0,
+        "actualReceipts": 300,
+        "actualTaxReceipts": 0,
+        "actualGoodsPayments": 0,
+        "actualDirectExpenses": 0,
+        "actualPayments": 0,
+        "formalReceipts": 0,
+        "formalPayments": 0,
+        "uncollectedReceipts": 300,
+        "uncollectedPayments": 0,
+        "currentCashDifference": 300
+      },
+      "preview": {
+        "result": 0,
+        "uncollectedReceipts": 300,
+        "unresolved": [
+          {
+            "kind": "notice",
+            "message": "订单尚无已确认结汇。"
+          },
+          {
+            "amount": 300,
+            "cnyAmount": 300,
+            "currency": "CNY",
+            "rate": 1,
+            "fundAllocationId": "fund-5",
+            "sourceId": "receipt-4",
+            "kind": "receipt",
+            "number": "AUDIT-RECEIPT-0",
+            "date": "2026-12-01",
+            "message": "仍有订单资金待正式归集。"
+          }
+        ]
+      },
+      "mislabeledProfit": false
+    }
+  ]
+}
