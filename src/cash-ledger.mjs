@@ -1,6 +1,7 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
+import { paymentDisplayNumber } from './payment-identity.mjs';
 
 const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
 const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
@@ -9,7 +10,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   const { receipts, taxReceipts, collections } = tables;
 
   const receiptAllocations = () => [...receipts.values()].flatMap((record) => record.allocations);
-  const fundAllocations = () => [...receiptAllocations(), ...actualPayments.allocations()];
+  const fundAllocations = () => [...receiptAllocations(), ...actualPayments.allAllocations()];
   const collectionsFor = (predicate) => [...collections.values()].filter(predicate);
   const activeCollectionsFor = (id) => collectionsFor((item) => active(item) && item.fundAllocationId === id);
   const collectedAt = (id) => collectionsFor((item) => active(item) && item.receivableId === id);
@@ -26,6 +27,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const available = active(share) ? cashBalance(share, current) : { amountCents: 0n, cnyCents: 0n };
     return {
       ...moneyFields(share), id, kind, sourceId, saleId, type, purchaseId, applicationId, lineId, payeeId, status,
+      ...(share.customerId ? { customerId: share.customerId } : {}),
+      ...(share.splitFromId ? { splitFromId: share.splitFromId } : {}),
       collectedAmount: toAmount(sumCents(current, (item) => item.amountCents)),
       collectedCnyAmount: toAmount(cnyTotal(current)),
       uncollectedAmount: toAmount(available.amountCents), uncollectedCnyAmount: toAmount(available.cnyCents),
@@ -91,7 +94,35 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   function confirmed(id) {
     const doc = shipping.readReceivable(id);
     if (doc.status !== 'confirmed') throw new Error('请先确认结汇单，再核对归集。');
+    if (doc.customerId !== readSale(doc.saleId).customerId) throw new Error('结汇客户与销售客户不一致，请核对单据主体。');
     return doc;
+  }
+
+  function claimReceipt(id, input) {
+    requireOwner();
+    const record = read(receipts, id, '水单');
+    if (record.customerId) throw new Error('此水单已有确认客户。');
+    const customerId = clean(input.customerId);
+    if (getCustomer(customerId)?.type !== 'customer') throw new Error('请选择有效的客户。');
+    const reason = requiredText(input.reason, '请填写客户认领依据。');
+    const related = [...new Set(record.allocations.filter(active).map((share) => share.saleId))].map(readSale);
+    const conflicts = related.filter((sale) => sale.customerId !== customerId);
+    if (conflicts.length) {
+      throw new Error('请先撤销其他客户的暂定订单分配：' + conflicts.map((sale) => sale.number).join('、') + '。');
+    }
+    record.claim = { ...activity(getRole, reason), customerId };
+    record.customerId = customerId;
+    for (const sale of related) touchOrder(sale.id);
+  }
+
+  function receiptCollectionIssue(share, doc) {
+    const record = read(receipts, share.sourceId, '水单');
+    if (!record.customerId) return '请先认领水单客户，再正式核销。';
+    if (record.customerId !== doc.customerId || (share.customerId && share.customerId !== doc.customerId)) {
+      return '水单客户与结汇客户不一致，无法核销。';
+    }
+    if (share.currency !== doc.currency) return '本期仅支持同币种收款核销；跨币种需要另行确认换算依据。';
+    return '';
   }
 
   function receivableBalance(doc, applied = collectedAt(doc.id)) {
@@ -113,7 +144,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const alreadyCollected = [...activeCollectionsFor(share.id), ...prior.filter((item) => item.fundAllocationId === share.id)];
     if (amountCents > cashBalance(share, alreadyCollected).amountCents) throw new Error('归集金额超过来源待归集余额。');
     if (share.kind === 'receipt') {
-      if (share.currency !== doc.currency) throw new Error('本期仅支持同币种收款核销；跨币种需要另行确认换算依据。');
+      const issue = receiptCollectionIssue(share, doc);
+      if (issue) throw new Error(issue);
       const applied = [...collectedAt(doc.id), ...prior.filter((item) => item.receivableId === doc.id)];
       if (amountCents > receivableBalance(doc, applied).outstanding) throw new Error('归集金额超过结汇单的剩余应收。');
     }
@@ -138,7 +170,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const current = record.allocations.filter(active);
     if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过水单未分配余额。');
     const share = {
-      ...cashSlice(record, current, amountCents), saleId: sale.id, kind: 'receipt', sourceId: id, status: 'active',
+      ...cashSlice(record, current, amountCents), saleId: sale.id, customerId: sale.customerId, kind: 'receipt', sourceId: id, status: 'active',
       history: [activity(getRole, clean(input.reason))],
     };
     const collection = input.receivableId ? proposedCollection(share, confirmed(input.receivableId), amountCents, []) : null;
@@ -167,7 +199,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const record = sourceRecord(share);
     return {
       ...moneyFields({ ...share, ...amounts }), fundAllocationId: share.id, sourceId: share.sourceId, kind: share.kind,
-      number: record.number || record.id, date: record.date, type: share.type, origin: record.origin,
+      number: share.kind === 'payment' ? paymentDisplayNumber(record) : record.number, date: record.date, type: share.type, origin: record.origin,
       purchaseId: share.purchaseId, applicationId: share.applicationId, lineId: share.lineId,
     };
   }
@@ -178,17 +210,18 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const shares = orderAllocations(doc.saleId);
     const uniqueTarget = shipping.confirmedReceivables(doc.saleId).length === 1;
     const { outstanding } = receivableBalance(doc);
-    const uncollected = shares.map((share) => ({ share, balance: cashBalance(share, activeCollectionsFor(share.id)) }))
-      .filter(({ balance }) => balance.amountCents > 0n);
-    const eligibleReceipts = uncollected.filter(({ share }) => share.kind === 'receipt' && share.currency === doc.currency);
+    const uncollected = shares.map((share) => ({
+      share, balance: cashBalance(share, activeCollectionsFor(share.id)),
+      issue: share.kind === 'receipt' ? receiptCollectionIssue(share, doc) : '',
+    })).filter(({ balance }) => balance.amountCents > 0n);
+    const eligibleReceipts = uncollected.filter(({ share, issue }) => share.kind === 'receipt' && !issue);
     const receiptTotal = sumCents(eligibleReceipts, ({ balance }) => balance.amountCents);
-    return uncollected.map(({ share, balance }) => {
+    return uncollected.map(({ share, balance, issue }) => {
       const receipt = share.kind === 'receipt';
-      const sameCurrency = share.currency === doc.currency;
-      const eligible = !receipt || (sameCurrency && outstanding > 0n);
+      const eligible = !receipt || (!issue && outstanding > 0n);
       const recommended = eligible && uniqueTarget && (!receipt || receiptTotal <= outstanding);
       let guidance = '';
-      if (receipt && !sameCurrency) guidance = '跨币种客户核销暂不支持。';
+      if (issue) guidance = issue;
       else if (receipt && !outstanding) guidance = '本单已收齐，余款保持待归集或超收。';
       else if (!uniqueTarget) guidance = '同订单有多份结汇，请核对本单金额。';
       else if (receipt && !recommended) guidance = '候选金额超过待核销应收，请选择适用款项及金额。';
@@ -299,10 +332,10 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     return {
       actualReceipts: toAmount(receiptsCny), actualTaxReceipts: toAmount(taxCny), cashReceipts: toAmount(receiptsCny + taxCny),
       actualPayments: toAmount(principal), paymentFees: toAmount(fees), cashPayments: toAmount(principal + fees),
-      indirectExpenses: toAmount(cnyForType(paid.flatMap((item) => item.allocations), 'indirect')),
+      indirectExpenses: toAmount(cnyForType(paid.flatMap((item) => item.allocations.filter(active)), 'indirect')),
       netCash: toAmount(receiptsCny + taxCny - principal - fees),
       unallocatedReceipts: toAmount(sumCents(waters, (item) => cashBalance(item, item.allocations.filter(active)).cnyCents)),
-      unallocatedPayments: toAmount(sumCents(payments, (item) => cashBalance(item, item.allocations).cnyCents)),
+      unallocatedPayments: toAmount(sumCents(payments, (item) => cashBalance(item, item.allocations.filter(active)).cnyCents)),
     };
   }
 
@@ -315,7 +348,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       ...[...taxReceipts.values()].map((record) => ({ record, kind: 'tax', party: readSale(record.saleId).number })),
     ];
     return rows.filter(({ record }) => inPeriod(record)).map(({ record, kind, party }) => ({
-      ...moneyFields(record), kind, party, id: record.id, number: record.number || record.id, date: record.date,
+      ...moneyFields(record), kind, party, id: record.id,
+      number: kind === 'payment' ? paymentDisplayNumber(record) : record.number, date: record.date,
       feeCnyAmount: toAmount(record.feeCnyCents ?? 0n),
     })).sort((a, b) => b.date.localeCompare(a.date));
   }
@@ -323,10 +357,17 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   return {
     activeCollectionsFor, sourceLine, orderSources, outstandingReceivables, companyFinancials,
     usesReceiptParty: (id) => [...receipts.values()].some((record) => record.customerId === id),
-    allowsSaleCustomer: (id, customerId) => [...receipts.values()].every((record) => !record.customerId ||
-      record.customerId === customerId || !record.allocations.some((item) => active(item) && item.saleId === id)),
+    checkSaleCustomerChange(id) {
+      const allocated = orderAllocations(id);
+      if (allocated.some((item) => item.kind === 'payment') || [...taxReceipts.values()].some((item) => item.saleId === id)) {
+        throw new Error('订单已有实付归属或实际退税，请保留原客户，或为新客户另建销售订单。');
+      }
+      if (allocated.length) {
+        throw new Error('订单已有有效收款分配。请先由老板在收款详情撤销相关归集及订单分配，或为新客户另建销售订单。');
+      }
+    },
     mutations: {
-      createReceipt, allocateReceipt, reverseReceiptAllocation, confirmCollections, reverseCollection, recordTaxReceipt,
+      createReceipt, claimReceipt, allocateReceipt, reverseReceiptAllocation, confirmCollections, reverseCollection, recordTaxReceipt,
     },
     operations: {
       getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },

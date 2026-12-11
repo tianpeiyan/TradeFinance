@@ -1,5 +1,6 @@
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { setFieldRequired, showFieldError } from './form-validation.mjs';
+import { paymentReviewInput, showPaymentConflicts } from './payment-identity-ui.mjs';
 import { purchaseDeposit } from './purchase-payment.mjs';
 import {
   actualPaymentForm, earlyPurchaseForm, eligiblePurchases, paymentForm, paymentLineForm, purchaseForm,
@@ -247,14 +248,19 @@ export function createPurchasingUi(session, { openDialog, finish }) {
         finish(submit ? '付款申请已提交审批。' : '付款申请已保存。', id ? 'payments/' + id : back);
       },
       'record-payment'(form, data) {
-        const input = { ...Object.fromEntries(data), attachments: filesFor(form, data) };
+        const input = { ...Object.fromEntries(data), attachments: filesFor(form, data), ...paymentReviewInput(form, data) };
         if (!form.querySelector('[data-manual-allocation]').hidden) {
           if (!form.elements.allocationConfirmed.checked) throw new Error('请确认本次分配金额。');
           input.allocations = Array.from(form.querySelectorAll('[data-allocation]'))
             .filter((field) => Number(field.value) > 0)
             .map((field) => ({ lineId: field.dataset.allocation, amount: field.value }));
         }
-        session.recordPayment(form.dataset.id, input);
+        try {
+          session.recordPayment(form.dataset.id, input);
+        } catch (error) {
+          if (showPaymentConflicts(form, error)) return;
+          throw error;
+        }
         finish('实付已登记，付款进度与财务统计已更新。');
       },
     },

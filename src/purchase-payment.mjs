@@ -136,7 +136,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     if (getCustomer(input.supplierId)?.type !== 'supplier') throw new Error('请选择供应商。');
     const currency = input.currency ?? sale.currency;
     const previous = purchases.get(id);
-    if (previous && linkedPurchase(id) &&
+    if (previous && actualPayments.allAllocations().some((item) => item.purchaseId === id) &&
       (previous.saleId !== sale.id || previous.supplierId !== input.supplierId || previous.currency !== currency)) {
       throw new Error('采购合同已有实际付款关联，请保留原销售订单、供应商及币种。');
     }
