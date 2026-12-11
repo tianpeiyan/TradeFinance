@@ -1,0 +1,20 @@
+v22.23.5
+10.9.9
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:  0.41 kB
+dist/assets/index-DMDG-eQM.css   16.87 kB │ gzip:  4.61 kB
+dist/assets/index-Bou6KXQY.js   209.96 kB │ gzip: 65.86 kB
+✓ built in 208ms

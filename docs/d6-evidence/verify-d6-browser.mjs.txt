@@ -1,0 +1,545 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const require = createRequire(resolve('package.json'));
+const { chromium, expect } = require('@playwright/test');
+const address = process.env.DEMO_URL || 'http://127.0.0.1:4196';
+const evidence = resolve(process.env.D6_EVIDENCE_DIR || '../evidence');
+const key = 'tradefinance.demo.state.v1';
+const owner = '老板';
+const employee = '员工A';
+const checks = [];
+const screenshots = [];
+const errors = [];
+const saleNumber = 'DEMO-D6-A';
+const oldVersion = 'DEMO-D6-A-SET-1';
+const nextVersion = 'DEMO-D6-EVIDENCE-SET-2';
+const sharedWater = 'DEMO-D6-BC-RECEIPT';
+const customer = 'D6 员工练习客户';
+const firstSale = 'DEMO-D6-EVIDENCE-EMPLOYEE-1';
+const secondSale = 'DEMO-D6-EVIDENCE-EMPLOYEE-2';
+const firstFile = 'synthetic-d6-ordered.txt';
+const fixtureBytes = Buffer.from('Synthetic D6 attachment\n并发保存与恢复校验\nCNY 4321.00\n');
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const field = (scope, name) => scope.getByLabel(name, { exact: true });
+const link = (scope, name) => scope.getByRole('link', { name, exact: true });
+const main = (page) => page.getByRole('main');
+const dialog = (page) => page.getByRole('dialog');
+const scopeMetric = (page, name) => main(page).locator('.metric').filter({ has: page.getByText(name, { exact: true }) });
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const rawSave = (page) => page.evaluate((key) => localStorage.getItem(key), key);
+
+function prove(step, actual) {
+  checks.push(step);
+  console.log(JSON.stringify({ step, ...actual }));
+}
+
+async function shot(page, name) {
+  await page.screenshot({ path: resolve(evidence, name + '.png'), animations: 'disabled' });
+  screenshots.push(name);
+}
+
+async function rawStatus(page, value) {
+  await expect(page.getByTestId('demo-save-status')).toHaveText(value);
+}
+
+const saved = (page) => rawStatus(page, '已保存');
+const nav = (page, name) => link(page.getByRole('navigation'), name).click();
+const management = (page) => button(page, '演示数据').click();
+
+async function openRecord(page, module, number) {
+  await nav(page, module);
+  await link(main(page), number).click();
+}
+
+async function numeric(locator, value) {
+  await expect(locator).toBeVisible();
+  assert.equal(Number((await locator.innerText()).replace(/[^\d.-]/g, '')), value);
+}
+
+const amount = (page, id, value) => numeric(main(page).getByTestId(id), value);
+const metric = (page, title, value) => numeric(scopeMetric(page, title).locator('strong'), value);
+
+async function cash(page, receipts, payments, refunds, net) {
+  await nav(page, '财务看板');
+  await amount(page, 'cash-receipts', receipts);
+  await amount(page, 'cash-payments', payments);
+  await amount(page, 'cash-tax-refunds', refunds);
+  await amount(page, 'cash-balance', net);
+}
+
+async function load(page, scenario, stage, directory) {
+  await management(page);
+  await expect(dialog(page)).toContainText('替换当前演示');
+  await expect(button(dialog(page), '导出当前演示')).toBeVisible();
+  await field(dialog(page), '演示场景').selectOption(scenario);
+  if (directory) {
+    assert.deepEqual(await field(dialog(page), '场景阶段').locator('option').evaluateAll(
+      (options) => options.map(({ value }) => value)), directory);
+  }
+  await field(dialog(page), '场景阶段').selectOption(stage);
+  await button(dialog(page), '载入样例').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(main(page).getByRole('heading', { name: '工作台', exact: true })).toBeVisible();
+  await saved(page);
+}
+
+async function backup(page) {
+  await management(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), button(dialog(page), '导出当前演示').click()]);
+  assert.equal(await download.failure(), null);
+  const bytes = await readFile(await download.path());
+  assert.match(download.suggestedFilename(), /\.json$/);
+  await button(dialog(page), '关闭窗口').click();
+  return bytes;
+}
+
+async function importFile(page, bytes, filename) {
+  await management(page);
+  await field(dialog(page), '演示备份文件').setInputFiles({ name: filename, mimeType: 'application/json', buffer: bytes });
+  await button(dialog(page), '导入并替换').click();
+}
+
+async function rejectImport(page, bytes, filename, expected) {
+  const old = await rawSave(page);
+  await importFile(page, bytes, filename);
+  const alert = dialog(page).getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(expected);
+  assert.equal(await rawSave(page), old);
+  return alert.innerText();
+}
+
+async function newCustomer(page, name, code) {
+  await nav(page, '客户管理');
+  await button(page, '新建客户').click();
+  await field(dialog(page), '客户名称').fill(name);
+  await field(dialog(page), '客户代码').fill(code);
+  await field(dialog(page), '客户类型').selectOption({ label: '客户' });
+  await button(dialog(page), '保存').click();
+  await expect(dialog(page)).toBeHidden();
+}
+
+async function submitSale(page, number, withFile = false) {
+  await nav(page, '销售管理');
+  await button(page, '新建销售订单').click();
+  await field(dialog(page), '客户').selectOption({ label: customer });
+  await field(dialog(page), '合同编号').fill(number);
+  await field(dialog(page), '合同金额').fill('4321');
+  await field(dialog(page), '币种').selectOption('CNY');
+  if (withFile) await field(dialog(page), '合同附件').setInputFiles({
+    name: firstFile, mimeType: 'text/plain', buffer: fixtureBytes,
+  });
+  await button(dialog(page), '提交审批').click();
+  await expect(dialog(page)).toBeHidden();
+}
+
+async function reopen(context, page) {
+  const next = await context.newPage();
+  next.on('pageerror', (error) => errors.push(error.message));
+  await next.goto(address);
+  await page.close();
+  await saved(next);
+  return next;
+}
+
+async function verifyA(browser) {
+  const context = await browser.newContext();
+  let page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(address);
+  await rawStatus(page, '尚无本地保存');
+  await button(page, '教学任务卡').click();
+  await expect(dialog(page)).toContainText('先载入');
+  await button(dialog(page), '关闭').click();
+  await management(page);
+  await shot(page, '01-sample-entry');
+  await button(dialog(page), '关闭窗口').click();
+  const stages = ['prepayment', 'receivable_ready', 'settled', 'stale', 'updated'];
+  await load(page, 'A', stages[0], stages);
+  await cash(page, 30000, 30000, 0, 0);
+  for (const [number, remaining] of [['DEMO-D6-A-PURCHASE-1', 20000], ['DEMO-D6-A-PURCHASE-2', 10000]]) {
+    await openRecord(page, '采购管理', number);
+    await numeric(main(page).getByText('合同未付', { exact: true }).locator('..').locator('dd'), remaining);
+    if (remaining === 20000) await shot(page, '02-a-first-payment');
+  }
+  await openRecord(page, '销售管理', saleNumber);
+  await button(page, '提取订单结算').click();
+  await amount(page, 'settlement-theoretical-refund', 3451.33);
+  prove('A prepayment', { receipts: 30000, payments: 30000, purchaseUnpaid: [20000, 10000], theoreticalRefund: 3451.33 });
+
+  await load(page, 'A', stages[1]);
+  await openRecord(page, '结汇管理', 'DEMO-D6-A-RECEIVABLE');
+  await metric(page, '原币未收', 98000);
+  await button(page, '核对归集').click();
+  await expect(dialog(page)).toContainText('DEMO-D6-A-RECEIPT-1');
+  await expect(dialog(page)).toContainText('DEMO-D6-A-PAY-1');
+  await shot(page, '03-a-existing-funds');
+  const choices = dialog(page).getByRole('checkbox');
+  for (const choice of await choices.all()) await choice.check();
+  await button(dialog(page), '确认归集').click();
+  await expect(dialog(page)).toBeHidden();
+  await metric(page, '原币未收', 68000);
+  await cash(page, 30000, 30000, 0, 0);
+  prove('A receivable_ready', { receivable: 98000, outstandingBeforeAfter: [98000, 68000], receiptsUnchanged: 30000, paymentsUnchanged: 30000 });
+
+  await load(page, 'A', stages[2]);
+  await cash(page, 98000, 69000, 6000, 35000);
+  await openRecord(page, '出口结算', oldVersion);
+  await amount(page, 'settlement-saved-result', 35000);
+  await metric(page, '理论退税', 6902.65);
+  prove('A settled', { receipts: 98000, payments: 69000, actualTax: 6000, theoreticalTax: 6902.65, v1: 35000 });
+
+  await load(page, 'A', stages[3]);
+  await cash(page, 98000, 71000, 6000, 33000);
+  await openRecord(page, '出口结算', oldVersion);
+  await amount(page, 'settlement-saved-result', 35000);
+  const restored = await rawSave(page);
+  page = await reopen(context, page);
+  assert.equal(await rawSave(page), restored);
+  await openRecord(page, '出口结算', oldVersion);
+  await amount(page, 'settlement-saved-result', 35000);
+  await expect(main(page)).toContainText('待更新');
+  await shot(page, '04-a-stale-reopened');
+  await button(page, '重新提取').click();
+  await amount(page, 'settlement-preview-result', 33000);
+  await button(page, '保存结算').click();
+  await field(dialog(page), '结算编号').fill(nextVersion);
+  await field(dialog(page), '结算日期').fill('2026-07-21');
+  await button(dialog(page), '保存结算').click();
+  await expect(dialog(page)).toBeHidden();
+  await saved(page);
+  await page.reload();
+  await saved(page);
+  await openRecord(page, '出口结算', nextVersion);
+  await amount(page, 'settlement-saved-result', 33000);
+  await shot(page, '05-a-new-version');
+  await link(main(page), oldVersion).click();
+  await amount(page, 'settlement-saved-result', 35000);
+  await cash(page, 98000, 71000, 6000, 33000);
+  prove('A stale and continued after reopening', { originalV1: 35000, current: 33000, savedNew: 33000, v1After: 35000, receipts: 98000, payments: 71000 });
+
+  await load(page, 'A', stages[4]);
+  await openRecord(page, '出口结算', 'DEMO-D6-A-SET-2');
+  await amount(page, 'settlement-saved-result', 33000);
+  await link(main(page), oldVersion).click();
+  await amount(page, 'settlement-saved-result', 35000);
+  await nav(page, '财务看板');
+  await field(main(page), '资金起始日期').fill('2026-08-01');
+  await field(main(page), '资金截止日期').fill('2026-08-31');
+  await button(main(page), '查询').click();
+  await expect(main(page)).toContainText('2026-08-01 至 2026-08-31');
+  const business = main(page).getByRole('region').filter({ hasText: '全量业务' });
+  await expect(business).toContainText('不受资金日期筛选影响');
+  await numeric(business.getByTestId('effective-contract-amount'), 100000);
+  await numeric(business.getByTestId('shipped-amount'), 95000);
+  await numeric(business.getByTestId('receivable-amount'), 98000);
+  await amount(page, 'cash-receipts', 0);
+  await amount(page, 'cash-payments', 0);
+  await shot(page, '06-period-versus-lifetime');
+  await button(main(page), '清除筛选').click();
+  await amount(page, 'cash-receipts', 98000);
+  await main(page).getByRole('button', { name: /查看客户实收明细.*98,000/ }).click();
+  const movements = main(page).getByRole('region', { name: '期间资金明细' });
+  await expect(movements).toBeFocused();
+  await expect(link(movements, 'DEMO-D6-A-RECEIPT-1')).toBeVisible();
+  prove('A updated and dashboard', { v1: 35000, v2: 33000, emptyPeriod: '2026-08-01/2026-08-31',
+    periodReceipts: 0, periodPayments: 0, lifetime: [100000, 95000, 98000], receiptDrillAfterClear: 98000 });
+  await button(page, '重置演示').click();
+  await saved(page);
+  await page.reload();
+  await cash(page, 0, 0, 0, 0);
+  prove('reset', { scenario: JSON.parse(await rawSave(page)).scenario, afterReload: 0 });
+  await context.close();
+}
+
+async function verifyBAndFX(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(address);
+  await load(page, 'B', 'ready', ['ready']);
+  await cash(page, 100000, 51000, 0, 49000);
+  await button(page, '教学任务卡').click();
+  await expect(link(dialog(page), 'DEMO-D6-B')).toBeVisible();
+  await expect(link(dialog(page), 'DEMO-D6-C')).toBeVisible();
+  await shot(page, '07-b-teaching-links');
+  await link(dialog(page), 'DEMO-D6-B').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(main(page).getByRole('heading', { name: '订单详情', exact: true })).toBeVisible();
+  await amount(page, 'cash-receipts', 30000);
+  await openRecord(page, '收款管理', sharedWater);
+  await amount(page, 'receipt-unallocated-amount', 20000);
+  const cRow = () => main(page).getByRole('row').filter({ has: page.getByRole('link', { name: 'DEMO-D6-C', exact: true }) });
+  await expect(button(cRow(), '撤销订单分配')).toBeDisabled();
+  await openRecord(page, '结汇管理', 'DEMO-D6-C-RECEIVABLE');
+  const cReceipt = main(page).getByRole('row').filter({ has: page.getByRole('link', { name: sharedWater, exact: true }) });
+  await button(cReceipt, '撤销归集').click();
+  await field(dialog(page), '撤销原因').fill('D6 教学回放撤销正式归集');
+  await button(dialog(page), '确认撤销').click();
+  await expect(dialog(page)).toBeHidden();
+  await metric(page, '原币未收', 50000);
+  await openRecord(page, '收款管理', sharedWater);
+  await amount(page, 'receipt-unallocated-amount', 20000);
+  await button(cRow(), '撤销订单分配').click();
+  await field(dialog(page), '撤销原因').fill('D6 教学回放撤销订单分配');
+  await button(dialog(page), '确认撤销').click();
+  await expect(dialog(page)).toBeHidden();
+  await amount(page, 'receipt-unallocated-amount', 70000);
+  await saved(page);
+  await page.reload();
+  await amount(page, 'receipt-unallocated-amount', 70000);
+  await expect(cRow()).toContainText('D6 教学回放撤销订单分配');
+  await shot(page, '08-b-reversals-restored');
+  await cash(page, 100000, 51000, 0, 49000);
+  prove('B ready and both reversals', { cardTarget: 'DEMO-D6-B', afterFormalBeforeAllocationReversal: 20000,
+    afterAllocationReversal: 70000, cOutstanding: 50000, receiptsUnchanged: 100000, companyPayments: 51000 });
+
+  await load(page, 'FX', 'settled', ['settled']);
+  await load(page, 'FX', 'settled');
+  await nav(page, '销售管理');
+  await expect(link(main(page), 'DEMO-D6-FX')).toHaveCount(1);
+  await expect(link(main(page), 'DEMO-D6-B')).toHaveCount(0);
+  await openRecord(page, '结汇管理', 'DEMO-D6-FX-RECEIVABLE');
+  await metric(page, '原币未收', 0);
+  await metric(page, '人民币折算差异', 1200);
+  await expect(main(page)).toContainText('6.75');
+  await expect(main(page)).toContainText('6.85');
+  await shot(page, '09-fx-original-currency');
+  await cash(page, 68200, 0, 0, 68200);
+  prove('FX settled and repeated replacement', { salesAfterRepeat: 1, originalCurrency: 'USD', outstanding: 0,
+    expectedRate: 6.7, receiptRates: [6.75, 6.85], receiptCny: 68200, difference: 1200 });
+  await context.close();
+}
+
+async function verifyEditsAndAttachment(browser) {
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(address);
+  await field(page, '当前身份').selectOption({ label: employee });
+  await expect(button(page, '演示数据')).toHaveCount(0);
+  await newCustomer(page, customer, 'DEMO-D6-EVIDENCE-CUSTOMER');
+  await saved(page);
+  await page.evaluate(({ key, firstFile }) => {
+    const originalBytes = Blob.prototype.arrayBuffer;
+    const originalSetItem = Storage.prototype.setItem;
+    window.d6Probe = { writes: [], originalBytes, originalSetItem };
+    Blob.prototype.arrayBuffer = async function () {
+      if (this.name === firstFile && !window.d6Probe.release) {
+        await new Promise((resolve) => { window.d6Probe.release = resolve; });
+      }
+      return originalBytes.call(this);
+    };
+    Storage.prototype.setItem = function (name, value) {
+      originalSetItem.call(this, name, value);
+      if (this === localStorage && name === key) {
+        const rows = JSON.parse(value).state.tables.sales;
+        window.d6Probe.writes.push(rows.map((row) => [row.number, row.history.map((entry) => entry.role)]));
+      }
+    };
+  }, { key, firstFile });
+  await submitSale(page, firstSale, true);
+  await page.waitForFunction(() => Boolean(window.d6Probe.release));
+  await rawStatus(page, '保存中');
+  await submitSale(page, secondSale);
+  await field(page, '当前身份').selectOption({ label: owner });
+  await openRecord(page, '销售管理', firstSale);
+  await button(page, '处理审批').click();
+  await button(dialog(page), '通过').click();
+  await expect(dialog(page)).toBeHidden();
+  await rawStatus(page, '保存中');
+  assert.deepEqual(await page.evaluate(() => window.d6Probe.writes), []);
+  await page.evaluate(() => window.d6Probe.release());
+  await saved(page);
+  const writes = await page.evaluate(() => {
+    const { writes, originalBytes, originalSetItem } = window.d6Probe;
+    Blob.prototype.arrayBuffer = originalBytes;
+    Storage.prototype.setItem = originalSetItem;
+    delete window.d6Probe;
+    return writes;
+  });
+  assert.deepEqual(writes, [[[firstSale, ['employeeA', 'owner']], [secondSale, ['employeeA']]]]);
+  await page.reload();
+  await saved(page);
+  await openRecord(page, '销售管理', firstSale);
+  await expect(main(page).locator('.history').last()).toContainText(employee);
+  await expect(main(page).locator('.history').last()).toContainText(owner);
+  prove('queued employee changes', { delayedAttachment: firstFile, writesWhileHeld: 0, writesAfterRelease: writes,
+    ownersBeforeAfter: ['employeeA', 'owner'], roleOnReload: owner, employeeManagementVisible: false });
+
+  const initial = await backup(page);
+  const parsed = JSON.parse(initial);
+  await load(page, 'FX', 'settled');
+  await nav(page, '销售管理');
+  await expect(link(main(page), firstSale)).toHaveCount(0);
+  await importFile(page, initial, 'd6-employee-backup.json');
+  await expect(dialog(page)).toBeHidden();
+  await saved(page);
+  await page.reload();
+  await openRecord(page, '销售管理', firstSale);
+  const [download] = await Promise.all([page.waitForEvent('download'), button(main(page), firstFile).click()]);
+  assert.equal(await download.failure(), null);
+  assert.equal(download.suggestedFilename(), firstFile);
+  const actual = await readFile(await download.path());
+  assert.deepEqual(actual, fixtureBytes);
+  const history = main(page).locator('.history').last();
+  await expect(history).toContainText(employee);
+  await expect(history).toContainText(owner);
+  await history.scrollIntoViewIfNeeded();
+  await shot(page, '10-attachment-and-employee-history');
+  prove('UI backup attachment roundtrip', { download: firstFile, originalBytes: fixtureBytes.length, restoredBytes: actual.length,
+    originalSHA256: sha256(fixtureBytes), restoredSHA256: sha256(actual), sameBytes: true, restoredRoles: ['employeeA', 'owner'] });
+
+  const before = await rawSave(page);
+  const mutations = [
+    ['sales[0].amount', -4321, (row, value) => row.amount = value, '金额'],
+    ['sales[0].date', '2026-02-30', (row, value) => row.date = value, '日期无效'],
+    ['sales[0].customerId', 'customer-99999', (row, value) => row.customerId = value, '引用了不存在的记录'],
+    ['sales[0].attachments[0].bytes', '!bad-base64!', (row, value) => row.attachments[0].bytes = value, '附件内容无法解码'],
+  ];
+  for (const [name, value, update, expected] of mutations) {
+    const malformed = structuredClone(parsed);
+    update(malformed.state.tables.sales[0], value);
+    const message = await rejectImport(page, Buffer.from(JSON.stringify(malformed)), 'd6-invalid-field.json', expected);
+    if (expected === '附件内容无法解码') await shot(page, '11-invalid-import-preserves-session');
+    await button(dialog(page), '关闭窗口').click();
+    await page.reload();
+    await saved(page);
+    assert.equal(await rawSave(page), before);
+    await nav(page, '销售管理');
+    await expect(link(main(page), firstSale)).toHaveCount(1);
+    await expect(link(main(page), secondSale)).toHaveCount(1);
+    prove('atomic invalid import', { field: name, input: value, message, beforeSHA256: sha256(before), afterSHA256: sha256(await rawSave(page)),
+      salesBeforeAfter: [2, 2], sourceRevisionsUnchanged: true });
+  }
+  const syntaxError = await rejectImport(page, Buffer.from('{"kind":'), 'd6-invalid-json.json', 'JSON');
+  await button(dialog(page), '关闭窗口').click();
+  const versionError = await rejectImport(page, Buffer.from(JSON.stringify({ ...parsed, schemaVersion: 999 })), 'd6-invalid-version.json', '版本');
+  await button(dialog(page), '关闭窗口').click();
+  prove('invalid envelope import', { syntaxError, versionError, lastReadablePreserved: before === await rawSave(page) });
+  await context.close();
+  return initial;
+}
+
+async function verifyStartup(browser, validBackup) {
+  for (const [name, corrupted, expected] of [
+    ['bad JSON', '{"kind":', 'JSON 已损坏'],
+    ['unsupported', JSON.stringify({ kind: 'trade-finance-demo', schemaVersion: 999 }), '不支持此备份版本'],
+    ['blocked read', null, '无法读取本地保存'],
+  ]) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(address);
+    if (corrupted === null) {
+      await load(page, 'B', 'ready');
+      await page.addInitScript((key) => {
+        if (sessionStorage.getItem('d6EvidenceStartupReadFault') !== 'armed') return;
+        sessionStorage.removeItem('d6EvidenceStartupReadFault');
+        const original = Storage.prototype.getItem;
+        window.d6BlockRead = true;
+        Storage.prototype.getItem = function (name) {
+          if (this === localStorage && name === key && window.d6BlockRead) throw new DOMException('D6 blocked read', 'SecurityError');
+          return original.call(this, name);
+        };
+      }, key);
+      await page.evaluate(() => sessionStorage.setItem('d6EvidenceStartupReadFault', 'armed'));
+    } else {
+      await page.evaluate(({ key, corrupted }) => localStorage.setItem(key, corrupted), { key, corrupted });
+    }
+    const before = await rawSave(page);
+    await page.reload();
+    await rawStatus(page, '恢复失败');
+    await expect(page.locator('[data-save-detail]')).toContainText(expected);
+    if (name === 'unsupported') await shot(page, '12-startup-recovery-required');
+    const message = await page.locator('[data-save-detail]').innerText();
+    await newCustomer(page, 'D6 恢复失败期间临时客户', 'DEMO-D6-BLOCKED-CUSTOMER');
+    await rawStatus(page, '恢复失败');
+    if (name === 'blocked read') await page.evaluate(() => { window.d6BlockRead = false; });
+    assert.equal(await rawSave(page), before);
+    if (name === 'unsupported') {
+      await button(page, '重置演示').click();
+      await saved(page);
+      await page.reload();
+      await cash(page, 0, 0, 0, 0);
+    } else {
+      await importFile(page, validBackup, 'd6-valid-after-startup-fault.json');
+      await expect(dialog(page)).toBeHidden();
+      await saved(page);
+      await page.reload();
+      await openRecord(page, '销售管理', firstSale);
+      await expect(button(main(page), firstFile)).toBeVisible();
+    }
+    prove('startup recovery', { fault: name, message, priorBytesProtectedDuringEdits: true,
+      resolvedWith: name === 'unsupported' ? 'explicit reset -> empty persists' : 'import valid backup -> real order and attachment' });
+    await context.close();
+  }
+}
+
+async function verifyRetry(browser) {
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(address);
+  await load(page, 'B', 'ready');
+  const prior = await rawSave(page);
+  await page.evaluate((key) => {
+    window.d6OriginalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) throw new DOMException('D6 test quota exceeded', 'QuotaExceededError');
+      return window.d6OriginalSetItem.call(this, name, value);
+    };
+  }, key);
+  await nav(page, '收款管理');
+  await button(page, '登记收款').click();
+  const number = 'DEMO-D6-EVIDENCE-RETRY';
+  await field(dialog(page), '水单编号').fill(number);
+  await field(dialog(page), '客户').selectOption('');
+  await field(dialog(page), '付款人名称').fill('D6 模拟未确认付款人');
+  await field(dialog(page), '未确认原因').fill('用于重试恢复，自始只有一次真实到账');
+  await field(dialog(page), '到账金额').fill('123.45');
+  await field(dialog(page), '实际到账日期').fill('2026-06-26');
+  await field(dialog(page), '币种').selectOption('CNY');
+  await button(dialog(page), '保存收款').click();
+  await expect(dialog(page)).toBeHidden();
+  await rawStatus(page, '保存失败');
+  await cash(page, 100123.45, 51000, 0, 49123.45);
+  await shot(page, '13-save-failed-live-retained');
+  assert.equal(await rawSave(page), prior);
+  const live = JSON.parse(await backup(page));
+  assert.ok(live.state.tables.receipts.some((row) => row.number === number));
+  await page.evaluate(() => { Storage.prototype.setItem = window.d6OriginalSetItem; });
+  await button(page, '重试保存').click();
+  await saved(page);
+  await page.reload();
+  await saved(page);
+  await cash(page, 100123.45, 51000, 0, 49123.45);
+  await shot(page, '14-save-retried-and-reloaded');
+  await openRecord(page, '收款管理', number);
+  await amount(page, 'receipt-unallocated-amount', 123.45);
+  await expect(main(page)).toContainText('2026-06-26');
+  prove('quota failure and retry', { key, simulatedError: 'QuotaExceededError', completePriorSaveKept: true,
+    newReceipt: number, unsavedCash: 100123.45, exportedWhileFailed: true, afterRetryReload: 100123.45, singleReceipt: 123.45 });
+  await context.close();
+}
+
+await mkdir(evidence, { recursive: true });
+const browser = await chromium.launch();
+const defaultContext = browser.newContext.bind(browser);
+browser.newContext = (options = {}) => defaultContext({ viewport: { width: 1440, height: 1050 }, ...options });
+try {
+  await verifyA(browser);
+  await verifyBAndFX(browser);
+  const valid = await verifyEditsAndAttachment(browser);
+  await verifyStartup(browser, valid);
+  await verifyRetry(browser);
+  assert.deepEqual(errors, []);
+  prove('browser replay completed', { checks: checks.length, screenshots, uncaughtPageErrors: errors.length });
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,36 @@
+v22.23.5
+{"file":"demo-sale.txt","cloneType":"Blob","cloneSize":1}
+TAP version 13
+# Subtest: D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+not ok 1 - D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+  ---
+  duration_ms: 8.183
+  type: 'test'
+  location: '/private/tmp/tradefinance-d6.IHxmoQ5E/TradeFinance/acceptance/integration/demo-recovery.test.mjs:363:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'demo-sale.txt'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'demo-sale.txt'
+  operator: 'strictEqual'
+  stack: |-
+    assertFile (file:///private/tmp/tradefinance-d6.IHxmoQ5E/TradeFinance/acceptance/integration/demo-recovery.test.mjs:356:10)
+    TestContext.<anonymous> (file:///private/tmp/tradefinance-d6.IHxmoQ5E/TradeFinance/acceptance/integration/demo-recovery.test.mjs:400:60)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 71.078208
