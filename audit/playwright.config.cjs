@@ -2,7 +2,7 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: '.',
-  testMatch: 'ui-baseline.spec.cjs',
+  testMatch: /ui-(baseline|reference)\.spec\.cjs/,
   timeout: 175000,
   fullyParallel: false,
   workers: 1,
