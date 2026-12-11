@@ -44,4 +44,6 @@ npm exec -- playwright test --config=acceptance/playwright.config.cjs
 - [产品设计 V0.2（脱敏副本）](docs/product-design.md)
 - [Demo 目标及验收标准](docs/demo-acceptance.md)
 - [阶段计划](docs/roadmap.md)
+- [U1 界面与状态变化设计](docs/ui/experience-redesign.md)、[可交互视觉参考](docs/ui/ui-reference.html)
+- [U1 验收合同](docs/acceptance/u1.md)、[改版前实测记录](docs/acceptance/u1-baseline.md)
 - [D1 Issue](docs/issue-01.md)

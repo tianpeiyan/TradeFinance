@@ -1,0 +1,2511 @@
+{
+  "kind": "tradefinance-ui-baseline",
+  "revision": "22150c496fff0802433570b93ef2186dd0fb24c9",
+  "recordedAt": "2026-12-11T09:01:09.874Z",
+  "browser": "159.0.8154.6",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 1
+  },
+  "environment": {
+    "headless": true,
+    "platform": "linux",
+    "cpuThrottling": "none"
+  },
+  "limitations": [
+    "RAF intervals measure main-thread scheduling, not presented frame rate.",
+    "Headless CI does not certify Apple-like visual quality or physical display smoothness.",
+    "Screenshots and recorded observations require independent human/agent interpretation."
+  ],
+  "observations": [
+    {
+      "name": "route:workbench",
+      "status": "recorded",
+      "elapsedMs": 119,
+      "data": {
+        "text": "工作台\n\n集中处理审批、待付款与结汇确认。\n\n新建销售订单\n待审批单据\n0\n等待老板处理\n已通过单据\n6\n已可用于后续业务\n已驳回单据\n0\n申请人可查看原因并修改\n销售审批待办\n\n在工作台直接核对合同金额、附件及审批依据。\n\n0 笔待处理\n▤\n\n暂无待审批订单\n\n提交销售合同后，待办将显示在这里。\n\n待确认结汇\n\n进入详情核对来源、调整与最终应收。\n\n▤\n\n暂无结汇单\n\n可从销售合同或出运单生成结汇草稿。\n\n采购与付款审批\n\n核对合同依据、付款申请与占用金额。\n\n▤\n\n暂无采购或付款审批\n\n提交后可在此集中处理。\n\n待付款\n\n查看批准余额并直接登记分次实付。\n\n▤\n\n暂无待付款\n\n已通过审批且有余额的付款申请将显示在此处。",
+        "hash": "#/workbench",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "工作台集中处理审批、待付款与结汇确认。新建销售订单\n  \n      待审批单据\n    0等待老板处理\n      已通过单据\n    6已可用于后续业务\n      已驳回单据\n    0申请人可",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 1517,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:dashboard",
+      "status": "recorded",
+      "elapsedMs": 202,
+      "data": {
+        "text": "财务看板\n\n资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。\n\n资金起始日期\n资金截止日期\n订单视图\n全部订单\nDEMO-D6-A\n查询\n清除筛选\n\n全量业务\n有效合同、累计出运和确认应收均不受资金日期筛选影响。\n\n有效合同金额\n¥100,000.00\n通过审批的销售合同 · CNY\n累计出运\n¥95,000.00\n按出运单汇率折算 · CNY\n确认应收\n¥98,000.00\n按已确认结汇单汇率折算 · CNY\n\n公司资金\n全部资金日期\n\n客户实收\n¥98,000.00\n原始水单本金（含未分配） · CNY\n实际付款\n¥69,000.00\n所有实付本金 · CNY\n实际退税\n¥6,000.00\n含退税总到账 ¥104,000.00\n公司净收支\n¥35,000.00\n实收及退税减含手续费支出\n含手续费支出\n¥69,000.00\n付款手续费 ¥0.00\n已付间接费用\n¥0.00\n公司支出本金的一部分\n资金明细\n\n按实际到账、退税或付款日期列出。点击流水号查看原始资金和归属。\n\n原始记录\t类型\t实际资金日期\t往来对象 / 订单\t资金原币\t历史汇率\t折合人民币\t手续费 CNY\nDEMO-D6-A-TAX\t实际退税\t2026-07-06\tDEMO-D6-A\t¥6,000.00\t1\t¥6,000.00\t—\nDEMO-D6-A-AFTERSALES-1-PAY\t付款本金\t2026-07-05\t样例 A 采购供应商\t¥1,000.00\t1\t¥1,000.00\t¥0.00\nDEMO-D6-A-DIRECT-PAY\t付款本金\t2026-07-04\t样例 A 采购供应商\t¥8,000.00\t1\t¥8,000.00\t¥0.00\nDEMO-D6-A-PAY-2\t付款本金\t2026-07-03\t样例 A 采购供应商\t¥30,000.00\t1\t¥30,000.00\t¥0.00\nDEMO-D6-A-RECEIPT-2\t客户实收\t2026-07-02\t样例 A 出口客户\t¥68,000.00\t1\t¥68,000.00\t—\nDEMO-D6-A-PAY-1\t付款本金\t2026-06-03\t样例 A 采购供应商\t¥30,000.00\t1\t¥30,000.00\t¥0.00\nDEMO-D6-A-RECEIPT-1\t客户实收\t2026-06-02\t样例 A 出口客户\t¥30,000.00\t1\t¥30,000.00\t—\n当前待处理余额\n\n全量当前余额，以现有资金及业务关系计算。\n\n水单尚未分配\n¥0.00\n实付尚未分配\n¥0.00\n确认应收待核销（按结汇汇率折算）\n¥0.00\n已批准采购货款待付\n¥0.00\n已批准直接费用待付\n¥0.00\n有效采购合同\n¥60,000.00\n订单全生命周期\n\n点击合同进入订单明细。当前收支差额、保存的结算版本各自列示。\n\n合同编号\t客户 / 审批\t有效合同 CNY\t客户实收 CNY\t实付本金 CNY\t当前收支差额 CNY\t最新结算 CNY\nDEMO-D6-A\t样例 A 出口客户\n通过\n\t¥100,000.00\t¥98,000.00\t¥69,000.00\t¥35,000.00\t¥35,000.00 已保存\nDEMO-D6-A-SET-1",
+        "hash": "#/dashboard",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "财务看板资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。\n  \n    资金起始日期\n    资金截止日期\n    订单视图全部订单DEMO-D6-A\n    \n    查询清除筛选\n ",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 1790,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:customers",
+      "status": "recorded",
+      "elapsedMs": 101,
+      "data": {
+        "text": "客户管理\n\n维护往来对象，并在销售订单中直接引用客户。\n\n新建客户\n往来对象\n\n客户、供应商、货代及其他往来单位。\n\n搜索\n往来类型\n全部类型\n客户\n供应商\n货代\n其他\n业务员\n全部人员\n老板\n员工A\n员工B\n查询\n清除筛选\n名称\t客户代码\t类型\t业务员\t操作\n样例 A 出口客户\tDEMO-D6-A-CUSTOMER\t客户\t老板\t查看\n样例 A 采购供应商\tDEMO-D6-A-SUPPLIER\t供应商\t老板\t查看",
+        "hash": "#/customers",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "客户管理维护往来对象，并在销售订单中直接引用客户。新建客户\n  \n    往来对象客户、供应商、货代及其他往来单位。\n    \n    搜索\n    往来类型\n      全部类型客户供应商货代其他\n",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:sales",
+      "status": "recorded",
+      "elapsedMs": 100,
+      "data": {
+        "text": "销售管理\n\n创建销售合同、提交审批并追踪订单。\n\n新建销售订单\n销售订单\n\n点击合同编号查看订单详情。\n\n搜索\n审批状态\n全部状态\n草稿\n待审批\n通过\n已驳回\n合同日期\n查询\n清除筛选\n合同编号\t客户\t合同日期\t提交人\t合同金额\t审批状态\nDEMO-D6-A\t样例 A 出口客户\t2026-06-01\t老板\t¥100,000.00\t通过",
+        "hash": "#/sales",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:purchasing",
+      "status": "recorded",
+      "elapsedMs": 103,
+      "data": {
+        "text": "采购管理\n\n按销售订单管理采购合同、审批与货款。\n\n新增采购\n采购合同\n\n点击采购合同进入付款申请及实付记录。\n\n搜索\n审批状态\n全部状态\n草稿\n待审批\n通过\n已驳回\n查询\n清除筛选\n采购合同编号\t销售订单\t供应商\t签约日期\t合同金额\t已付货款\t状态\nDEMO-D6-A-PURCHASE-1\tDEMO-D6-A\t样例 A 采购供应商\t2026-06-01\t¥50,000.00\t¥50,000.00\t通过\nDEMO-D6-A-PURCHASE-2\tDEMO-D6-A\t样例 A 采购供应商\t2026-06-01\t¥10,000.00\t¥10,000.00\t通过",
+        "hash": "#/purchasing",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "采购管理按销售订单管理采购合同、审批与货款。新增采购\n  \n    采购合同点击采购合同进入付款申请及实付记录。\n    \n    搜索\n    审批状态\n    全部状态草稿待审批通过已驳回\n   ",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:shipping",
+      "status": "recorded",
+      "elapsedMs": 101,
+      "data": {
+        "text": "出运管理\n\n记录实际交付，可为同一销售订单登记多批出运。\n\n新增出运\n出运单\n\n从出运详情引用已登记的交付记录。\n\n搜索\n制单日期\n查询\n清除筛选\n出运编号\t销售订单\t客户\t制单日期\t出运金额\t折合人民币\t结汇引用\nDEMO-D6-A-SHIPMENT\tDEMO-D6-A\t样例 A 出口客户\t2026-06-15\t¥95,000.00\t¥95,000.00\t\n\n已有已确认结汇覆盖此来源，请核对来源范围。\n\nDEMO-D6-A-RECEIVABLE 已确认 ¥98,000.00",
+        "hash": "#/shipping",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "出运管理记录实际交付，可为同一销售订单登记多批出运。新增出运\n  \n    出运单从出运详情引用已登记的交付记录。\n    \n    搜索\n    制单日期\n    查询清除筛选\n  \n    出运编",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:customs",
+      "status": "recorded",
+      "elapsedMs": 85,
+      "data": {
+        "text": "报关管理\n\n该模块将在后续阶段规划实现。\n\n◇\n\n后置开发\n\n可返回工作台继续体验客户、销售与审批流程。\n\n返回工作台",
+        "hash": "#/customs",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "报关管理该模块将在后续阶段规划实现。\n  ◇\n      后置开发\n      可返回工作台继续体验客户、销售与审批流程。\n      返回工作台",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:receivables",
+      "status": "recorded",
+      "elapsedMs": 92,
+      "data": {
+        "text": "结汇管理\n\n核对销售或出运来源，确认应收金额。\n\n新建结汇\n结汇单\n\n已确认金额进入财务看板，收款将在后续阶段登记。\n\n搜索\n结汇日期\n确认状态\n全部状态\n草稿\n已确认\n来源方式\n全部来源\n销售合同\n出运单\n查询\n清除筛选\n结汇编号\t销售订单\t客户\t结汇日期\t来源\t应收金额\t确认状态\t认领\nDEMO-D6-A-RECEIVABLE\tDEMO-D6-A\t样例 A 出口客户\t2026-06-16\t出运单 · 1 批\t¥98,000.00\t已确认\t后续阶段可认领",
+        "hash": "#/receivables",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "结汇管理核对销售或出运来源，确认应收金额。新建结汇\n  \n    结汇单已确认金额进入财务看板，收款将在后续阶段登记。\n    \n    搜索\n    结汇日期\n    确认状态\n    全部状态草稿",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:receipts",
+      "status": "recorded",
+      "elapsedMs": 103,
+      "data": {
+        "text": "收款管理\n\n登记实际到账，核对客户水单和订单分配。\n\n登记收款\n客户水单\n\n点击水单编号查看原始记录、分配及撤销历史。\n\n搜索\n分配状态\n全部状态\n未分配\n部分分配\n已分配\n实际到账日期\n查询\n清除筛选\n水单编号\t付款人\t实际到账日期\t原始到账\t折合人民币\t原币未分配\t分配状态\nDEMO-D6-A-RECEIPT-2\t样例 A 出口客户\t2026-07-02\t¥68,000.00\t¥68,000.00\t¥0.00\t已分配\nDEMO-D6-A-RECEIPT-1\t样例 A 出口客户\t2026-06-02\t¥30,000.00\t¥30,000.00\t¥0.00\t已分配",
+        "hash": "#/receipts",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "收款管理登记实际到账，核对客户水单和订单分配。登记收款\n  \n    客户水单点击水单编号查看原始记录、分配及撤销历史。\n    \n    搜索\n    分配状态全部状态未分配部分分配已分配\n    ",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:payments",
+      "status": "recorded",
+      "elapsedMs": 113,
+      "data": {
+        "text": "付款管理\n\n跟踪申请、审批、实际付款及归属。\n\n补录实际付款\n新建付款申请\n付款申请\n\n查看本次会话中有权处理的付款记录。\n\n搜索\n付款性质\n全部性质\n货款\n直接费用\n间接费用\n审批状态\n全部状态\n草稿\n待审批\n通过\n已驳回\n实付状态\n全部状态\n未付\n部分已付\n已付\n归集状态\n全部状态\n待实付\n待正式归集\n部分归集\n已归集\n不适用\n申请日期\n查询\n清除筛选\n申请明细\n\n点击申请编号查看审批和付款进度。\n\n付款申请编号\t收款方\t销售订单\t性质\t申请金额\t已付 / 待付\t审批 / 实付\t归集\nDEMO-D6-A-GOODS\t样例 A 采购供应商\tDEMO-D6-A\t货款\t¥60,000.00\t¥60,000.00\n¥0.00\t通过 已付\t已归集\nDEMO-D6-A-DIRECT\t样例 A 采购供应商\tDEMO-D6-A\t直接费用\t¥8,000.00\t¥8,000.00\n¥0.00\t通过 已付\t已归集\nDEMO-D6-A-AFTERSALES-1\t样例 A 采购供应商\tDEMO-D6-A\t直接费用\t¥1,000.00\t¥1,000.00\n¥0.00\t通过 已付\t已归集\n实际付款\n\n可按流水号、收款方或订单搜索。本表包含普通实付及补录。\n\n付款流水号\t收款方\t实际付款日期\t实付原币\t人民币本金\t手续费 CNY\t待分配 CNY\t登记状态\nDEMO-D6-A-AFTERSALES-1-PAY\t样例 A 采购供应商\t2026-07-05\t¥1,000.00\t¥1,000.00\t¥0.00\t¥0.00\t按申请实付\nDEMO-D6-A-DIRECT-PAY\t样例 A 采购供应商\t2026-07-04\t¥8,000.00\t¥8,000.00\t¥0.00\t¥0.00\t按申请实付\nDEMO-D6-A-PAY-2\t样例 A 采购供应商\t2026-07-03\t¥30,000.00\t¥30,000.00\t¥0.00\t¥0.00\t按申请实付\nDEMO-D6-A-PAY-1\t样例 A 采购供应商\t2026-06-03\t¥30,000.00\t¥30,000.00\t¥0.00\t¥0.00\t按申请实付",
+        "hash": "#/payments",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "付款管理跟踪申请、审批、实际付款及归属。\n    补录实际付款\n    新建付款申请\n  \n    付款申请查看本次会话中有权处理的付款记录。\n    \n    搜索\n    付款性质\n    全部性",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 1112,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:settlement",
+      "status": "recorded",
+      "elapsedMs": 116,
+      "data": {
+        "text": "出口结算\n\n按销售订单主动提取来源，核对后保存核算结果和依据。\n\n发起结算\n已保存结算\n\n选择编号查看已保存的来源、参数和结果。\n\n结算编号\t版本\t结算日期\t核算结果 CNY\t状态\nDEMO-D6-A-SET-1\t第 1 版 · 最新\t2026-07-07\t¥35,000.00\t已保存",
+        "hash": "#/settlement",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "出口结算按销售订单主动提取来源，核对后保存核算结果和依据。发起结算\n  \n    已保存结算选择编号查看已保存的来源、参数和结果。\n    \n    结算编号版本结算日期核算结果 CNY状态\n    ",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "route:permissions",
+      "status": "recorded",
+      "elapsedMs": 95,
+      "data": {
+        "text": "权限管理\n\n该模块将在后续阶段开放。\n\n◇\n\n尚未实现\n\n可返回工作台继续体验客户、销售与审批流程。\n\n返回工作台",
+        "hash": "#/permissions",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "权限管理该模块将在后续阶段开放。\n  ◇\n      尚未实现\n      可返回工作台继续体验客户、销售与审批流程。\n      返回工作台",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 900,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:sales",
+      "status": "recorded",
+      "elapsedMs": 315,
+      "data": {
+        "text": "DEMO-D6-A",
+        "hash": "#/sales/sale-3",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回销售管理\n    订单详情查看合同、交付、应收及付款明细。\n      新增采购申请付款\n      新增出运生成结汇\n      提取订单结算\n    \n  有效合同金额\n    ¥100,",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 3500,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:purchasing",
+      "status": "recorded",
+      "elapsedMs": 153,
+      "data": {
+        "text": "DEMO-D6-A-PURCHASE-1",
+        "hash": "#/purchasing/purchase-6",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回采购管理\n    采购详情核对合同、货款余额与相关申请。申请付款\n  \n    采购合同查看采购依据及定金约定。\n    关联销售当前状态 通过采购合同编号DEMO-D6-A-PURCHASE",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 1450,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:shipping",
+      "status": "recorded",
+      "elapsedMs": 169,
+      "data": {
+        "text": "DEMO-D6-A-SHIPMENT",
+        "hash": "#/shipping/shipment-11",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回出运管理\n    出运详情核对交付信息及结汇引用。生成结汇\n  \n    交付信息金额按出运单保存的汇率折算。\n    出运编号DEMO-D6-A-SHIPMENT制单日期2026-06-15",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 939,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:receivables",
+      "status": "recorded",
+      "elapsedMs": 169,
+      "data": {
+        "text": "DEMO-D6-A-RECEIVABLE",
+        "hash": "#/receivables/receivable-12",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回结汇管理\n    结汇详情核对出运或销售来源、调整依据及应收金额。核对归集\n  \n    原币未收\n    ¥0.00已核销 ¥98,000.00\n    正式收款\n    ¥98,000.0",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 2353,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:receipts",
+      "status": "recorded",
+      "elapsedMs": 162,
+      "data": {
+        "text": "DEMO-D6-A-RECEIPT-2",
+        "hash": "#/receipts/receipt-15",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回收款管理\n    收款详情DEMO-D6-A-RECEIPT-2\n  \n      原始到账\n    ¥68,000.00原币 · CNY\n      已分配\n    ¥68,000.00有效",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 996,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:payments",
+      "status": "recorded",
+      "elapsedMs": 165,
+      "data": {
+        "text": "DEMO-D6-A-GOODS",
+        "hash": "#/payments/payment-8",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回付款管理\n    付款申请详情核对审批、实付与订单归属。\n  \n    申请信息已付 · 已归集\n    付款申请编号DEMO-D6-A-GOODS收款方样例 A 采购供应商申请人老板申请日期",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 2286,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:settlement",
+      "status": "recorded",
+      "elapsedMs": 250,
+      "data": {
+        "text": "DEMO-D6-A-SET-1",
+        "hash": "#/settlement/settlement-32",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回出口结算\n    结算详情DEMO-D6-A-SET-1重新提取\n  销售订单 DEMO-D6-A 第 1 版 · 最新\n      已保存2026-07-07 · 老板于 2026/12/1",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 2533,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:actual-payment",
+      "status": "recorded",
+      "elapsedMs": 170,
+      "data": {
+        "text": "DEMO-D6-A-AFTERSALES-1-PAY",
+        "hash": "#/payments/actual-28",
+        "scrollX": 0,
+        "scrollY": 9,
+        "active": {
+          "tag": "MAIN",
+          "id": "main-content",
+          "text": "← 返回付款管理\n    实际付款详情DEMO-D6-A-AFTERSALES-1-PAY\n  \n      实付本金\n    ¥1,000.00原币 ¥1,000.00\n      含手续费支出\n ",
+          "name": null
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "documentWidth": 1440,
+        "documentHeight": 992,
+        "openDialogs": 0
+      }
+    },
+    {
+      "name": "detail:customer",
+      "status": "recorded",
+      "elapsedMs": 163,
+      "data": {
+        "text": "客户详情\n×\n名称\n样例 A 出口客户\n客户简称\n—\n客户代码\nDEMO-D6-A-CUSTOMER\n类型\n客户\n业务员\n老板\n联系人\n—\n开户行及账户\n—\n编辑资料"
+      }
+    },
+    {
+      "name": "open-close:新建客户",
+      "status": "recorded",
+      "elapsedMs": 152,
+      "data": {
+        "opened": {
+          "hash": "#/customers",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "INPUT",
+            "id": "",
+            "text": "",
+            "name": "name"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/customers",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新建客户",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "新建客户\n×\n客户名称\n客户简称\n客户代码\n客户类型\n客户\n供应商\n货代\n其他\n联系人\n开户行及账户\n取消\n保存"
+      }
+    },
+    {
+      "name": "open-close:新建销售订单",
+      "status": "recorded",
+      "elapsedMs": 195,
+      "data": {
+        "opened": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "SELECT",
+            "id": "sale-customer",
+            "text": "请选择客户样例 A 出口客户",
+            "name": "customerId"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新建销售订单",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "新建销售订单\n×\n客户\n请选择客户\n样例 A 出口客户\n合同编号\n客户合同号\n合同日期\n业务员\n老板\n合同金额\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n付款约定\n预收约定\n约定方式\n按比例\n按金额\n预收款比例\n预收款金额\n比例按 % 录入，金额使用合同币种。另一项自动换算。\n货物概述\n商品明细\n金额填写每行商品总额，使用合同币种。明细可留空。\n添加商品明细\n合同附件\n可选择多个文件。文件仅保存在当前演示会话。\n取消\n保存草稿\n提交审批"
+      }
+    },
+    {
+      "name": "open-close:新增采购",
+      "status": "recorded",
+      "elapsedMs": 179,
+      "data": {
+        "opened": {
+          "hash": "#/purchasing",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "×",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/purchasing",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新增采购",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "新增采购合同\n×\n销售订单\n请选择销售订单\nDEMO-D6-A\n供应商\n请选择供应商\n样例 A 采购供应商\n关联销售当前状态\n请选择销售订单\n采购合同编号\n签约日期\n采购合同金额\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n定金约定方式\n按比例\n按金额\n定金比例（%）\n定金金额\n采购内容\n合同附件\n提交审批时至少保留一份合同附件。\n交付及联系信息\n取消\n保存草稿\n提交审批"
+      }
+    },
+    {
+      "name": "open-close:新增出运",
+      "status": "recorded",
+      "elapsedMs": 182,
+      "data": {
+        "opened": {
+          "hash": "#/shipping",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "×",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/shipping",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新增出运",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "新增出运\n×\n销售订单\n请选择销售订单\nDEMO-D6-A\n客户\n—\n出运编号\n制单日期\n出运金额\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n交付概述\n出运附件\n运输及补充信息\n取消\n保存"
+      }
+    },
+    {
+      "name": "open-close:新建结汇",
+      "status": "recorded",
+      "elapsedMs": 182,
+      "data": {
+        "opened": {
+          "hash": "#/receivables",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "×",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/receivables",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新建结汇",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "生成结汇\n×\n销售订单\n请选择销售订单\nDEMO-D6-A\n客户\n—\n结汇编号\n结汇日期\n来源方式\n销售合同\n出运单\n发票号码\n币种\n人民币汇率\n预计收款日期\n结汇方式\n金额调整\n加收用正数，折扣或减免用负数，按结汇原币填写。\n添加调整\n选择销售订单后查看应收预览。\n结汇附件\n备注\n取消\n保存草稿"
+      }
+    },
+    {
+      "name": "open-close:登记收款",
+      "status": "recorded",
+      "elapsedMs": 173,
+      "data": {
+        "opened": {
+          "hash": "#/receipts",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "INPUT",
+            "id": "",
+            "text": "",
+            "name": "number"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/receipts",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "登记收款",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "登记收款\n×\n水单编号\n客户\n尚未确认客户\n样例 A 出口客户\n付款人名称\n未确认原因\n到账金额\n实际到账日期\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n到账账户\n水单附件\n取消\n保存收款"
+      }
+    },
+    {
+      "name": "open-close:新建付款申请",
+      "status": "recorded",
+      "elapsedMs": 196,
+      "data": {
+        "opened": {
+          "hash": "#/payments",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "×",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 1112,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/payments",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新建付款申请",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 1112,
+          "openDialogs": 0
+        },
+        "text": "新建付款申请\n×\n收款方\n请选择收款方\n样例 A 出口客户\n样例 A 采购供应商\n付款申请编号\n申请日期\n应付日期\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n付款用途\n付款明细\n付款性质\n货款\n直接费用\n间接费用\n申请金额\n添加付款明细\n申请合计 ¥0.00\n申请附件\n收款账户及备注\n取消\n保存草稿\n提交审批"
+      }
+    },
+    {
+      "name": "open-close:补录实际付款",
+      "status": "recorded",
+      "elapsedMs": 194,
+      "data": {
+        "opened": {
+          "hash": "#/payments",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "INPUT",
+            "id": "",
+            "text": "",
+            "name": "number"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 1112,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/payments",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "补录实际付款",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 1112,
+          "openDialogs": 0
+        },
+        "text": "补录实际付款\n×\n付款流水号\n收款方\n尚未确认往来对象\n样例 A 出口客户\n样例 A 采购供应商\n收款方名称\n实付金额\n实际付款日期\n币种\nCNY\nUSD\nEUR\nHKD\nGBP\n人民币汇率\n手续费\n付款账户\n补录说明\n凭证附件\n取消\n保存实付"
+      }
+    },
+    {
+      "name": "open-close:发起结算",
+      "status": "recorded",
+      "elapsedMs": 146,
+      "data": {
+        "opened": {
+          "hash": "#/settlement",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "SELECT",
+            "id": "cash-saleId",
+            "text": "请选择销售订单DEMO-D6-A",
+            "name": "saleId"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 1
+        },
+        "closed": {
+          "hash": "#/settlement",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "发起结算",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "text": "发起结算\n×\n销售订单\n请选择销售订单\nDEMO-D6-A\n取消\n提取数据"
+      }
+    },
+    {
+      "name": "demo-management-and-teaching",
+      "status": "recorded",
+      "elapsedMs": 288,
+      "data": {
+        "importWithoutFileError": "请选择要导入的演示备份文件。"
+      }
+    },
+    {
+      "name": "filter:nonempty-to-no-results",
+      "status": "recorded",
+      "elapsedMs": 347,
+      "data": {
+        "focus": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "INPUT",
+            "id": "",
+            "text": "",
+            "name": "query"
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "recoveredCount": 1
+      }
+    },
+    {
+      "name": "dirty-sale-form:escape-and-reopen",
+      "status": "recorded",
+      "elapsedMs": 258,
+      "data": {
+        "afterEscape": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "BUTTON",
+            "id": "",
+            "text": "新建销售订单",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "reopened": {
+          "number": "",
+          "amount": ""
+        }
+      }
+    },
+    {
+      "name": "sale-form:validation-error-correct-and-save",
+      "status": "recorded",
+      "elapsedMs": 362,
+      "data": {
+        "invalid": {
+          "focus": {
+            "hash": "#/sales",
+            "scrollX": 0,
+            "scrollY": 0,
+            "active": {
+              "tag": "INPUT",
+              "id": "",
+              "text": "",
+              "name": "amount"
+            },
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "documentWidth": 1440,
+            "documentHeight": 900,
+            "openDialogs": 1
+          },
+          "alerts": [
+            "合同金额　Value must be greater than or equal to 0.01."
+          ],
+          "fields": 1
+        },
+        "saved": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "MAIN",
+            "id": "main-content",
+            "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 900,
+          "openDialogs": 0
+        },
+        "notice": "草稿已保存。"
+      }
+    },
+    {
+      "name": "settlement:unapplied-options-and-tax-dialog",
+      "status": "recorded",
+      "elapsedMs": 452,
+      "data": {
+        "before": {
+          "multiplier": "0.08",
+          "adjustmentRows": 1
+        },
+        "after": {
+          "multiplier": "0.13",
+          "adjustmentRows": 0,
+          "saveDisabled": true,
+          "text": "← 返回出口结算\n结算提取\n\n核对实际收支及本次纳入范围。\n\n重新提取\n登记实际退税\n保存结算\n\n销售订单\nDEMO-D6-A\n\n已登记实际退税 UIBASE-TAX。请重新提取后核对并保存。\n\n拟保存结果\n¥35,000.00\n按本次纳入口径核算\n实际退税\n¥6,000.00\n已到账 · CNY\n理论退税\n¥6,902.65\n全部实付货款作基数 · CNY\n本次核算\n\n金额均为人民币。\n\n本次纳入客户实收\n¥98,000.00\n本次纳入货款\n¥60,000.00\n本次纳入直接费用（含售后）\n¥9,000.00\n独立核算调整\n¥0.00\n理论退税货款基数\n¥60,000.00\n退税参数（除数 / 乘数）\n1.13 / 0.13\n客户收款待正式归集\n¥0.00\n订单实付待正式归集\n¥0.00\n退税参数\n\n理论值用于估算。实际退税按单独登记的到账记录汇总。\n\n退税除数\n退税乘数\n未正式归集的实际资金\n\n可按本次核算需要显式选择来源，填写原币金额及依据。\n\n▤\n\n暂无待归集资金\n\n本次默认纳入正式归集，以及本订单已到账的退税。\n\n独立核算调整\n\n正负调整只计入本次结果。\n\n添加核算调整\n\n填"
+        }
+      }
+    },
+    {
+      "name": "source-changed:saved-settlement",
+      "status": "recorded",
+      "elapsedMs": 242,
+      "data": {
+        "text": "← 返回出口结算\n结算详情\n\nDEMO-D6-A-SET-1\n\n重新提取\n销售订单\nDEMO-D6-A\n第 1 版 · 最新\n待更新\n2026-07-07 · 老板于 2026/12/11 09:01 保存\n\n来源已变化，当前显示保存时的金额及依据。可重新提取并保存新版本。\n\n已保存核算结果\n¥35,000.00\n按本次纳入口径核算\n实际退税\n¥6,000.00\n已到账 · CNY\n理论退税\n¥6,902.65\n全部实付货款作基数 · CNY\n本次核算\n\n金额均为人民币。\n\n本次纳入客户实收\n¥98,000.00\n本次纳入货款\n¥60,000.00\n本次纳入直接费用（含售后）\n¥9,000.00\n独立核算调整\n¥0.00\n理论退税货款基数\n¥60,000.00\n退税参数（除数 / 乘数）\n1.13 / 0.13\n客户收款待正式归集\n¥0.00\n订单实付待正式归集\n¥0.00\n本次资金来源\n\n从流水号打开水单、实付或退税；正式归集另链接到对应结汇单。\n\n原始记录\t资金分类\t实际资金日期\t本次纳入原币\t折合人民币\t纳入依据\nDEMO-D6-A-RECEIPT-1\t客户实收\t2026-06-02\t¥30,000.00\n汇率 1\n\t¥30,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-PAY-1\t货款\t2026-06-03\t¥30,000.00\n汇率 1\n\t¥30,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-RECEIPT-2\t客户实收\t2026-07-02\t¥68,000.00\n汇率 1\n\t¥68,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-PAY-2\t货款\t2026-07-03\t¥20,000.00\n汇率 1\n\t¥20,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-PAY-2\t货款\t2026-07-03\t¥10,000.00\n汇率 1\n\t¥10,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-DIRECT-PAY\t直接费用\t2026-07-04\t¥8,000.00\n汇率 1\n\t¥8,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-AFTERSALES-1-PAY\t直接费用\t2026-07-05\t¥1,000.00\n汇率 1\n\t¥1,000.00\t正式归集 · DEMO-D6-A-RECEIVABLE\nDEMO-D6-A-TAX\t实际退税\t2026-07-06\t¥6,000.00\n汇率 1\n\t¥6,000.00\t实际退税到账\n未结事项\n\n当前提取范围内暂无待处理事项。\n\n▤\n\n暂无未结事项\n\n已核对本订单的已确认应收、采购和已批准费用待付。\n\n保存时的待归集资金\n\n包含本次显式选择和仍未纳入的资金，纳入依据见本次资金来源。\n\n▤\n\n无待归集资金\n\n保存时各项实收和实付均已正式归集。\n\n独立核算调整\n\n保存的调整保留有符号金额及依据。\n\n▤\n\n无独立核算调整\n\n本版按提取和纳入的资金来源核算。\n\n版本记录\n\n选择编号查看对应时点的核算结果。\n\n结算编号\t版本\t结算日期\t核算结果 CNY\t状态\nDEMO-D6-A-SET-1\t第 1 版 · 最新\t2026-07-07\t¥35,000.00\t待更新"
+      }
+    },
+    {
+      "name": "viewport:1280",
+      "status": "recorded",
+      "elapsedMs": 391,
+      "data": {
+        "hash": "#/sales",
+        "scrollX": 0,
+        "scrollY": 0,
+        "active": {
+          "tag": "SELECT",
+          "id": "sale-customer",
+          "text": "请选择客户样例 A 出口客户",
+          "name": "customerId"
+        },
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "documentWidth": 1280,
+        "documentHeight": 800,
+        "openDialogs": 1
+      }
+    },
+    {
+      "name": "viewport:390-overflow-smoke",
+      "status": "recorded",
+      "elapsedMs": 105,
+      "data": {
+        "width": 390,
+        "documentWidth": 390,
+        "overflowing": []
+      }
+    },
+    {
+      "name": "reduced-motion:open-close-and-navigation",
+      "status": "recorded",
+      "elapsedMs": 202,
+      "data": {
+        "reduced": true,
+        "animations": []
+      }
+    },
+    {
+      "name": "stress:300-related-approved-sales",
+      "status": "recorded",
+      "elapsedMs": 4081,
+      "data": {
+        "orders": 300,
+        "fixtureBytes": 191669,
+        "samples": [
+          {
+            "started": 9405.600000000006,
+            "ended": 10115.699999999997,
+            "frameCount": 42,
+            "intervalsMs": [
+              16.667999999999665,
+              16.700000000000728,
+              16.599999999998545,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.80000000000109,
+              16.599999999998545,
+              16.700000000000728,
+              16.700000000000728,
+              16.599999999998545,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.600000000000364
+            ],
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.700000000000728,
+            "maxMs": 16.80000000000109,
+            "over33ms": 0,
+            "longTasks": [],
+            "layoutShifts": []
+          },
+          {
+            "started": 10150.699999999997,
+            "ended": 10868.899999999994,
+            "frameCount": 41,
+            "intervalsMs": [
+              16.69999999999891,
+              16.600000000000364,
+              33.399999999999636,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              33.29999999999927,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.5,
+              16.799999999999272,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.5,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.69999999999891
+            ],
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.399999999999636,
+            "over33ms": 1,
+            "longTasks": [],
+            "layoutShifts": []
+          },
+          {
+            "started": 10908.5,
+            "ended": 11615.699999999997,
+            "frameCount": 41,
+            "intervalsMs": [
+              16.600000000000364,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.799999999999272,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.599999999998545,
+              33.400000000001455,
+              16.69999999999891,
+              16.700000000000728,
+              16.69999999999891,
+              16.600000000000364,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.700000000000728,
+              16.600000000000364,
+              16.69999999999891,
+              16.600000000000364,
+              16.799999999999272,
+              16.600000000000364,
+              16.600000000000364,
+              16.700000000000728,
+              16.69999999999891,
+              16.700000000000728,
+              16.69999999999891
+            ],
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.400000000001455,
+            "over33ms": 1,
+            "longTasks": [],
+            "layoutShifts": []
+          }
+        ],
+        "beforeDetail": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 1782,
+          "active": {
+            "tag": "A",
+            "id": "",
+            "text": "UIBASE-0040",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 14726,
+          "openDialogs": 0
+        },
+        "inDetail": {
+          "hash": "#/sales/sale-41",
+          "scrollX": 0,
+          "scrollY": 1782,
+          "active": {
+            "tag": "MAIN",
+            "id": "main-content",
+            "text": "← 返回销售管理\n    订单详情查看合同、交付、应收及付款明细。\n      新增采购申请付款\n      新增出运生成结汇\n      提取订单结算\n    \n  有效合同金额\n    ¥10,0",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 3503,
+          "openDialogs": 0
+        },
+        "afterReturn": {
+          "hash": "#/sales",
+          "scrollX": 0,
+          "scrollY": 0,
+          "active": {
+            "tag": "MAIN",
+            "id": "main-content",
+            "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+            "name": null
+          },
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "documentWidth": 1440,
+          "documentHeight": 14726,
+          "openDialogs": 0
+        },
+        "searchWallClockMs": 242,
+        "searchTimingIncludes": "Playwright driver + fill + product debounce + assertion polling; not INP",
+        "performanceClaim": "RAF scheduling and Long Task diagnostics only; not presented FPS"
+      }
+    },
+    {
+      "name": "computed-style-and-animation-inventory",
+      "status": "recorded",
+      "elapsedMs": 184,
+      "data": {
+        "supportedPerformanceEntries": [
+          "element",
+          "event",
+          "first-input",
+          "interaction-contentful-paint",
+          "largest-contentful-paint",
+          "layout-shift",
+          "long-animation-frame",
+          "longtask",
+          "mark",
+          "measure",
+          "navigation",
+          "paint",
+          "resource",
+          "soft-navigation",
+          "visibility-state"
+        ],
+        "styleSample": [
+          {
+            "selector": "body",
+            "fontSize": "14px",
+            "lineHeight": "21.7px",
+            "color": "rgb(22, 37, 59)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": "h1",
+            "fontSize": "33px",
+            "lineHeight": "40.26px",
+            "color": "rgb(22, 37, 59)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": ".page-subtitle",
+            "absent": true
+          },
+          {
+            "selector": ".panel-description",
+            "absent": true
+          },
+          {
+            "selector": "th",
+            "fontSize": "12px",
+            "lineHeight": "18.6px",
+            "color": "rgb(67, 87, 113)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": "td",
+            "fontSize": "14px",
+            "lineHeight": "21.7px",
+            "color": "rgb(22, 37, 59)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": ".button",
+            "fontSize": "14px",
+            "lineHeight": "19.6px",
+            "color": "rgb(30, 60, 111)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": ".nav-link",
+            "fontSize": "13px",
+            "lineHeight": "20.15px",
+            "color": "rgb(224, 232, 247)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "transition": "all",
+            "animation": "none",
+            "fontVariantNumeric": "normal"
+          },
+          {
+            "selector": ".metric-value",
+            "absent": true
+          }
+        ],
+        "animationRules": [],
+        "diagnostics": {
+          "longTasks": [
+            {
+              "startTime": 12320.600000000006,
+              "duration": 59
+            }
+          ],
+          "layoutShifts": [
+            {
+              "startTime": 197.09999999999854,
+              "duration": 0,
+              "value": 0.005555555555555556,
+              "hadRecentInput": false
+            },
+            {
+              "startTime": 587.0999999999985,
+              "duration": 0,
+              "value": 0.00004429645302854938,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 5455.199999999997,
+              "duration": 0,
+              "value": 0.011589626736111113,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6388.600000000006,
+              "duration": 0,
+              "value": 0.008410101996527778,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6499.399999999994,
+              "duration": 0,
+              "value": 0.008410101996527778,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6533.199999999997,
+              "duration": 0,
+              "value": 0.000025451032222543722,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6683.199999999997,
+              "duration": 0,
+              "value": 0.00004429645302854938,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6832.699999999997,
+              "duration": 0,
+              "value": 0.000027976707175925923,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 6871.5,
+              "duration": 0,
+              "value": 0.020502141203703705,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 7049.399999999994,
+              "duration": 0,
+              "value": 0.000025451032222543722,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 7232.5,
+              "duration": 0,
+              "value": 0.00004429645302854938,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 7507.699999999997,
+              "duration": 0,
+              "value": 0.08010950835943222,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 7901.199999999997,
+              "duration": 0,
+              "value": 0.980763154696804,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 8017,
+              "duration": 0,
+              "value": 1,
+              "hadRecentInput": true
+            },
+            {
+              "startTime": 8375.199999999997,
+              "duration": 0,
+              "value": 0.00003263949170524691,
+              "hadRecentInput": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "filename": "01-empty-workbench-1440.png",
+      "hash": "#/workbench",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "跳到主要内容\n    \n    \n      \n        ↗\n        外贸财务TRADE FINANCE\n      \n      \n        \n          \n      ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1517,
+      "openDialogs": 0
+    },
+    {
+      "filename": "02-empty-sales-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "03-sample-a-workbench-1440.png",
+      "hash": "#/workbench",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "工作台集中处理审批、待付款与结汇确认。新建销售订单\n  \n      待审批单据\n    0等待老板处理\n      已通过单据\n    6已可用于后续业务\n      已驳回单据\n    0申请人可",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1517,
+      "openDialogs": 0
+    },
+    {
+      "filename": "04-route-workbench-1440.png",
+      "hash": "#/workbench",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "工作台集中处理审批、待付款与结汇确认。新建销售订单\n  \n      待审批单据\n    0等待老板处理\n      已通过单据\n    6已可用于后续业务\n      已驳回单据\n    0申请人可",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1517,
+      "openDialogs": 0
+    },
+    {
+      "filename": "05-route-dashboard-1440.png",
+      "hash": "#/dashboard",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "财务看板资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。\n  \n    资金起始日期\n    资金截止日期\n    订单视图全部订单DEMO-D6-A\n    \n    查询清除筛选\n ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1790,
+      "openDialogs": 0
+    },
+    {
+      "filename": "06-route-customers-1440.png",
+      "hash": "#/customers",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "客户管理维护往来对象，并在销售订单中直接引用客户。新建客户\n  \n    往来对象客户、供应商、货代及其他往来单位。\n    \n    搜索\n    往来类型\n      全部类型客户供应商货代其他\n",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "07-route-sales-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "08-route-purchasing-1440.png",
+      "hash": "#/purchasing",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "采购管理按销售订单管理采购合同、审批与货款。新增采购\n  \n    采购合同点击采购合同进入付款申请及实付记录。\n    \n    搜索\n    审批状态\n    全部状态草稿待审批通过已驳回\n   ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "09-route-shipping-1440.png",
+      "hash": "#/shipping",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "出运管理记录实际交付，可为同一销售订单登记多批出运。新增出运\n  \n    出运单从出运详情引用已登记的交付记录。\n    \n    搜索\n    制单日期\n    查询清除筛选\n  \n    出运编",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "10-route-customs-1440.png",
+      "hash": "#/customs",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "报关管理该模块将在后续阶段规划实现。\n  ◇\n      后置开发\n      可返回工作台继续体验客户、销售与审批流程。\n      返回工作台",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "11-route-receivables-1440.png",
+      "hash": "#/receivables",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "结汇管理核对销售或出运来源，确认应收金额。新建结汇\n  \n    结汇单已确认金额进入财务看板，收款将在后续阶段登记。\n    \n    搜索\n    结汇日期\n    确认状态\n    全部状态草稿",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "12-route-receipts-1440.png",
+      "hash": "#/receipts",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "收款管理登记实际到账，核对客户水单和订单分配。登记收款\n  \n    客户水单点击水单编号查看原始记录、分配及撤销历史。\n    \n    搜索\n    分配状态全部状态未分配部分分配已分配\n    ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "13-route-payments-1440.png",
+      "hash": "#/payments",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "付款管理跟踪申请、审批、实际付款及归属。\n    补录实际付款\n    新建付款申请\n  \n    付款申请查看本次会话中有权处理的付款记录。\n    \n    搜索\n    付款性质\n    全部性",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1112,
+      "openDialogs": 0
+    },
+    {
+      "filename": "14-route-settlement-1440.png",
+      "hash": "#/settlement",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "出口结算按销售订单主动提取来源，核对后保存核算结果和依据。发起结算\n  \n    已保存结算选择编号查看已保存的来源、参数和结果。\n    \n    结算编号版本结算日期核算结果 CNY状态\n    ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "15-route-permissions-1440.png",
+      "hash": "#/permissions",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "权限管理该模块将在后续阶段开放。\n  ◇\n      尚未实现\n      可返回工作台继续体验客户、销售与审批流程。\n      返回工作台",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "16-detail-sales-1440.png",
+      "hash": "#/sales/sale-3",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回销售管理\n    订单详情查看合同、交付、应收及付款明细。\n      新增采购申请付款\n      新增出运生成结汇\n      提取订单结算\n    \n  有效合同金额\n    ¥100,",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 3500,
+      "openDialogs": 0
+    },
+    {
+      "filename": "17-detail-purchasing-1440.png",
+      "hash": "#/purchasing/purchase-6",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回采购管理\n    采购详情核对合同、货款余额与相关申请。申请付款\n  \n    采购合同查看采购依据及定金约定。\n    关联销售当前状态 通过采购合同编号DEMO-D6-A-PURCHASE",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1450,
+      "openDialogs": 0
+    },
+    {
+      "filename": "18-detail-shipping-1440.png",
+      "hash": "#/shipping/shipment-11",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回出运管理\n    出运详情核对交付信息及结汇引用。生成结汇\n  \n    交付信息金额按出运单保存的汇率折算。\n    出运编号DEMO-D6-A-SHIPMENT制单日期2026-06-15",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 939,
+      "openDialogs": 0
+    },
+    {
+      "filename": "19-detail-receivables-1440.png",
+      "hash": "#/receivables/receivable-12",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回结汇管理\n    结汇详情核对出运或销售来源、调整依据及应收金额。核对归集\n  \n    原币未收\n    ¥0.00已核销 ¥98,000.00\n    正式收款\n    ¥98,000.0",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2353,
+      "openDialogs": 0
+    },
+    {
+      "filename": "20-detail-receipts-1440.png",
+      "hash": "#/receipts/receipt-15",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回收款管理\n    收款详情DEMO-D6-A-RECEIPT-2\n  \n      原始到账\n    ¥68,000.00原币 · CNY\n      已分配\n    ¥68,000.00有效",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 996,
+      "openDialogs": 0
+    },
+    {
+      "filename": "21-detail-payments-1440.png",
+      "hash": "#/payments/payment-8",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回付款管理\n    付款申请详情核对审批、实付与订单归属。\n  \n    申请信息已付 · 已归集\n    付款申请编号DEMO-D6-A-GOODS收款方样例 A 采购供应商申请人老板申请日期",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2286,
+      "openDialogs": 0
+    },
+    {
+      "filename": "22-detail-settlement-1440.png",
+      "hash": "#/settlement/settlement-32",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回出口结算\n    结算详情DEMO-D6-A-SET-1重新提取\n  销售订单 DEMO-D6-A 第 1 版 · 最新\n      已保存2026-07-07 · 老板于 2026/12/1",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2533,
+      "openDialogs": 0
+    },
+    {
+      "filename": "23-detail-actual-payment-1440.png",
+      "hash": "#/payments/actual-28",
+      "scrollX": 0,
+      "scrollY": 9,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回付款管理\n    实际付款详情DEMO-D6-A-AFTERSALES-1-PAY\n  \n      实付本金\n    ¥1,000.00原币 ¥1,000.00\n      含手续费支出\n ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 992,
+      "openDialogs": 0
+    },
+    {
+      "filename": "24-detail-customer-dialog-1440.png",
+      "hash": "#/customers",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "25-form-customers-新建客户-1440.png",
+      "hash": "#/customers",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "name"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "26-form-sales-新建销售订单-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "SELECT",
+        "id": "sale-customer",
+        "text": "请选择客户样例 A 出口客户",
+        "name": "customerId"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "27-form-purchasing-新增采购-1440.png",
+      "hash": "#/purchasing",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "28-form-shipping-新增出运-1440.png",
+      "hash": "#/shipping",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "29-form-receivables-新建结汇-1440.png",
+      "hash": "#/receivables",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "30-form-receipts-登记收款-1440.png",
+      "hash": "#/receipts",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "number"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "31-form-payments-新建付款申请-1440.png",
+      "hash": "#/payments",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1112,
+      "openDialogs": 1
+    },
+    {
+      "filename": "32-form-payments-补录实际付款-1440.png",
+      "hash": "#/payments",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "number"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 1112,
+      "openDialogs": 1
+    },
+    {
+      "filename": "33-form-settlement-发起结算-1440.png",
+      "hash": "#/settlement",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "SELECT",
+        "id": "cash-saleId",
+        "text": "请选择销售订单DEMO-D6-A",
+        "name": "saleId"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "34-demo-management-1440.png",
+      "hash": "#/settlement",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "35-demo-import-error-1440.png",
+      "hash": "#/settlement",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "P",
+        "id": "",
+        "text": "请选择要导入的演示备份文件。",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "36-teaching-card-1440.png",
+      "hash": "#/settlement",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "×",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "37-search-no-results-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "query"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "38-sale-dirty-before-escape-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "amount"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "39-sale-amount-error-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "amount"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "40-sale-save-success-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    },
+    {
+      "filename": "41-settlement-unapplied-options-1440.png",
+      "hash": "#/settlement/sale-36",
+      "scrollX": 0,
+      "scrollY": 850,
+      "active": {
+        "tag": "TEXTAREA",
+        "id": "cash-reason-3",
+        "text": "",
+        "name": "reason"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2574,
+      "openDialogs": 0
+    },
+    {
+      "filename": "42-settlement-after-tax-context-1440.png",
+      "hash": "#/settlement/sale-36",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回出口结算\n    结算提取核对实际收支及本次纳入范围。\n    重新提取\n    登记实际退税\n    保存结算\n  \n  销售订单 DEMO-D6-A已登记实际退税 UIBASE-TAX。请",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2531,
+      "openDialogs": 0
+    },
+    {
+      "filename": "43-settlement-stale-1440.png",
+      "hash": "#/settlement/settlement-98",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "← 返回出口结算\n    结算详情DEMO-D6-A-SET-1重新提取\n  销售订单 DEMO-D6-A 第 1 版 · 最新\n      待更新2026-07-07 · 老板于 2026/12/1",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 2587,
+      "openDialogs": 0
+    },
+    {
+      "filename": "44-route-workbench-1280.png",
+      "hash": "#/workbench",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "工作台集中处理审批、待付款与结汇确认。新建销售订单\n  \n      待审批单据\n    0等待老板处理\n      已通过单据\n    7已可用于后续业务\n      已驳回单据\n    0申请人可",
+        "name": null
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "documentHeight": 1517,
+      "openDialogs": 0
+    },
+    {
+      "filename": "45-route-dashboard-1280.png",
+      "hash": "#/dashboard",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "财务看板资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。\n  \n    资金起始日期\n    资金截止日期\n    订单视图全部订单DEMO-D6-A\n    \n    查询清除筛选\n ",
+        "name": null
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "documentHeight": 1837,
+      "openDialogs": 0
+    },
+    {
+      "filename": "46-route-sales-1280.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "documentHeight": 800,
+      "openDialogs": 0
+    },
+    {
+      "filename": "47-sale-form-1280.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "SELECT",
+        "id": "sale-customer",
+        "text": "请选择客户样例 A 出口客户",
+        "name": "customerId"
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "documentHeight": 800,
+      "openDialogs": 1
+    },
+    {
+      "filename": "48-dashboard-390.png",
+      "hash": "#/dashboard",
+      "scrollX": 0,
+      "scrollY": 89,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "财务看板资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。\n  \n    资金起始日期\n    资金截止日期\n    订单视图全部订单DEMO-D6-A\n    \n    查询清除筛选\n ",
+        "name": null
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "documentHeight": 2897,
+      "openDialogs": 0
+    },
+    {
+      "filename": "49-reduced-motion-sale-form-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "SELECT",
+        "id": "sale-customer",
+        "text": "请选择客户样例 A 出口客户",
+        "name": "customerId"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 1
+    },
+    {
+      "filename": "50-stress-sales-300-top-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 14726,
+      "openDialogs": 0
+    },
+    {
+      "filename": "51-stress-list-return-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "MAIN",
+        "id": "main-content",
+        "text": "销售管理创建销售合同、提交审批并追踪订单。新建销售订单\n  \n    销售订单点击合同编号查看订单详情。\n    \n    搜索\n    审批状态\n      全部状态草稿待审批通过已驳回\n    合",
+        "name": null
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 14726,
+      "openDialogs": 0
+    },
+    {
+      "filename": "52-stress-filter-one-result-1440.png",
+      "hash": "#/sales",
+      "scrollX": 0,
+      "scrollY": 0,
+      "active": {
+        "tag": "INPUT",
+        "id": "",
+        "text": "",
+        "name": "query"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "documentHeight": 900,
+      "openDialogs": 0
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "completedAt": "2026-12-11T09:01:22.357Z",
+  "captureErrors": 0
+}
