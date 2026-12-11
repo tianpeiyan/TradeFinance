@@ -1,0 +1,47 @@
+✔ D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact (3.537ms)
+✔ D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances (1.228917ms)
+✔ D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible (0.515542ms)
+✔ D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it (1.145917ms)
+✔ D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval (1.089458ms)
+✔ D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash (0.866417ms)
+✔ D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts (1.132375ms)
+✔ D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000 (1.532166ms)
+✔ D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten (0.581958ms)
+✔ D4-D5: settlement defaults to formal amounts; explicit uncollected inclusion and signed adjustments leave cash alone (1.390583ms)
+✔ D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds (0.837125ms)
+✔ D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens (0.2885ms)
+✔ D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal (0.509375ms)
+✔ D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based (0.234458ms)
+✔ D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations (0.564583ms)
+✔ D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together (0.233583ms)
+✔ D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions (26.824917ms)
+✔ D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append (24.837834ms)
+✔ D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions (15.453083ms)
+✔ D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments (1.496542ms)
+✔ D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent (2.532292ms)
+✔ D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable (4.520208ms)
+✔ D3.1: an unapproved sale can support a purchase draft with visible current source status (1.406125ms)
+✔ D3.1: ordinary purchase approval rejects a draft sale without changing records or money (0.497792ms)
+✔ D3.1: ordinary purchase approval rejects a pending sale without changing records or money (0.18025ms)
+✔ D3.1: ordinary purchase approval rejects a rejected sale without changing records or money (0.156666ms)
+✔ D3.1: the same pending purchase can be approved normally after its sale is approved (0.188209ms)
+✔ D3.1: an exception requires owner authority, an explicit choice and a nonblank reason (0.192875ms)
+✔ D3.1: advance approval preserves its reason, actor, time and original sale status after later changes (0.22575ms)
+✔ D3.1: advance procurement and payment approval do not create cash; only the actual payment does (0.686875ms)
+✔ D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history (0.240584ms)
+✔ D2: two approved purchases, shared payment, partial allocation, exact balances and no double count (3.189834ms)
+✔ D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary (0.370083ms)
+✔ D2: original-currency purchase balance and actual CNY rate are independent (0.29575ms)
+✔ D1: role separation, pending → approved, shared state, financial amount only after approval (1.26225ms)
+✔ D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session (0.167625ms)
+✔ D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection (1.852042ms)
+✔ D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources (0.292208ms)
+✔ D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance (0.271125ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 124.404291

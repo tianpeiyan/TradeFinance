@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const { createSession } = await import(pathToFileURL(resolve('src/demo-acceptance-adapter.mjs')));
+const session = createSession();
+const date = '2026-06-12';
+const blob = new Blob(['D6 合成核算附件'], { type: 'text/plain' });
+const contract = { number: 'DEMO-D6-EXTRA-SALE', amount: 100, date };
+session.setRole('employeeA');
+const customerId = session.createCustomer({ name: 'D6 合成出口客户' });
+const supplierId = session.createCustomer({ name: 'D6 合成采购供应商', type: 'supplier' });
+const saleId = session.createSale({ ...contract, customerId });
+const purchaseId = session.createPurchase({
+  saleId, supplierId, number: 'DEMO-D6-EXTRA-PURCHASE', amount: 50, date,
+  description: '合成提前采购', attachments: [blob],
+}, { submit: true });
+session.setRole('owner');
+session.approvePurchase(purchaseId, { allowUnapprovedSale: true, reason: 'D6 合成提前采购原因' });
+const paidId = session.recordExceptionalPayment({
+  number: 'DEMO-D6-EXTRA-PAID', amount: 12.34, fee: 0.66, date, payeeName: 'D6 银行流水原名',
+  reason: '先保留原始付款，再补批准的付款依据', attachments: [blob],
+});
+const cost = session.allocateExceptionalPayment(paidId, { type: 'goods', saleId, amount: 12.34, reason: 'D6 先归订单' });
+const applicationId = session.createPaymentApplication({
+  payeeId: supplierId, number: 'DEMO-D6-EXTRA-APP', date, purpose: 'D6 后补付款申请',
+  lines: [{ type: 'goods', amount: 20, saleId, purchaseId }],
+}, { submit: true });
+session.approvePaymentApplication(applicationId);
+const [{ id: lineId }] = session.getPaymentApplication(applicationId).lines;
+session.linkPaymentAllocation(cost, { paymentId: paidId, purchaseId, applicationId, lineId, payeeId: supplierId, reason: 'D6 后补既有付款关联' });
+const receivableId = session.createReceivable({ saleId, number: 'DEMO-D6-EXTRA-INV', date, sourceType: 'sale' });
+session.confirmReceivable(receivableId);
+const water = session.createReceipt({ customerId, number: 'DEMO-D6-EXTRA-WATER', date, amount: 30 });
+const income = session.allocateReceipt(water, { saleId, amount: 10, receivableId });
+const [oldCollection] = session.listCollections(receivableId);
+session.reverseCollection(oldCollection.id, { reason: 'D6 保留已撤销归集关系' });
+session.confirmCollections([{ fundAllocationId: cost, receivableId, amount: 5 }]);
+const options = {
+  includedUncollected: [{ fundAllocationId: income, amount: 10, reason: 'D6 有依据的未归集收款' }],
+  adjustments: [{ amount: -2, reason: 'D6 带附件的独立调整', attachments: [blob] }],
+};
+const preview = session.previewSettlement(saleId, options);
+assert.equal(preview.result, 3);
+const versionId = session.saveSettlement(saleId, {
+  ...options, number: 'DEMO-D6-EXTRA-SET', date, expectedSourceRevision: preview.sourceRevision,
+});
+session.setRole('employeeA');
+session.submitSale(saleId);
+await assert.rejects(session.exportDemoState(), /老板/);
+await assert.rejects(session.loadTeachingScenario({ scenarioId: 'B' }), /老板/);
+session.setRole('owner');
+session.approveSale(saleId);
+
+const original = JSON.parse(JSON.stringify(await session.exportDemoState()));
+const restored = createSession();
+await restored.importDemoState(original);
+assert.deepEqual((await restored.exportDemoState()).state, original.state);
+const actual = restored.getActualPayment(paidId);
+const version = restored.getSettlement(versionId);
+const balance = restored.getPaymentApplication(applicationId);
+assert.deepEqual([actual.amount, actual.fee, actual.confirmedPayeeId, balance.remainingAmount], [12.34, 0.66, supplierId, 7.66]);
+assert.equal(actual.allocations[0].history.at(-1).reason, 'D6 后补既有付款关联');
+assert.equal(restored.getPurchase(purchaseId).approvalException.saleStatusAtApproval, 'draft');
+assert.equal(restored.getCollection(oldCollection.id).reversal.reason, 'D6 保留已撤销归集关系');
+assert.equal(version.status, 'stale');
+assert.equal(version.result, 3);
+assert.equal(restored.getFinancials().netCash, 17);
+assert.equal(await version.options.adjustments[0].attachments[0].text(), await blob.text());
+assert.equal(version.options.adjustments[0].attachments[0].type, 'text/plain');
+assert.deepEqual(restored.getSale(saleId).history.map((item) => item.role), ['employeeA', 'owner']);
+console.log(JSON.stringify({
+  exceptionalPayment: actual.amount, fee: actual.fee, regularApplicationRemaining: balance.remainingAmount,
+  savedButStale: version.result, historicalAdjustment: version.options.adjustments[0].amount,
+  companyCash: restored.getFinancials().netCash, purchaseApprovalWasEarly: true,
+  retainedReversalReason: restored.getCollection(oldCollection.id).reversal.reason,
+  realBlobRoundTrip: true, roles: ['employeeA', 'owner'], stateEqual: true,
+}));
