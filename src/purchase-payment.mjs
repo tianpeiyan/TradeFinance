@@ -37,9 +37,8 @@ export function purchaseDeposit(contractAmount, input) {
   };
 }
 
-export function createPurchasing({ getRole, requireOwner, readSale, getCustomer, transition, nextId, touchOrder }) {
-  const purchases = new Map();
-  const applications = new Map();
+export function createPurchasing({ tables, getRole, requireOwner, readSale, getCustomer, transition, nextId, touchOrder }) {
+  const { purchases, applications } = tables;
   const isOwner = () => getRole() === 'owner';
   const canRead = (doc) => isOwner() || doc.createdBy === getRole();
   const canEdit = (doc) => doc.createdBy === getRole() && ['draft', 'rejected'].includes(doc.status);
@@ -52,7 +51,7 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
   }
 
   const actualPayments = createActualPayments({
-    getRole, requireOwner, readSale, getCustomer, nextId, touchOrder,
+    tables, getRole, requireOwner, readSale, getCustomer, nextId, touchOrder,
     readPurchase: (id) => read(purchases, id, '采购合同'),
     paymentLine(id, lineId) {
       const application = read(applications, id, '付款申请');
@@ -293,12 +292,14 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
     usesParty: (id) => [...purchases.values()].some((p) => p.supplierId === id) ||
       [...applications.values()].some((a) => a.payeeId === id) || actualPayments.usesParty(id),
     actualPayments, approvedPurchases, orderObligations,
-    reset() {
-      purchases.clear();
-      applications.clear();
-      actualPayments.reset();
-    },
     operations: {
+      getPurchase: (id) => purchaseSnapshot(read(purchases, id, '采购合同')),
+      listPurchases: () => [...purchases.values()].filter(canRead).map(purchaseSnapshot),
+      getPaymentApplication: (id) => applicationSnapshot(read(applications, id, '付款申请')),
+      listPaymentApplications: () => [...applications.values()].filter(canRead).map(applicationSnapshot),
+      getPurchaseProjection: purchaseProjection,
+    },
+    mutations: {
       createPurchase: (input, { submit = false } = {}) => save(purchases, input, undefined, submit, purchaseFields),
       updatePurchase: (id, input, { submit = false } = {}) => save(purchases, input, id, submit, purchaseFields),
       submitPurchase(id) {
@@ -308,8 +309,6 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
       },
       approvePurchase,
       rejectPurchase: (id, reason) => reject(purchases, id, reason),
-      getPurchase: (id) => purchaseSnapshot(read(purchases, id, '采购合同')),
-      listPurchases: () => [...purchases.values()].filter(canRead).map(purchaseSnapshot),
       createPaymentApplication: (input, { submit = false } = {}) => save(applications, input, undefined, submit, paymentFields),
       updatePaymentApplication: (id, input, { submit = false } = {}) => save(applications, input, id, submit, paymentFields),
       submitPaymentApplication: (id) => submit(read(applications, id, '付款申请')),
@@ -323,9 +322,6 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
         for (const saleId of new Set(application.lines.map((line) => line.saleId).filter(Boolean))) touchOrder(saleId);
       },
       rejectPaymentApplication: (id, reason) => reject(applications, id, reason),
-      getPaymentApplication: (id) => applicationSnapshot(read(applications, id, '付款申请')),
-      listPaymentApplications: () => [...applications.values()].filter(canRead).map(applicationSnapshot),
-      getPurchaseProjection: purchaseProjection,
       recordPayment,
     },
   };

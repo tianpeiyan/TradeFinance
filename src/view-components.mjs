@@ -75,7 +75,7 @@ export function contractAttachments(doc, record) {
   const attachments = (record ?? doc).attachments;
   if (!attachments.length) return '<p class="muted">暂无附件。</p>';
   return `<ul class="attachments">${attachments.map((file, index) => `
-    <li><button type="button" class="file-link" data-action="download" data-id="${e(doc.id)}" data-index="${index}"${record ? ` data-record="${e(record.id)}"` : ''}>${e(file.name)}</button>
+    <li><button type="button" class="file-link" data-action="download" data-id="${e(doc.id)}" data-index="${index}"${record ? ` data-record="${e(record.id)}"` : ''}>${e(file.name || '附件')}</button>
     <small>${new Intl.NumberFormat('zh-CN').format(file.size)} 字节</small></li>`).join('')}</ul>`;
 }
 

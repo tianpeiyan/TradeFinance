@@ -72,7 +72,7 @@ function uncollectedChoices(doc) {
 }
 
 export function settlementAdjustmentRow(item = {}, index = '') {
-  const files = item.attachments?.map((file) => e(file.name)).join('、');
+  const files = item.attachments?.map((file) => e(file.name || '附件')).join('、');
   return `<div class="settlement-adjustment" data-settlement-adjustment="${index}">
     ${inputField('调整金额', 'adjustmentAmount', item.amount, 'type="number" step="0.01" inputmode="decimal" placeholder="如 -500"', true)}
     ${reasonField('调整原因', item.reason, true, '')}
@@ -116,7 +116,7 @@ function savedAdjustments(doc) {
   return table(['有符号金额 CNY', '调整原因', '依据附件'], doc.options.adjustments.map((item, index) =>
     `<tr><th scope="row">${money(item.amount)}</th><td>${e(item.reason)}</td><td>${item.attachments.length ?
       `<ul class="attachments">${item.attachments.map((file, fileIndex) => `<li><button class="file-link" type="button"
-        data-action="download-settlement-adjustment" data-id="${e(doc.id)}" data-adjustment="${index}" data-index="${fileIndex}">${e(file.name)}</button></li>`).join('')}</ul>` : '—'}</td></tr>`),
+        data-action="download-settlement-adjustment" data-id="${e(doc.id)}" data-adjustment="${index}" data-index="${fileIndex}">${e(file.name || '附件')}</button></li>`).join('')}</ul>` : '—'}</td></tr>`),
   '无独立核算调整', '本版按提取和纳入的资金来源核算。');
 }
 

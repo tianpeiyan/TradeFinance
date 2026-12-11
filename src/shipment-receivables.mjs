@@ -35,9 +35,8 @@ function overlaps(left, right) {
 const adjustmentSnapshot = ({ reason, amountCents }) => ({ reason, amount: toAmount(amountCents) });
 const copyAttachments = (input) => Array.from(input.attachments ?? []);
 
-export function createShipping({ getRole, requireOwner, readSale, nextId, touchOrder }) {
-  const shipments = new Map();
-  const receivables = new Map();
+export function createShipping({ tables, getRole, requireOwner, readSale, nextId, touchOrder }) {
+  const { shipments, receivables } = tables;
   const isOwner = () => getRole() === 'owner';
   const canRead = (doc) => isOwner() || doc.createdBy === getRole();
   const canEdit = (doc) => doc.status === 'draft' && canRead(doc);
@@ -208,16 +207,15 @@ export function createShipping({ getRole, requireOwner, readSale, nextId, touchO
     financials(saleId) {
       return { shippedAmount: toAmount(shippedCents(saleId)), receivableAmount: toAmount(receivableCents(saleId)) };
     },
-    reset() {
-      shipments.clear();
-      receivables.clear();
-    },
-    operations: {
+    mutations: {
       createShipment,
-      getShipment: (id) => shipmentSnapshot(read(shipments, id, '出运单')),
-      listShipments: () => [...shipments.values()].filter(canRead).map(shipmentSnapshot),
       createReceivable: (input) => saveReceivable(input),
       updateReceivable: (id, input) => saveReceivable(input, id),
+      confirmReceivable,
+    },
+    operations: {
+      getShipment: (id) => shipmentSnapshot(read(shipments, id, '出运单')),
+      listShipments: () => [...shipments.values()].filter(canRead).map(shipmentSnapshot),
       getReceivable: (id) => receivableSnapshot(read(receivables, id, '结汇单')),
       listReceivables: () => [...receivables.values()].filter(canRead).map(receivableSnapshot),
       previewReceivable(input, id) {
@@ -228,7 +226,6 @@ export function createShipping({ getRole, requireOwner, readSale, nextId, touchO
           ...references({ ...input, shipmentIds: input.shipmentIds ?? [] }, id),
         };
       },
-      confirmReceivable,
     },
   };
 }

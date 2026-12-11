@@ -4,6 +4,10 @@ import { createShipping } from './shipment-receivables.mjs';
 import { createCashLedger } from './cash-ledger.mjs';
 import { createSettlements } from './cash-settlement.mjs';
 import { dateRange } from './cash-values.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
+import { createDemoStorage } from './demo-storage.mjs';
+import { decodeDemoState, encodeDemoState, tableNames } from './demo-state.mjs';
+import { buildTeachingScenario, listTeachingScenarios, teachingSelection } from './teaching-scenarios.mjs';
 
 export { currencies, today } from './money.mjs';
 
@@ -64,12 +68,16 @@ function saleSnapshot({ cnyCents, ...sale }) {
   };
 }
 
-export function createSession() {
+export function createSession({ storage, onSaveStatus } = {}) {
+  return createBusinessSession({ storage, onSaveStatus }).session;
+}
+
+function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   let currentRole = 'owner';
-  let nextId = 1;
-  const customers = new Map();
-  const sales = new Map();
-  const orderRevisions = new Map();
+  let nextId = firstId;
+  let scenario = null;
+  const tables = Object.fromEntries(tableNames.map((name) => [name, new Map()]));
+  const { customers, sales, orderRevisions } = tables;
   const touchOrder = (id) => orderRevisions.set(id, (orderRevisions.get(id) ?? 0) + 1);
 
   const isOwner = () => currentRole === 'owner';
@@ -196,7 +204,7 @@ export function createSession() {
   }
 
   const documentContext = {
-    getRole: () => currentRole, getCustomer: (id) => customers.get(id), requireOwner, readSale, touchOrder,
+    tables, getRole: () => currentRole, getCustomer: (id) => customers.get(id), requireOwner, readSale, touchOrder,
     nextId: (prefix) => prefix + '-' + nextId++,
   };
   const purchasing = createPurchasing({ ...documentContext, transition });
@@ -215,25 +223,34 @@ export function createSession() {
     };
   }
 
-  return {
-    ...purchasing.operations,
-    ...shipping.operations,
-    ...purchasing.actualPayments.operations,
-    ...cash.operations,
-    ...settlements.operations,
-    getSettlementSourceRevision(id) {
-      requireOwner();
-      readSale(id);
-      return sourceRevision(id);
-    },
-    get role() { return currentRole; },
-    setRole(role) {
-      if (!Object.hasOwn(roles, role)) throw new Error('未知身份。');
-      currentRole = role;
-    },
+  function capture() {
+    return copyBusinessData({ nextId, scenario, tables });
+  }
+
+  function replace(candidate) {
+    // Keep the Maps held by the business modules and the session used by the UI.
+    for (const name of tableNames) {
+      tables[name].clear();
+      for (const [id, row] of candidate.tables[name]) tables[name].set(id, row);
+    }
+    nextId = Math.max(nextId, candidate.nextId);
+    scenario = candidate.scenario;
+  }
+
+  const exportArchive = () => encodeDemoState(capture());
+  const persistence = storage && createDemoStorage({
+    storage, onStatus: onSaveStatus, exportArchive,
+    restore: (archive) => replace(decodeDemoState(archive)),
+  });
+
+  const mutations = {
+    ...purchasing.mutations,
+    ...shipping.mutations,
+    ...purchasing.actualPayments.mutations,
+    ...cash.mutations,
+    ...settlements.mutations,
     createCustomer: (input) => saveCustomer(input),
     updateCustomer: (id, input) => saveCustomer(input, id),
-    listCustomers: () => [...customers.values()].map(customerSnapshot),
     createSale: (input, { submit = false } = {}) => saveSale(input, undefined, submit),
     updateSale: (id, input, { submit = false } = {}) => saveSale(input, id, submit),
     submitSale(id) {
@@ -247,6 +264,29 @@ export function createSession() {
       requireOwner();
       reviewSale(id, 'rejected', requiredText(reason, '请填写驳回原因。'));
     },
+  };
+
+  const session = {
+    ...purchasing.operations,
+    ...shipping.operations,
+    ...cash.operations,
+    ...settlements.operations,
+    ...Object.fromEntries(Object.entries(mutations).map(([name, mutate]) => [name, (...args) => {
+      const result = mutate(...args);
+      persistence?.schedule();
+      return result;
+    }])),
+    get role() { return currentRole; },
+    setRole(role) {
+      if (!Object.hasOwn(roles, role)) throw new Error('未知身份。');
+      currentRole = role;
+    },
+    getSettlementSourceRevision(id) {
+      requireOwner();
+      readSale(id);
+      return sourceRevision(id);
+    },
+    listCustomers: () => [...customers.values()].map(customerSnapshot),
     getSale(id) {
       const sale = readSale(id);
       return { ...saleSnapshot(sale), editable: canEditSale(sale), reviewable: isOwner() && sale.status === 'pending' };
@@ -279,15 +319,38 @@ export function createSession() {
       };
     },
     reset() {
-      purchasing.reset();
-      shipping.reset();
-      cash.reset();
-      settlements.reset();
-      orderRevisions.clear();
-      customers.clear();
-      sales.clear();
+      for (const table of Object.values(tables)) table.clear();
+      scenario = null;
       currentRole = 'owner';
       // Keep IDs unique within the page so a bookmarked order cannot open a replacement after reset.
+      persistence?.schedule({ recovery: true });
+    },
+    get demoSaveStatus() { return persistence?.status; },
+    retryDemoSave() { persistence?.schedule(); },
+    getTeachingStage() { return scenario && { ...scenario }; },
+    listTeachingScenarios,
+    async exportDemoState() {
+      requireOwner();
+      return exportArchive();
+    },
+    async importDemoState(archive) {
+      requireOwner();
+      replace(decodeDemoState(archive));
+      persistence?.schedule({ recovery: true });
+      return { restored: true, scenario: session.getTeachingStage() };
+    },
+    async loadTeachingScenario(selection) {
+      requireOwner();
+      if (persistence?.status.phase === 'recovery-failed') {
+        throw new Error('请先导入有效备份或重置演示，再载入样例。');
+      }
+      const selected = teachingSelection(selection);
+      const fresh = createBusinessSession({ firstId: nextId });
+      const manifest = buildTeachingScenario(fresh.session, selected);
+      replace({ ...fresh.capture(), scenario: selected });
+      persistence?.schedule();
+      return { ...selected, ...manifest };
     },
   };
+  return { session, capture };
 }

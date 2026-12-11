@@ -10,15 +10,22 @@ import { createShippingUi } from './shipping-ui.mjs';
 import { paymentDetails, paymentsPage, procurementReview, purchaseDetails, purchasingPage } from './purchasing-views.mjs';
 import { createPurchasingUi } from './purchasing-ui.mjs';
 import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
+import { createDemoUi, updateDemoSaveStatus } from './demo-ui.mjs';
 import { refreshFieldError, setFieldRequired, validateForm } from './form-validation.mjs';
 import {
   customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
   orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, upcoming, workbench,
 } from './views.mjs';
 
-const session = createSession();
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
+const session = createSession({
+  storage: {
+    getItem: (key) => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  },
+  onSaveStatus: (status) => updateDemoSaveStatus(app, status),
+});
 
 let filters = {};
 let filterTimer;
@@ -220,11 +227,11 @@ function downloadAttachment({ id, index, record }) {
 }
 
 function downloadFile(file) {
-  if (!file) return;
+  if (!(file instanceof Blob)) return;
   const href = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = href;
-  link.download = file.name;
+  link.download = file.name || '附件';
   link.click();
   setTimeout(() => URL.revokeObjectURL(href), 1_000);
 }
@@ -240,6 +247,13 @@ function finish(message, page, clearFilters) {
     notice.textContent = message;
     setTimeout(() => { notice.textContent = ''; }, 3_500);
   });
+}
+
+function finishReplacement(message) {
+  settlement.reset();
+  clearTimeout(filterTimer);
+  filters = {};
+  finish(message, 'workbench');
 }
 
 function saveCustomer(form, input) {
@@ -321,6 +335,7 @@ const procurement = createPurchasingUi(session, { openDialog, finish });
 const shipping = createShippingUi(session, { dialog, openDialog, finish });
 const cash = createCashUi(session, { dialog, openDialog, finish });
 const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
+const demo = createDemoUi(session, { openDialog, downloadFile, finishReplacement });
 const documentForms = { ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
 
 const actions = {
@@ -328,11 +343,10 @@ const actions = {
   ...shipping.actions,
   ...cash.actions,
   ...settlement.actions,
+  ...demo.actions,
   'reset'() {
     session.reset();
-    settlement.reset();
-    filters = {};
-    finish('演示已重置。', 'workbench');
+    finishReplacement('演示已重置。');
   },
   'new-customer': () => showCustomerForm(),
   'new-sale-customer'() {
@@ -413,6 +427,7 @@ document.addEventListener('change', (event) => {
   shipping.change(event.target);
   cash.change(event.target);
   settlement.change(event.target);
+  demo.change(event.target);
 });
 
 document.addEventListener('input', ({ target }) => {

@@ -1,13 +1,12 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 
 const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
 const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
 
-export function createCashLedger({ getRole, requireOwner, getCustomer, readSale, nextId, touchOrder }, actualPayments, shipping) {
-  const receipts = new Map();
-  const taxReceipts = new Map();
-  const collections = new Map();
+export function createCashLedger({ tables, getRole, requireOwner, getCustomer, readSale, nextId, touchOrder }, actualPayments, shipping) {
+  const { receipts, taxReceipts, collections } = tables;
 
   const receiptAllocations = () => [...receipts.values()].flatMap((record) => record.allocations);
   const fundAllocations = () => [...receiptAllocations(), ...actualPayments.allocations()];
@@ -39,7 +38,7 @@ export function createCashLedger({ getRole, requireOwner, getCustomer, readSale,
     const { amountCents, cnyCents, rateUnits, allocations, ...other } = record;
     const balance = cashBalance(record, allocations.filter(active));
     return {
-      ...structuredClone(other), ...moneyFields({ ...record, amountCents, cnyCents, rateUnits }),
+      ...copyBusinessData(other), ...moneyFields({ ...record, amountCents, cnyCents, rateUnits }),
       allocatedAmount: toAmount(amountCents - balance.amountCents),
       unallocatedAmount: toAmount(balance.amountCents), unallocatedCnyAmount: toAmount(balance.cnyCents),
       allocations: allocations.map(allocationSnapshot),
@@ -64,7 +63,7 @@ export function createCashLedger({ getRole, requireOwner, getCustomer, readSale,
 
   function taxSnapshot(item) {
     const { amountCents, cnyCents, rateUnits, ...fields } = item;
-    return { ...structuredClone(fields), ...moneyFields({ ...item, amountCents, cnyCents, rateUnits }) };
+    return { ...copyBusinessData(fields), ...moneyFields({ ...item, amountCents, cnyCents, rateUnits }) };
   }
 
   function checkIncomeRange(cnyCents) {
@@ -326,25 +325,21 @@ export function createCashLedger({ getRole, requireOwner, getCustomer, readSale,
     usesReceiptParty: (id) => [...receipts.values()].some((record) => record.customerId === id),
     allowsSaleCustomer: (id, customerId) => [...receipts.values()].every((record) => !record.customerId ||
       record.customerId === customerId || !record.allocations.some((item) => active(item) && item.saleId === id)),
-    reset() {
-      receipts.clear();
-      taxReceipts.clear();
-      collections.clear();
+    mutations: {
+      createReceipt, allocateReceipt, reverseReceiptAllocation, confirmCollections, reverseCollection, recordTaxReceipt,
     },
     operations: {
-      createReceipt, allocateReceipt, reverseReceiptAllocation,
       getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },
       listReceipts() { requireOwner(); return [...receipts.values()].map(fundSnapshot); },
       getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id)); },
       listActualPayments() { requireOwner(); return actualPayments.records().map(paymentSnapshot); },
-      getCollectionCandidates, confirmCollections, reverseCollection, getReceivableFinancials,
+      getCollectionCandidates, getReceivableFinancials,
       getCollection(id) { requireOwner(); return collectionSnapshot(read(collections, id, '正式归集记录')); },
       listCollections(id) {
         requireOwner();
         shipping.readReceivable(id);
         return collectionsFor((item) => item.receivableId === id).map(collectionSnapshot);
       },
-      recordTaxReceipt,
       getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税流水')); },
       listTaxReceipts(saleId) {
         requireOwner();

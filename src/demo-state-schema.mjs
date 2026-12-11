@@ -1,0 +1,255 @@
+import { checkedDate, currencies, decimalUnits, safeLimit } from './money.mjs';
+
+export function invalid(path, message) {
+  throw Object.assign(new Error('备份中的 ' + path + ' ' + message + '。'), {
+    userMessage: '备份未通过检查。' + message + '。',
+  });
+}
+
+export function plainObject(value, path) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))) invalid(path, '应为对象');
+  return value;
+}
+
+export function record(fields) {
+  return (value, path) => {
+    plainObject(value, path);
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(fields, key)) invalid(path + '.' + key, '是未知字段');
+    }
+    const entries = Object.entries(fields).flatMap(([key, read]) => {
+      if (!Object.hasOwn(value, key) && read.optional) return [];
+      return [[key, read(Object.hasOwn(value, key) ? value[key] : undefined, path + '.' + key)]];
+    });
+    return Object.fromEntries(entries);
+  };
+}
+
+export function array(read) {
+  return (value, path) => {
+    if (!Array.isArray(value)) invalid(path, '应为列表');
+    return Array.from(value, (item, i) => read(item, path + '[' + i + ']'));
+  };
+}
+
+export function integer(min = 0) {
+  return (value, path) => {
+    if (!Number.isSafeInteger(value) || value < min) invalid(path, '应为有效整数');
+    return value;
+  };
+}
+
+export function oneOf(...choices) {
+  return (value, path) => {
+    if (!choices.includes(value)) invalid(path, '值无效');
+    return value;
+  };
+}
+
+function text(value, path) {
+  if (typeof value !== 'string') invalid(path, '应为文本');
+  return value;
+}
+
+function nonempty(value, path) {
+  if (!text(value, path).trim()) invalid(path, '不能为空');
+  return value;
+}
+
+const texts = (...keys) => Object.fromEntries(keys.map((key) => [key, text]));
+const optional = (read) => Object.assign((value, path) => read(value, path), { optional: true });
+const nullable = (read) => (value, path) => value === null ? null : read(value, path);
+const bool = oneOf(false, true);
+const count = integer(1);
+
+function units(min = 0n) {
+  return (value, path) => {
+    if (typeof value !== 'string' || !/^(0|-?[1-9]\d{0,15})$/.test(value)) invalid(path, '金额或分币数据无效');
+    const parsed = BigInt(value);
+    if (parsed < min || parsed > safeLimit) invalid(path, '金额、分币或汇率超出范围');
+    return parsed;
+  };
+}
+
+function decimal({ places = 2, signed = false, positive = false } = {}) {
+  return (value, path) => {
+    if (!Number.isFinite(value) || (!signed && value < 0)) invalid(path, '金额、数量或汇率无效');
+    try {
+      decimalUnits(Math.abs(value), places, path, { allowZero: !positive });
+    } catch {
+      invalid(path, '金额、数量或汇率超出范围');
+    }
+    return value;
+  };
+}
+
+function date(value, path) {
+  try {
+    if (typeof value === 'string' && checkedDate(value, path) === value) return value;
+  } catch {
+    // Report the exact path in the supplied archive.
+  }
+  invalid(path, '日期无效');
+}
+
+export function timestamp(value, path) {
+  if (typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+    !Number.isFinite(Date.parse(value))) invalid(path, '时间无效');
+  date(value.slice(0, 10), path);
+  return value;
+}
+
+const fileFields = record({
+  encoding: oneOf('base64'), name: nullable(text), type: text,
+  lastModified: nullable(integer(Number.MIN_SAFE_INTEGER)), bytes: text,
+});
+const placeholder = record({ name: text, size: integer(), type: optional(text), lastModified: optional(integer()) });
+
+function attachment(value, path) {
+  plainObject(value, path);
+  if (!Object.hasOwn(value, 'encoding')) return placeholder(value, path);
+  const { name, type, lastModified, bytes } = fileFields(value, path);
+  let decoded;
+  try {
+    decoded = atob(bytes);
+    if (btoa(decoded) !== bytes) invalid(path, '附件编码不完整');
+  } catch {
+    invalid(path, '附件内容无法解码');
+  }
+  if ((name === null) !== (lastModified === null)) invalid(path, '附件名称或时间无效');
+  const buffer = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
+  const file = name === null ? new Blob([buffer], { type }) : new File([buffer], name, { type, lastModified });
+  if (file.type !== type) invalid(path, '附件 MIME 类型无效');
+  return file;
+}
+
+const attachments = array(attachment);
+const currency = oneOf(...currencies);
+const role = oneOf('owner', 'employeeA', 'employeeB');
+const status = oneOf('draft', 'pending', 'approved', 'rejected');
+const amount = decimal();
+const positiveAmount = decimal({ positive: true });
+const signedAmount = decimal({ signed: true });
+const rate = decimal({ places: 6, positive: true });
+const cents = units();
+const signedCents = units(-safeLimit);
+const activeStatus = oneOf('active', 'reversed');
+const fundKind = oneOf('receipt', 'payment');
+const origin = oneOf('approved', 'exceptional');
+const paymentType = oneOf('goods', 'direct', 'indirect');
+const doc = { id: nonempty, number: nonempty, date, attachments, createdBy: role };
+const approval = {
+  status, rejectionReason: text, history: array(record({ status, reason: text, role, date: timestamp })),
+};
+const cash = { amountCents: units(1n), cnyCents: cents, currency, rateUnits: units(1n) };
+const cashDoc = { ...doc, ...cash, createdAt: timestamp };
+const activity = record({ reason: text, role, date: timestamp });
+const range = record({ start: cents, end: cents });
+const slice = { ...cash, ranges: array(range), sourceId: nonempty, status: activeStatus, reversal: optional(activity) };
+const allocation = record({
+  ...slice, id: nonempty, kind: fundKind, saleId: text,
+  type: optional(paymentType), purchaseId: optional(text), applicationId: optional(text),
+  lineId: optional(text), payeeId: optional(text), history: array(activity),
+});
+const sourceType = oneOf('sale', 'shipment');
+const readSettlementSource = record({
+  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'direct', 'sale', 'notice'),
+  ...Object.fromEntries([
+    'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
+    'receivableNumber', 'number', 'purpose', 'reason', 'message',
+  ].map((field) => [field, optional(text)])),
+  date: optional(date), amount: optional(amount), cnyAmount: optional(amount),
+  currency: optional(currency), rate: optional(rate), type: optional(paymentType), origin: optional(origin),
+});
+
+function settlementSource(value, path) {
+  const row = readSettlementSource(value, path);
+  if (row.kind === 'notice') {
+    nonempty(row.message, path + '.message');
+    return row;
+  }
+  nonempty(row.sourceId, path + '.sourceId');
+  nonempty(row.number, path + '.number');
+  if (row.kind !== 'sale' && (row.amount === undefined || row.cnyAmount === undefined || !row.currency)) {
+    invalid(path, '缺少结算来源金额或币种');
+  }
+  if (['receipt', 'payment', 'tax'].includes(row.kind) && (!row.date || !row.rate)) {
+    invalid(path, '缺少结算来源日期或历史汇率');
+  }
+  if (['receipt', 'payment'].includes(row.kind)) nonempty(row.fundAllocationId, path + '.fundAllocationId');
+  // Keep the same optional properties as the live settlement API after JSON.
+  if (row.kind === 'receipt') return { type: undefined, origin: undefined, purchaseId: undefined,
+    applicationId: undefined, lineId: undefined, ...row };
+  if (row.kind === 'goods' || row.kind === 'receivable') return { lineId: undefined, purpose: undefined, ...row };
+  return row;
+}
+
+export const tableSchemas = {
+  customers: record({
+    id: nonempty, name: nonempty, type: oneOf('customer', 'supplier', 'forwarder', 'other'), createdBy: role,
+    ...texts('code', 'shortName', 'contact', 'bank'),
+  }),
+  sales: record({
+    ...doc, ...approval, customerId: nonempty, currency, amount: positiveAmount, cnyCents: cents, rate,
+    ...texts('customerContractNumber', 'paymentTerms', 'description', 'itemTotalReason'),
+    advanceBasis: oneOf('percent', 'amount'), advanceRate: nullable(amount), advanceAmount: nullable(amount),
+    items: array(record({ name: nonempty, quantity: rate, amount })), itemTotal: nullable(amount), itemTotalMismatch: bool,
+  }),
+  purchases: record({
+    ...doc, ...approval, ...cash, saleId: nonempty, supplierId: nonempty, description: nonempty,
+    ...texts('contact', 'email', 'deliveryPlace', 'coordinator', 'notes'),
+    deliveryDate: (value, path) => value === '' ? value : date(value, path), invoiceRequired: bool,
+    depositBasis: oneOf('percent', 'amount'), depositRate: nullable(amount), depositAmount: nullable(amount),
+    approvalException: optional(record({ reason: nonempty, approvedBy: role, approvedAt: timestamp, saleStatusAtApproval: status })),
+  }),
+  applications: record({
+    ...doc, ...approval, payeeId: nonempty, currency, rateUnits: units(1n), amountCents: units(1n),
+    purpose: nonempty, ...texts('payeeBank', 'payeeAccount', 'notes'),
+    dueDate: (value, path) => value === '' ? value : date(value, path),
+    lines: array(record({ id: nonempty, type: paymentType, saleId: text, purchaseId: text, amountCents: units(1n) })),
+  }),
+  payments: record({
+    ...cashDoc, number: text, reference: text, feeCents: cents, feeCnyCents: cents,
+    ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
+    reason: optional(nonempty), notes: optional(text), applicationId: optional(nonempty),
+    confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
+  }),
+  shipments: record({
+    ...cashDoc, saleId: nonempty, customerId: nonempty, description: nonempty,
+    ...texts('invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm', 'paymentTerms', 'packaging', 'notes'),
+  }),
+  receivables: record({
+    ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
+    sources: array(record({ id: nonempty, type: sourceType, number: nonempty, currency, date, rate, amountCents: units(1n) })),
+    sourceCents: units(1n), adjustedCents: signedCents,
+    adjustments: array(record({ reason: nonempty, amountCents: signedCents })),
+    ...texts('invoiceNumber', 'settlementMethod', 'notes'),
+    expectedReceiptDate: (value, path) => value === '' ? value : date(value, path),
+    status: oneOf('draft', 'confirmed'), confirmedBy: optional(role), confirmedAt: optional(timestamp),
+  }),
+  receipts: record({
+    ...cashDoc, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
+  }),
+  collections: record({
+    ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
+    collectedBy: role, collectedAt: timestamp,
+  }),
+  taxReceipts: record({ ...cashDoc, currency: oneOf('CNY'), saleId: nonempty, notes: text }),
+  settlements: record({
+    id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
+    savedBy: role, savedAt: timestamp, sourceIds: array(nonempty), unresolved: array(settlementSource),
+    options: record({
+      taxDivisor: rate, taxMultiplier: decimal({ places: 6 }),
+      includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
+      adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
+    }),
+    receipts: amount, goodsPayments: amount, directExpenses: amount, taxBaseGoodsPayments: amount,
+    theoreticalRefund: amount, actualRefund: amount, adjustmentTotal: signedAmount, result: signedAmount,
+    uncollectedReceipts: amount, uncollectedPayments: amount,
+    formalSources: array(settlementSource), includedSources: array(settlementSource),
+    uncollectedSources: array(settlementSource), taxSources: array(settlementSource), obligations: array(settlementSource),
+  }),
+  orderRevisions: record({ id: nonempty, revision: count }),
+};

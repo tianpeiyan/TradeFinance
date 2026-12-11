@@ -2,8 +2,9 @@ import {
   checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText,
   sumCents, toAmount, toCnyCents, withinRange,
 } from './money.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 
-export const copyAttachments = (record) => structuredClone(Array.from(record.attachments ?? []));
+export const copyAttachments = (record) => copyBusinessData(Array.from(record.attachments ?? []));
 export const rateNumber = (units) => Number(units) / Number(rateScale);
 
 export function cashNumber(input, records, label) {

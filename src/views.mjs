@@ -6,6 +6,7 @@ import {
 import { linkedPurchasing, workbenchPurchasing } from './purchasing-views.mjs';
 import { linkedShipping, workbenchShipping } from './shipping-views.mjs';
 import { cashMovements, cashSection, orderCashDetails, settlementLink, settlementStatus } from './cash-views.mjs';
+import { demoControls } from './demo-ui.mjs';
 
 export { escapeHtml, money } from './view-components.mjs';
 
@@ -64,7 +65,10 @@ export function shell(session, route, html) {
         <div class="session-controls">
           <label for="role">当前身份</label>
           <select id="role" data-role>${options(Object.entries(roles), session.role)}</select>
+          ${isOwner ? action('演示数据', 'manage-demo') : ''}
+          ${action('教学任务卡', 'view-teaching-card', null, 'quiet')}
           ${action('重置演示', 'reset', null, 'quiet')}
+          ${demoControls(session.demoSaveStatus)}
         </div>
       </header>
       <main id="main-content" tabindex="-1">
@@ -117,21 +121,20 @@ function cashDrill(value, label) {
   return `<button type="button" class="cash-drill" data-action="cash-movements" aria-label="查看${label}明细 ${money(value)}">${money(value)}</button>`;
 }
 
-function financialMetrics(financials, company = false) {
-  const receipts = company ? cashDrill(financials.actualReceipts, '客户实收') : money(financials.actualReceipts);
-  const payments = company ? cashDrill(financials.actualPayments, '付款本金') : money(financials.actualPayments);
-  return `<div class="metrics">
-    ${metric('有效合同金额', money(financials.effectiveContractAmount), '通过审批的销售合同 · CNY', 'effective-contract-amount', 'featured-metric')}
-    ${metric('客户实收', receipts, company ? '原始水单本金（含未分配） · CNY' : '本订单实际到账分配 · CNY', 'cash-receipts', '', 'actual-receipts')}
-    ${metric('实际付款', payments, company ? '所有实付本金 · CNY' : '本订单货款及直接费用本金 · CNY', 'cash-payments', '', 'actual-payments')}
-  </div>`;
+function contractMetric(financials) {
+  return metric('有效合同金额', money(financials.effectiveContractAmount), '通过审批的销售合同 · CNY', 'effective-contract-amount', 'featured-metric');
 }
 
-function shippingMetrics(financials) {
-  return `<div class="metrics shipment-metrics">
-    ${metric('累计出运', money(financials.shippedAmount), '按出运单汇率折算 · CNY', 'shipped-amount')}
-    ${metric('确认应收', money(financials.receivableAmount), '按已确认结汇单汇率折算 · CNY', 'receivable-amount', 'featured-metric')}
-  </div>`;
+function cashPrincipalMetrics(financials, company = false) {
+  const receipts = company ? cashDrill(financials.actualReceipts, '客户实收') : money(financials.actualReceipts);
+  const payments = company ? cashDrill(financials.actualPayments, '付款本金') : money(financials.actualPayments);
+  return metric('客户实收', receipts, company ? '原始水单本金（含未分配） · CNY' : '本订单实际到账分配 · CNY', 'cash-receipts', '', 'actual-receipts') +
+    metric('实际付款', payments, company ? '所有实付本金 · CNY' : '本订单货款及直接费用本金 · CNY', 'cash-payments', '', 'actual-payments');
+}
+
+function shippingMetricCards(financials) {
+  return metric('累计出运', money(financials.shippedAmount), '按出运单汇率折算 · CNY', 'shipped-amount') +
+    metric('确认应收', money(financials.receivableAmount), '按已确认结汇单汇率折算 · CNY', 'receivable-amount', 'featured-metric');
 }
 
 export function dashboard(session, customerName, filters) {
@@ -157,8 +160,12 @@ export function dashboard(session, customerName, filters) {
     ${filterActions()}</form>`;
   const period = filters.from || filters.to ? (filters.from || '不限起始日') + ' 至 ' + (filters.to || '不限截止日') : '全部资金日期';
   return heading('财务看板', '资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。') +
-    dateFilters + filterResults(`<p class="cash-record-context"><strong>公司资金</strong><span class="muted">${e(period)}</span></p>` +
-    financialMetrics(totals, true) + `<div class="metrics cash-metrics">
+    dateFilters + filterResults(`<section aria-labelledby="dashboard-business-scope">
+      <p class="cash-record-context" id="dashboard-business-scope"><strong>全量业务</strong><span class="muted">有效合同、累计出运和确认应收均不受资金日期筛选影响。</span></p>
+      <div class="metrics">${contractMetric(totals)}${shippingMetricCards(totals)}</div>
+    </section><p class="cash-record-context"><strong>公司资金</strong><span class="muted">${e(period)}</span></p>` +
+    `<div class="metrics cash-metrics dashboard-cash-metrics">
+      ${cashPrincipalMetrics(totals, true)}
       ${metric('实际退税', cashDrill(totals.actualTaxReceipts, '实际退税'), '含退税总到账 ' + money(totals.cashReceipts), 'cash-tax-refunds')}
       ${metric('公司净收支', cashDrill(totals.netCash, '公司净收支'), '实收及退税减含手续费支出', 'cash-balance', 'featured-metric')}
       ${metric('含手续费支出', money(totals.cashPayments), '付款手续费 ' + money(totals.paymentFees))}
@@ -168,7 +175,7 @@ export function dashboard(session, customerName, filters) {
       ['水单尚未分配', money(totals.unallocatedReceipts)], ['实付尚未分配', money(totals.unallocatedPayments)],
       ['确认应收待核销（按结汇汇率折算）', money(totals.outstandingReceivablesCny)], ['已批准采购货款待付', money(totals.unpaidGoods)],
       ['已批准直接费用待付', money(totals.pendingDirectPayments)], ['有效采购合同', money(totals.payableGoods)],
-    ])}</div>`)) + cashSection(shippingMetrics(totals)) +
+    ])}</div>`)) +
     panel('订单全生命周期', '点击合同进入订单明细。当前收支差额、保存的结算版本各自列示。', table(
       ['合同编号', '客户 / 审批', '有效合同 CNY', '客户实收 CNY', '实付本金 CNY', '当前收支差额 CNY', '最新结算 CNY'],
       rows, '暂无销售订单', '可在销售管理建立订单。',
@@ -354,7 +361,8 @@ export function orderDetails(session, sale, customerName) {
       ${action('新增出运', 'shipment-from-sale', sale.id, 'primary')}${action('生成结汇', 'receivable-from-sale', sale.id)}
       ${finance ? action('提取订单结算', 'refresh-settlement', sale.id) : ''}
     </div>`) +
-    (finance ? financialMetrics(finance) + shippingMetrics(finance) + `<div class="metrics">
+    (finance ? `<div class="metrics">${contractMetric(finance)}${cashPrincipalMetrics(finance)}</div>
+      <div class="metrics shipment-metrics">${shippingMetricCards(finance)}</div><div class="metrics">
       ${metric('采购应付', money(finance.payableGoods), '通过审批的采购合同 · CNY')}
       ${metric('已付货款', money(finance.actualGoodsPayments), '归属本订单的货款 · CNY')}
       ${metric('已付直接费用', money(finance.actualDirectExpenses), '归属本订单的费用 · CNY')}
@@ -371,7 +379,7 @@ export function orderDetails(session, sale, customerName) {
     panel('合同信息', '销售订单的业务依据。', `<div class="panel-body">${contractDetails(sale, customerName)}</div>`) +
     (sale.items.length ? `<div class="order-items">${panel('商品明细', '金额按合同币种列示。', saleItemDetails(sale))}</div>` : '') +
     `<div class="detail-panels">
-      ${panel('合同附件', '点击文件名下载会话内保留的合同附件。', `<div class="panel-body">${contractAttachments(sale)}</div>`)}
+      ${panel('合同附件', '点击文件名下载保存的附件。', `<div class="panel-body">${contractAttachments(sale)}</div>`)}
       ${panel('审批记录', '查看提交和处理的历史记录。', `<div class="panel-body">${history(sale)}</div>`)}
     </div>` + linkedShipping(session, sale.id) + linkedPurchasing(session, sale.id, customerName);
 }

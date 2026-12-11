@@ -39,9 +39,9 @@ function approvedPayments(record, application, lines, requested) {
 }
 
 export function createActualPayments({
-  getRole, requireOwner, nextId, readSale, getCustomer, readPurchase, paymentLine, touchOrder,
+  tables, getRole, requireOwner, nextId, readSale, getCustomer, readPurchase, paymentLine, touchOrder,
 }) {
-  const payments = new Map();
+  const { payments } = tables;
   const records = () => [...payments.values()];
   const allocations = () => records().flatMap((record) => record.allocations);
 
@@ -219,7 +219,6 @@ export function createActualPayments({
   return {
     read, records, allocations, addApprovedPayment, applicationRecords,
     usesParty: (id) => records().some((record) => record.payeeId === id || record.confirmedPayeeId === id),
-    reset: () => payments.clear(),
-    operations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation },
+    mutations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation },
   };
 }
