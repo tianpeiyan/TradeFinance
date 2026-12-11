@@ -113,7 +113,12 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
   }
 
   function snapshot(saved) {
-    return copyBusinessData({ ...saved, status: saved.sourceRevision === sourceRevision(saved.saleId) ? 'saved' : 'stale' });
+    // Older archives did not record outstanding delivery coverage or revise
+    // the order when a shipment or receivable draft was added.
+    const current = saved.sourceRevision === sourceRevision(saved.saleId) &&
+      !shipping.coverageIssues(saved.saleId).some(({ kind, sourceId }) =>
+        !saved.unresolved.some((source) => source.kind === kind && source.sourceId === sourceId));
+    return copyBusinessData({ ...saved, status: current ? 'saved' : 'stale' });
   }
 
   function saveSettlement(saleId, input) {

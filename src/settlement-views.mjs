@@ -62,7 +62,7 @@ export function settlementBreakdown(doc, historical = false) {
     '本次暂无纳入资金', '可先核对结汇归集，或选择有依据的未归集款项。',
   ))) + cashSection(panel(historical ? '保存时的未结事项' : '未结事项',
     historical ? '保留本版保存时的待办及依据。' : '可保存阶段性结果，继续处理待核对的来源。',
-    unresolvedTable(doc.unresolved, historical ? '本版保存时没有待办' : '暂无未结事项',
+    unresolvedTable(doc.unresolved, historical ? '本版未记录待办' : '暂无未结事项',
       historical ? '' : '已核对本订单的交付覆盖、已确认应收、采购和已批准费用待付。')));
 }
 
