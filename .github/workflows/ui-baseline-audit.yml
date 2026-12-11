@@ -1,0 +1,36 @@
+name: UI baseline audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'audit/**'
+      - '.github/workflows/ui-baseline-audit.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    name: ui-baseline-observation
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Observe unchanged application
+        run: npm exec -- playwright test --config=audit/playwright.config.cjs
+      - name: Preserve observations and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-baseline-evidence
+          path: |
+            audit-results/
+            audit-report/
+          if-no-files-found: error
+          retention-days: 7
