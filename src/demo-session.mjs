@@ -138,7 +138,10 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
 
   function saleFields(input, id) {
     if (customers.get(input.customerId)?.type !== 'customer') throw new Error('请选择可引用的客户。');
-    if (id && !cash.allowsSaleCustomer(id, input.customerId)) throw new Error('订单已有指定客户的到账分配，请保留原客户。');
+    if (id && sales.get(id).customerId !== input.customerId) {
+      cash.checkSaleCustomerChange(id);
+      shipping.checkSaleCustomerChange(id);
+    }
     const number = requiredText(input.number, '请填写合同编号。');
     if ([...sales.values()].some((sale) => sale.id !== id && sale.number.toUpperCase() === number.toUpperCase())) {
       throw new Error('合同编号已存在。');
@@ -326,6 +329,10 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
       persistence?.schedule({ recovery: true });
     },
     get demoSaveStatus() { return persistence?.status; },
+    getRejectedDemoBackup() {
+      requireOwner();
+      return persistence?.rejectedBackup ?? null;
+    },
     retryDemoSave() { persistence?.schedule(); },
     getTeachingStage() { return scenario && { ...scenario }; },
     listTeachingScenarios,

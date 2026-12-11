@@ -1,5 +1,6 @@
 import { decimalUnits, rateScale, roundRatio, safeLimit, sumCents, toCnyCents } from './money.mjs';
 import { invalid } from './demo-state-schema.mjs';
+import { paymentConflicts } from './payment-identity.mjs';
 
 const active = (row) => row.status === 'active';
 const centsOf = (amount) => decimalUnits(Math.abs(amount), 2, '金额', { allowZero: true }) * (amount < 0 ? -1n : 1n);
@@ -83,6 +84,57 @@ function checkReceivable(row, { shipments, sales }) {
     row.id + '.confirmedAt', '与结汇确认状态不符');
 }
 
+function checkPaymentSplits(row) {
+  const shares = new Map(row.allocations.map((share) => [share.id, share]));
+  const children = Map.groupBy(row.allocations.filter((share) => share.splitFromId), (share) => share.splitFromId);
+  for (const [parentId, portions] of children) {
+    const parent = reference(shares, parentId, row.id + '.splitFromId');
+    assert(!active(parent) && parent.reversal?.role === 'owner' && parent.reversal.reason.trim(),
+      parent.id + '.reversal', '拆分原份额缺少撤销依据');
+    for (const share of portions) {
+      assert(Number(share.id.slice(5)) > Number(parentId.slice(5)), share.id + '.splitFromId', '拆分来源顺序无效');
+      assert(share.type === parent.type && share.saleId === parent.saleId,
+        share.id + '.splitFromId', '拆分份额与原付款性质或订单不符');
+      checkSlice(share, parent);
+    }
+    checkOverlap(portions.flatMap((share) => share.ranges), parent.id + '.splits');
+    assert(sumCents(portions, (share) => share.amountCents) === parent.amountCents &&
+      sumCents(portions, (share) => share.cnyCents) === parent.cnyCents,
+    parent.id + '.splits', '拆分明细与原份额金额不符');
+  }
+  assert(row.allocations.every((share) => active(share) || children.has(share.id)),
+    row.id + '.allocations', '已拆分份额缺少后续分配');
+}
+
+function checkPaymentIdentities(payments) {
+  const rows = [...payments.values()].sort((a, b) => Number(a.id.slice(7)) - Number(b.id.slice(7)));
+  const byNumber = Map.groupBy(rows.filter((row) => row.number), (row) => row.number.toUpperCase());
+  unique(rows.map((row) => row.submissionId).filter(Boolean), '付款提交身份');
+  for (const [index, row] of rows.entries()) {
+    if (row.bankReference === undefined) {
+      assert(!row.submissionId && !row.distinctTransaction, row.id + '.bankReference', '付款识别资料不完整');
+      continue;
+    }
+    assert(row.number && byNumber.get(row.number.toUpperCase()).length === 1, row.id + '.number', '内部登记编号重复或缺失');
+    const earlier = rows.slice(0, index);
+    const related = row.distinctTransaction?.relatedPaymentIds ?? [];
+    if (row.distinctTransaction) {
+      unique(related, row.id + '.distinctTransaction');
+      assert(row.distinctTransaction.role === 'owner' && related.length &&
+        related.every((id) => earlier.some((record) => record.id === id)),
+      row.id + '.distinctTransaction', '核实依据缺少原实付流水');
+    }
+    // A later manual payee identification can change how an old unknown bank
+    // fact compares. Recheck matches whose payee was known at registration.
+    if (row.payeeId && row.account && row.bankReference) {
+      const stable = earlier.filter((record) => record.payeeId && record.account && (record.bankReference ?? record.reference));
+      const matches = paymentConflicts(stable, row);
+      assert(matches.every(({ id }) => related.includes(id)),
+        row.id + '.distinctTransaction', '同账户银行流水缺少不同交易的确认依据');
+    }
+  }
+}
+
 function checkSettlements(tables, allRecords, funds) {
   const { sales, settlements, orderRevisions } = tables;
   const bySale = Map.groupBy(settlements.values(), (row) => row.saleId);
@@ -94,6 +146,8 @@ function checkSettlements(tables, allRecords, funds) {
     const sources = [row.saleId];
     for (const source of [...row.formalSources, ...row.includedSources, ...row.uncollectedSources,
       ...row.taxSources, ...row.obligations, ...row.unresolved]) {
+      if (source.kind === 'shipment') reference(tables.shipments, source.sourceId, row.id + '.unresolved');
+      if (source.kind === 'receivable-draft') reference(tables.receivables, source.sourceId, row.id + '.unresolved');
       for (const key of ['sourceId', 'fundAllocationId', 'collectionId', 'receivableId', 'purchaseId', 'applicationId']) {
         if (!source[key]) continue;
         const linked = reference(allRecords, source[key], row.id + '.' + key);
@@ -150,6 +204,7 @@ export function checkDemoLinks(tables, nextId) {
   }
   unique([...customers.values()].map((row) => row.code.toUpperCase()).filter(Boolean), '客户代码');
   unique([...payments.values()].filter((row) => row.origin === 'exceptional').map((row) => row.number.toUpperCase()), '补录付款流水号');
+  checkPaymentIdentities(payments);
   assert(orderRevisions.size === sales.size, 'orderRevisions', '订单来源版本数量不符');
   for (const row of sales.values()) {
     reference(orderRevisions, row.id, row.id + '.sourceRevision');
@@ -183,8 +238,10 @@ export function checkDemoLinks(tables, nextId) {
   }
   for (const table of [shipments, receivables, taxReceipts]) {
     for (const row of table.values()) {
-      reference(sales, row.saleId, row.id + '.saleId');
-      if (row.customerId) reference(customers, row.customerId, row.id + '.customerId');
+      const sale = reference(sales, row.saleId, row.id + '.saleId');
+      if (table !== taxReceipts) {
+        assert(row.customerId === sale.customerId, row.id + '.customerId', '交付或应收的客户与当前销售客户不一致');
+      }
       money(row, row.id);
     }
   }
@@ -206,6 +263,10 @@ export function checkDemoLinks(tables, nextId) {
       } else {
         assert(row.reason, row.id + '.reason', '缺少待确认原因');
       }
+      if (row.claim) {
+        assert(row.claim.role === 'owner' && row.claim.customerId === row.customerId,
+          row.id + '.claim', '认领依据与有效收款客户不符');
+      }
     } else {
       for (const key of ['payeeId', 'confirmedPayeeId']) {
         if (row[key]) reference(customers, row[key], row.id + '.' + key);
@@ -217,6 +278,7 @@ export function checkDemoLinks(tables, nextId) {
         (!row.confirmedPayeeId || (row.origin === 'exceptional' && !row.payeeId)),
       row.id + '.payeeConfirmation', '收款方核实资料不完整');
       if (row.applicationId) reference(applications, row.applicationId, row.id + '.applicationId');
+      checkPaymentSplits(row);
     }
     for (const share of row.allocations) {
       register(share, 'fund');
@@ -225,18 +287,24 @@ export function checkDemoLinks(tables, nextId) {
       checkSlice(share, row);
       if (kind === 'receipt') {
         const sale = reference(sales, share.saleId, share.id + '.saleId');
+        assert(!share.splitFromId, share.id + '.splitFromId', '收款分配不能引用实付拆分');
+        if (share.customerId) {
+          reference(customers, share.customerId, share.id + '.customerId');
+          assert(!active(share) || share.customerId === sale.customerId, share.id + '.customerId', '分配时的客户与订单不符');
+        }
         assert(!active(share) || !row.customerId || row.customerId === sale.customerId, share.id + '.saleId', '水单客户与订单不符');
       } else {
         const payeeId = row.payeeId || row.confirmedPayeeId || '';
         checkPaymentLine(share, row.currency, payeeId, tables, share.id);
-        assert(active(share) && Boolean(share.applicationId) === Boolean(share.lineId) &&
-          (row.origin !== 'approved' || share.applicationId === row.applicationId),
+        assert(!share.customerId && Boolean(share.applicationId) === Boolean(share.lineId) &&
+          (row.origin !== 'approved' || share.splitFromId || share.applicationId === row.applicationId),
         share.id + '.applicationId', '付款明细关联不完整');
         if (!share.applicationId) continue;
         const app = reference(applications, share.applicationId, share.id + '.applicationId');
         const line = app.lines.find((entry) => entry.id === share.lineId);
         assert(line && app.status === 'approved' && app.currency === row.currency && app.payeeId === payeeId &&
           ['type', 'saleId', 'purchaseId'].every((key) => share[key] === line[key]), share.id + '.lineId', '与已批准付款明细不符');
+        if (!active(share)) continue;
         const key = app.id + '/' + line.id;
         const paid = (paidByLine.get(key) ?? 0n) + share.amountCents;
         assert(paid <= line.amountCents, share.id + '.amountCents', '超过已批准的付款额度');
@@ -245,7 +313,7 @@ export function checkDemoLinks(tables, nextId) {
     }
     checkOverlap(row.allocations.filter(active).flatMap((item) => item.ranges), row.id + '.allocations');
     if (row.origin === 'approved') {
-      assert(sumCents(row.allocations, (share) => share.amountCents) === row.amountCents,
+      assert(sumCents(row.allocations.filter(active), (share) => share.amountCents) === row.amountCents,
         row.id + '.allocations', '与实付金额不符');
     }
   }
@@ -256,6 +324,12 @@ export function checkDemoLinks(tables, nextId) {
       row.saleId === receivable.saleId && receivable.status === 'confirmed' &&
       (!active(row) || active(share)) && (row.kind !== 'receipt' || row.currency === receivable.currency),
     row.id + '.receivableId', '归集关系与已确认结汇或资金来源不符');
+    if (row.kind === 'receipt' && active(row)) {
+      const water = reference(receipts, row.sourceId, row.id + '.sourceId');
+      const sale = reference(sales, row.saleId, row.id + '.saleId');
+      assert(water.customerId && water.customerId === sale.customerId && water.customerId === receivable.customerId,
+        row.id + '.receivableId', '有效收款核销的水单、销售与应收客户不一致，或水单客户尚未认领');
+    }
     checkSlice(row, share);
   }
   const effective = [...collections.values()].filter(active);

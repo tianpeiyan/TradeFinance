@@ -1,0 +1,323 @@
+{
+  "baseline": "22150c496fff0802433570b93ef2186dd0fb24c9",
+  "probes": {
+    "lateSplit": {
+      "paymentId": "actual-4",
+      "shareId": "fund-5",
+      "linkFirst": {
+        "rejected": true,
+        "error": "关联金额超过付款申请明细的剩余可付额度。"
+      },
+      "linkSecond": {
+        "rejected": true,
+        "error": "关联金额超过付款申请明细的剩余可付额度。"
+      },
+      "tryAllocateAgain": {
+        "rejected": true,
+        "error": "分配金额超过实付待分配余额。"
+      },
+      "allocation": {
+        "amount": 5000,
+        "cnyAmount": 5000,
+        "currency": "CNY",
+        "rate": 1,
+        "id": "fund-5",
+        "kind": "payment",
+        "sourceId": "actual-4",
+        "saleId": "sale-3",
+        "type": "goods",
+        "purchaseId": "",
+        "applicationId": "",
+        "lineId": "",
+        "payeeId": "customer-2",
+        "status": "active",
+        "collectedAmount": 0,
+        "collectedCnyAmount": 0,
+        "uncollectedAmount": 5000,
+        "uncollectedCnyAmount": 5000,
+        "collections": [],
+        "history": [
+          {
+            "reason": "总额已知，先确认订单归属",
+            "role": "owner",
+            "date": "2026-12-11T13:05:28.436Z"
+          }
+        ]
+      },
+      "unallocated": 0,
+      "publicCorrectionMethods": [],
+      "applications": [
+        {
+          "id": "payment-8",
+          "remaining": 3000
+        },
+        {
+          "id": "payment-9",
+          "remaining": 2000
+        }
+      ],
+      "company": {
+        "actualPayments": 5000,
+        "paymentFees": 20,
+        "cashPayments": 5020,
+        "unallocatedPayments": 0,
+        "netCash": -5020
+      },
+      "orderPayments": 5000
+    },
+    "lateSplitOnePurchase": {
+      "attempts": [
+        {
+          "rejected": true,
+          "error": "关联金额超过付款申请明细的剩余可付额度。"
+        },
+        {
+          "rejected": true,
+          "error": "关联金额超过付款申请明细的剩余可付额度。"
+        }
+      ],
+      "purchasePaid": 5000,
+      "purchaseUnpaid": 0,
+      "applicationsRemaining": [
+        3000,
+        2000
+      ],
+      "company": {
+        "actualPayments": 5000,
+        "paymentFees": 0,
+        "cashPayments": 5000,
+        "unallocatedPayments": 0,
+        "netCash": -5000
+      },
+      "currentShare": {
+        "amount": 5000,
+        "cnyAmount": 5000,
+        "currency": "CNY",
+        "rate": 1,
+        "id": "fund-6",
+        "kind": "payment",
+        "sourceId": "actual-5",
+        "saleId": "sale-3",
+        "type": "goods",
+        "purchaseId": "purchase-4",
+        "applicationId": "",
+        "lineId": "",
+        "payeeId": "customer-2",
+        "status": "active",
+        "collectedAmount": 0,
+        "collectedCnyAmount": 0,
+        "uncollectedAmount": 5000,
+        "uncollectedCnyAmount": 5000,
+        "collections": [],
+        "history": [
+          {
+            "reason": "采购合同和订单已知",
+            "role": "owner",
+            "date": "2026-12-11T13:05:28.440Z"
+          }
+        ]
+      }
+    },
+    "duplicateFacts": {
+      "firstId": "actual-6",
+      "secondId": "actual-8",
+      "thirdId": "actual-10",
+      "sameApplication": {
+        "rejected": true,
+        "error": "该付款流水号已在本申请登记。"
+      },
+      "afterFirst": {
+        "actualPayments": 1000,
+        "paymentFees": 5,
+        "cashPayments": 1005,
+        "unallocatedPayments": 0,
+        "netCash": -1005
+      },
+      "afterSecond": {
+        "actualPayments": 2000,
+        "paymentFees": 10,
+        "cashPayments": 2010,
+        "unallocatedPayments": 0,
+        "netCash": -2010
+      },
+      "afterThird": {
+        "actualPayments": 3000,
+        "paymentFees": 15,
+        "cashPayments": 3015,
+        "unallocatedPayments": 1000,
+        "netCash": -3015
+      },
+      "records": [
+        {
+          "id": "actual-6",
+          "number": "AUDIT-SAME-BANK-REFERENCE",
+          "payeeId": "customer-2",
+          "amount": 1000,
+          "fee": 5,
+          "date": "2026-06-15",
+          "account": "审查银行账户"
+        },
+        {
+          "id": "actual-8",
+          "number": "AUDIT-SAME-BANK-REFERENCE",
+          "payeeId": "customer-2",
+          "amount": 1000,
+          "fee": 5,
+          "date": "2026-06-15",
+          "account": "审查银行账户"
+        },
+        {
+          "id": "actual-10",
+          "number": "AUDIT-SAME-BANK-REFERENCE",
+          "payeeId": "customer-2",
+          "amount": 1000,
+          "fee": 5,
+          "date": "2026-06-15",
+          "account": "审查银行账户"
+        }
+      ]
+    },
+    "exceptionalProjection": {
+      "original": {
+        "fee": 60,
+        "feeCnyAmount": 60,
+        "account": "合成付款账户",
+        "attachments": [
+          {
+            "name": "synthetic-evidence.txt",
+            "size": 1
+          }
+        ]
+      },
+      "applicationRecord": {
+        "amount": 1000,
+        "cnyAmount": 1000,
+        "currency": "CNY",
+        "rate": 1,
+        "id": "actual-6",
+        "date": "2026-06-15",
+        "reference": "AUDIT-FEE-BANK",
+        "createdBy": "owner",
+        "fee": 0,
+        "feeCnyAmount": 0,
+        "account": "",
+        "notes": "",
+        "attachments": [],
+        "allocations": [
+          {
+            "lineId": "line-1",
+            "amount": 1000,
+            "cnyAmount": 1000
+          }
+        ]
+      },
+      "renderedExcerpt": "实际付款记录 本金和手续费单独记录。 2026-06-15 · ¥1,000.00 付款账户 — 人民币汇率 1 本金折合人民币 ¥1,000.00 手续费 ¥0.00 手续费折合人民币 ¥0.00 付款流水号 AUDIT-FEE-BANK 经办人 老板 备注 — AUDIT-SALE / AUDIT-FEE-PC ¥1,000.00 暂无附件。 ",
+      "company": {
+        "actualPayments": 1000,
+        "paymentFees": 60,
+        "cashPayments": 1060,
+        "unallocatedPayments": 0,
+        "netCash": -1060
+      },
+      "order": {
+        "effectiveContractAmount": 10000,
+        "shippedAmount": 0,
+        "receivableAmount": 0,
+        "payableGoods": 1000,
+        "unpaidGoods": 0,
+        "pendingDirectPayments": 0,
+        "outstandingReceivablesCny": 0,
+        "actualReceipts": 0,
+        "actualTaxReceipts": 0,
+        "actualGoodsPayments": 1000,
+        "actualDirectExpenses": 0,
+        "actualPayments": 1000,
+        "formalReceipts": 0,
+        "formalPayments": 0,
+        "uncollectedReceipts": 0,
+        "uncollectedPayments": 1000,
+        "currentCashDifference": -1000
+      }
+    },
+    "captureForm": {
+      "title": "补录实际付款",
+      "fields": [
+        "number",
+        "payeeId",
+        "payeeName",
+        "amount",
+        "date",
+        "currency",
+        "rate",
+        "fee",
+        "account",
+        "reason",
+        "attachments"
+      ],
+      "text": "付款流水号 收款方 尚未确认往来对象 审查模拟客户 审查模拟供应商 收款方名称 实付金额 实际付款日期 币种 CNY USD EUR HKD GBP 人民币汇率 手续费 付款账户 补录说明 凭证附件 取消 保存实付"
+    },
+    "correctRules": {
+      "mixedPayee": {
+        "rejected": true,
+        "error": "货款收款方必须与采购合同供应商一致。"
+      },
+      "oneOrderMultipleSuppliers": [
+        "customer-2",
+        "customer-5"
+      ],
+      "sharedPaymentAllocations": [
+        {
+          "amount": 2000,
+          "cnyAmount": 2000,
+          "currency": "CNY",
+          "rate": 1,
+          "id": "fund-11",
+          "kind": "payment",
+          "sourceId": "actual-10",
+          "saleId": "sale-3",
+          "type": "goods",
+          "purchaseId": "purchase-4",
+          "applicationId": "payment-9",
+          "lineId": "line-1",
+          "status": "active",
+          "collectedAmount": 0,
+          "collectedCnyAmount": 0,
+          "uncollectedAmount": 2000,
+          "uncollectedCnyAmount": 2000,
+          "collections": [],
+          "history": []
+        },
+        {
+          "amount": 1500,
+          "cnyAmount": 1500,
+          "currency": "CNY",
+          "rate": 1,
+          "id": "fund-12",
+          "kind": "payment",
+          "sourceId": "actual-10",
+          "saleId": "sale-7",
+          "type": "goods",
+          "purchaseId": "purchase-8",
+          "applicationId": "payment-9",
+          "lineId": "line-2",
+          "status": "active",
+          "collectedAmount": 0,
+          "collectedCnyAmount": 0,
+          "uncollectedAmount": 1500,
+          "uncollectedCnyAmount": 1500,
+          "collections": [],
+          "history": []
+        }
+      ],
+      "company": {
+        "actualPayments": 3500,
+        "paymentFees": 10,
+        "cashPayments": 3510,
+        "unallocatedPayments": 0,
+        "netCash": -3510
+      },
+      "order1Payments": 2000,
+      "order2Payments": 1500
+    }
+  }
+}

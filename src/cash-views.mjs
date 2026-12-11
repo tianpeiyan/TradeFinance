@@ -1,4 +1,5 @@
 import { roles } from './demo-session.mjs';
+import { paymentDisplayNumber } from './payment-identity.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import {
   action, badge, contractAttachments, dataList, dateTime, e, filterActions, filterResults, heading, matches,
@@ -33,7 +34,7 @@ export function receiptsPage(session, filters) {
   }).reverse().map((doc) => `<tr><th scope="row">${recordLink('receipts', doc.id, doc.number)}</th>
     <td>${e(doc.payerName)}</td><td>${e(doc.date)}</td><td class="number">${native(doc)}</td>
     <td class="number">${money(doc.cnyAmount)}</td><td class="number">${native(doc, doc.unallocatedAmount)}</td>
-    <td>${allocationStatus(doc.amount, doc.unallocatedAmount)[1]}</td></tr>`);
+    <td>${allocationStatus(doc.amount, doc.unallocatedAmount)[1]}${doc.customerId ? '' : '<small class="cash-cell-note">待认领</small>'}</td></tr>`);
   const search = `<form class="filters" data-form="filter-receipts">
     <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="水单编号 / 付款人"></label>
     <div class="field"><label for="receipt-filter-status">分配状态</label><select id="receipt-filter-status" name="status">${options([
@@ -66,27 +67,38 @@ function allocationButton(doc, share) {
 }
 
 export function receiptDetails(session, doc) {
+  const customers = new Map(session.listCustomers().map((item) => [item.id, item]));
   const rows = doc.allocations.map((share) => {
     const sale = session.getSale(share.saleId);
     const hasTarget = session.listReceivables().some((item) => item.saleId === sale.id && item.status === 'confirmed');
-    const note = share.status !== 'active' ? '' : sale.status !== 'approved' ? '订单待通过审批'
+    const note = share.status !== 'active' ? '' : !doc.customerId ? '暂定分配 · 待认领' : sale.status !== 'approved' ? '订单待通过审批'
       : !hasTarget ? '预收 · 待确认结汇' : share.uncollectedAmount ? '含待归集余额' : '已正式归集';
-    return `<tr><th scope="row">${orderLink(sale)}${note ? `<small class="cash-cell-note">${note}</small>` : ''}</th>
+    const oldParty = share.status === 'reversed' && share.customerId ? customers.get(share.customerId) : null;
+    return `<tr><th scope="row">${orderLink(sale)}${note ? `<small class="cash-cell-note">${note}</small>` : ''}
+      ${oldParty ? `<small class="cash-cell-note">原分配客户 ${e(oldParty.name)}</small>` : ''}</th>
       <td class="number">${native(share)}</td><td class="number">${money(share.cnyAmount)}</td>
       <td class="number">${native(share, share.uncollectedAmount)}</td><td>${collectionLinks(session, share)}</td>
       <td>${allocationButton(doc, share)}</td></tr>`;
   });
+  const controls = (doc.customerId ? '' : action('认领客户', 'claim-cash-receipt', doc.id, 'primary')) +
+    (doc.unallocatedAmount > 0 ? action('分配订单', 'allocate-cash-receipt', doc.id, doc.customerId ? 'primary' : 'secondary') : '');
+  const customer = customers.get(doc.customerId);
+  const ownership = customer ? dataList([
+    ['归属客户', e(customer.name)],
+    ...(doc.claim ? [['认领依据', e(doc.claim.reason)], ['认领人及时间', roles[doc.claim.role] + ' · ' + dateTime(doc.claim.date)]] : []),
+  ]) : '<p class="approval-note">待认领。请核对实际汇款用途并确认归属客户，再办理核销。</p>';
   return '<a class="back-link" href="#/receipts">← 返回收款管理</a>' +
-    heading('收款详情', doc.number, doc.unallocatedAmount > 0 ? action('分配订单', 'allocate-cash-receipt', doc.id, 'primary') : '') +
+    heading('收款详情', doc.number, controls ? `<div class="heading-actions">${controls}</div>` : '') +
     `<div class="metrics">
       ${metric('原始到账', native(doc), '原币 · ' + e(doc.currency), null, 'featured-metric')}
       ${metric('已分配', native(doc, doc.allocatedAmount), '有效订单分配 · 原币')}
       ${metric('未分配', native(doc, doc.unallocatedAmount), '仍可分配 · 原币', 'receipt-unallocated-amount')}
     </div>` +
-    panel('原始水单', doc.customerId ? '按实际到账日期计入公司实收。' : '付款人尚未匹配往来客户。', cashBody(dataList([
+    panel('原始水单', '按实际到账日期计入公司实收。', cashBody(dataList([
       ['水单编号', e(doc.number)], ['付款人', e(doc.payerName)], ['实际到账日期', e(doc.date)],
       ['人民币汇率', e(doc.rate)], ['历史折合人民币', money(doc.cnyAmount)], ['到账账户', text(doc.account)], ['说明', text(doc.reason)],
     ]) + contractAttachments(doc))) +
+    cashSection(panel('客户归属', '', cashBody(ownership))) +
     cashSection(panel('订单分配', '正式归集前保留预收及待归集余额。撤销关系后，原始到账继续保留。', table(
       ['销售订单', '分配原币', '折合人民币', '原币待归集', '正式归集至', '操作'], rows,
       '尚无订单分配', '核对到账用途后，可将款项分给一个或多个订单。',
@@ -94,13 +106,13 @@ export function receiptDetails(session, doc) {
 }
 
 function paymentNeedsLinks(doc) {
-  return doc.origin === 'exceptional' && (doc.unallocatedAmount > 0 ||
-    doc.allocations.some((share) => !share.applicationId || (share.type === 'goods' && !share.purchaseId)));
+  return doc.unallocatedAmount > 0 || doc.allocations.some((share) => share.status === 'active' &&
+    (!share.applicationId || (share.type === 'goods' && !share.purchaseId)));
 }
 
 export function actualPaymentsTable(records) {
   const rows = [...records].reverse().map((doc) => `<tr>
-    <th scope="row">${recordLink('payments', doc.id, doc.number)}</th>
+    <th scope="row">${recordLink('payments', doc.id, paymentDisplayNumber(doc))}</th>
     <td>${e(doc.payeeName)}</td><td>${e(doc.date)}</td>
     <td class="number">${native(doc)}</td><td class="number">${money(doc.cnyAmount)}</td>
     <td class="number">${money(doc.feeCnyAmount)}</td><td class="number">${money(doc.unallocatedCnyAmount)}</td>
@@ -115,31 +127,43 @@ export function actualPaymentDetails(session, doc) {
     const sale = share.saleId ? session.getSale(share.saleId) : null;
     const purchase = share.purchaseId ? session.getPurchase(share.purchaseId) : null;
     const application = share.applicationId ? session.getPaymentApplication(share.applicationId) : null;
-    const missing = doc.origin === 'exceptional' && !application;
+    const current = share.status === 'active';
+    const canSupplement = current && (doc.origin === 'exceptional' || share.splitFromId);
+    const missing = canSupplement && !application;
     const hasPurchase = share.type !== 'goods' || purchase;
-    const supplement = doc.origin === 'exceptional' && (!hasPurchase || missing) ?
+    const supplement = canSupplement && (!hasPurchase || missing) ?
       `<button type="button" class="button secondary" data-action="link-actual-payment" data-id="${e(share.id)}" data-source="${e(doc.id)}">补充手续</button>` : '';
-    return `<tr><th scope="row">${paymentTypes[share.type]}</th><td>${sale ? orderLink(sale) : '公司间接费用'}</td>
-      <td>${purchase ? recordLink('purchasing', purchase.id, purchase.number) + ' ' + badge(purchase.status) : hasPurchase ? '—' : '待补充合同'}</td>
+    const split = current ? `<button type="button" class="button secondary" data-action="split-actual-payment"
+      data-id="${e(share.id)}" data-source="${e(doc.id)}">拆分或重分配</button>` : '';
+    return `<tr><th scope="row">${paymentTypes[share.type]}${current ? '' : '<small class="cash-cell-note">已拆分 · 历史份额</small>'}</th>
+      <td>${sale ? orderLink(sale) : '公司间接费用'}</td>
+      <td>${purchase ? recordLink('purchasing', purchase.id, purchase.number) + ' ' + badge(purchase.status) : hasPurchase || !current ? '—' : '待补充合同'}</td>
       <td>${application ? recordLink('payments', application.id, application.number) : missing ? '待补充申请' : '—'}</td>
       <td class="number">${native(share)}<small class="cash-cell-note">${money(share.cnyAmount)}</small></td>
-      <td>${share.type === 'indirect' ? '不适用' : native(share, share.uncollectedAmount) + collectionLinks(session, share)}</td>
-      <td>${(share.history ?? []).map(({ reason, role, date }) => `<div class="cash-cell-note">${e(reason)}<br>${roles[role]} · ${dateTime(date)}</div>`).join('')}${supplement}</td></tr>`;
+      <td>${share.type === 'indirect' ? '不适用' : (current ? native(share, share.uncollectedAmount) : '') + collectionLinks(session, share)}</td>
+      <td>${(share.history ?? []).map(({ reason, role, date }) => `<div class="cash-cell-note">${e(reason)}<br>${roles[role]} · ${dateTime(date)}</div>`).join('')}
+      ${share.reversal ? reversalText(share.reversal) : ''}${supplement} ${split}</td></tr>`;
   });
+  const comparison = doc.distinctTransaction;
   return '<a class="back-link" href="#/payments">← 返回付款管理</a>' +
-    heading('实际付款详情', doc.number || doc.id, canAllocate ? action('补充关联', 'allocate-actual-payment', doc.id, 'primary') : '') +
+    heading('实际付款详情', paymentDisplayNumber(doc), canAllocate ? action('补充关联', 'allocate-actual-payment', doc.id, 'primary') : '') +
     `<div class="metrics">
       ${metric('实付本金', money(doc.cnyAmount), '原币 ' + native(doc), null, 'featured-metric')}
       ${metric('含手续费支出', money(doc.cashPayment), '手续费 ' + money(doc.feeCnyAmount))}
       ${metric('尚未分配', money(doc.unallocatedCnyAmount), '原币余额 ' + native(doc, doc.unallocatedAmount), 'cash-unassigned-payments')}
     </div>` +
     panel('原始实付', paymentNeedsLinks(doc) ? '待补充关联' : '已登记实际资金', cashBody(dataList([
-      ['付款流水号', e(doc.number || doc.id)], ['收款方', e(doc.payeeName)], ['实际付款日期', e(doc.date)],
+      ['内部登记编号', e(doc.number || doc.id)], ['银行外部参考号', text(doc.bankReference ?? doc.reference)],
+      ['收款方', e(doc.payeeName)], ['实际付款日期', e(doc.date)],
       ['人民币汇率', e(doc.rate)], ['本金原币', native(doc)], ['手续费原币', native(doc, doc.fee)],
       ['付款账户', text(doc.account)], ['登记方式', doc.origin === 'exceptional' ? '补录实付' : '按批准申请实付'],
       ...(doc.reason ? [['补录说明', e(doc.reason)]] : []), ...(doc.notes ? [['备注', e(doc.notes)]] : []),
       ...(doc.confirmedPayeeId ? [['已核实往来对象', e(session.listCustomers().find((party) => party.id === doc.confirmedPayeeId)?.name)],
         ['往来对象确认依据', e(doc.payeeConfirmation.reason) + ' · ' + roles[doc.payeeConfirmation.role] + ' · ' + dateTime(doc.payeeConfirmation.date)]] : []),
+      ...(comparison ? [['不同真实交易核实依据', reversalText(comparison)], ['已比对付款', comparison.relatedPaymentIds.map((id) => {
+        const previous = session.getActualPayment(id);
+        return recordLink('payments', id, paymentDisplayNumber(previous));
+      }).join('、')]] : []),
     ]) + contractAttachments(doc))) +
     cashSection(panel('实付归属', '每个分配沿用原始付款日期与金额，补充手续后可追溯至关联单据。', table(
       ['付款性质', '销售订单', '采购合同', '付款申请', '分配金额', '原币待归集 / 结汇', '操作依据'], rows,

@@ -3,10 +3,11 @@ import { e } from './view-components.mjs';
 
 const needsAttention = (status) => ['failed', 'recovery-failed'].includes(status.phase);
 
-export function demoControls(status) {
+export function demoControls(status, owner) {
   return `<div class="demo-save" data-save-phase="${e(status.phase)}">
     <span class="demo-save-status" role="status" data-testid="demo-save-status" title="${e(status.detail)}">${e(status.label)}</span>
     <button type="button" class="button quiet" data-action="retry-demo"${status.phase === 'failed' ? '' : ' hidden'}>重试保存</button>
+    ${owner && status.hasRejectedBackup ? '<button type="button" class="button quiet" data-action="download-rejected-demo">下载原始本地备份</button>' : ''}
   </div>
   <p class="demo-save-detail" data-save-detail role="alert"${needsAttention(status) ? '' : ' hidden'}>${e(status.detail)}</p>`;
 }
@@ -19,6 +20,8 @@ export function updateDemoSaveStatus(app, status) {
   label.textContent = status.label;
   label.title = status.detail;
   control.querySelector('[data-action="retry-demo"]').hidden = status.phase !== 'failed';
+  const rejected = control.querySelector('[data-action="download-rejected-demo"]');
+  if (rejected) rejected.hidden = !status.hasRejectedBackup;
   const detail = app.querySelector('[data-save-detail]');
   detail.hidden = !needsAttention(status);
   detail.textContent = status.detail;
@@ -61,6 +64,12 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
         openDialog('教学任务卡', teachingCard(session, scenarios));
       },
       'retry-demo'() { session.retryDemoSave(); },
+      'download-rejected-demo'() {
+        const backup = session.getRejectedDemoBackup();
+        if (backup !== null) {
+          downloadFile(new File([backup], 'trade-finance-original-backup.json', { type: 'application/json' }));
+        }
+      },
       'export-demo'(button) {
         return useManagement(button, async () => {
           const archive = await session.exportDemoState();
@@ -79,7 +88,11 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
             throw new Error('导入失败，无法读取有效的 JSON 备份。');
           }
           if (!pane.isConnected) return;
-          await session.importDemoState(archive);
+          try {
+            await session.importDemoState(archive);
+          } catch (error) {
+            throw new Error((error.userMessage ?? error.message) + '原备份文件可保留供核对。', { cause: error });
+          }
           finishReplacement('已恢复备份，可继续办理业务。');
         });
       },

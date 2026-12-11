@@ -70,7 +70,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
         kind, sourceId, number, currency, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), lineId, purpose,
       }));
 
-    const unresolved = obligations.filter((item) => item.amount > 0);
+    const unresolved = [...obligations.filter((item) => item.amount > 0), ...shipping.coverageIssues(saleId)];
     if (sale.status !== 'approved') unresolved.push({ kind: 'sale', sourceId: saleId, number: sale.number, message: '销售订单待通过审批。' });
     if (!shipping.confirmedReceivables(saleId).length) unresolved.push({ kind: 'notice', message: '订单尚无已确认结汇。' });
     for (const share of order.allocations) {
@@ -81,8 +81,8 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       } else if (share.purchaseId && purchasing.operations.getPurchase(share.purchaseId).status !== 'approved') {
         unresolved.push({ ...source, kind: 'payment', message: '已付货款关联的采购合同待通过审批。' });
       }
-      if (source.origin === 'exceptional' && !share.applicationId) {
-        unresolved.push({ ...source, kind: 'payment', message: '补录实付待补充已批准的付款申请。' });
+      if (!share.applicationId) {
+        unresolved.push({ ...source, kind: 'payment', message: '实付份额待补充已批准的付款申请。' });
       }
     }
     for (const source of uncollectedSources) unresolved.push({ ...source, message: '仍有订单资金待正式归集。' });
@@ -113,7 +113,12 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
   }
 
   function snapshot(saved) {
-    return copyBusinessData({ ...saved, status: saved.sourceRevision === sourceRevision(saved.saleId) ? 'saved' : 'stale' });
+    // Older archives did not record outstanding delivery coverage or revise
+    // the order when a shipment or receivable draft was added.
+    const current = saved.sourceRevision === sourceRevision(saved.saleId) &&
+      !shipping.coverageIssues(saved.saleId).some(({ kind, sourceId }) =>
+        !saved.unresolved.some((source) => source.kind === kind && source.sourceId === sourceId));
+    return copyBusinessData({ ...saved, status: current ? 'saved' : 'stale' });
   }
 
   function saveSettlement(saleId, input) {
@@ -132,6 +137,11 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     mutations: { saveSettlement },
     operations: {
       previewSettlement,
+      getSettlementCoverage(saleId) {
+        requireOwner();
+        readSale(saleId);
+        return shipping.coverageIssues(saleId);
+      },
       getSettlement(id) {
         requireOwner();
         const saved = versions.get(id);

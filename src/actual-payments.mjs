@@ -1,5 +1,6 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, withinRange } from './money.mjs';
-import { activity, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields, moneyFields } from './cash-values.mjs';
+import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields, moneyFields } from './cash-values.mjs';
+import { checkPaymentIdentity } from './payment-identity.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
 
@@ -41,9 +42,10 @@ function approvedPayments(record, application, lines, requested) {
 export function createActualPayments({
   tables, getRole, requireOwner, nextId, readSale, getCustomer, readPurchase, paymentLine, touchOrder,
 }) {
-  const { payments } = tables;
+  const { payments, collections } = tables;
   const records = () => [...payments.values()];
-  const allocations = () => records().flatMap((record) => record.allocations);
+  const allAllocations = () => records().flatMap((record) => record.allocations);
+  const allocations = () => allAllocations().filter(active);
 
   function read(id) {
     const payment = payments.get(id);
@@ -56,59 +58,70 @@ export function createActualPayments({
     withinRange(existing + fields.cnyCents + fields.feeCnyCents, '公司实付合计超出可统计范围。');
   }
 
-  function checkPurchaseRange(purchaseId, portion) {
+  function checkPurchaseRange(purchaseId, portion, previous) {
     if (!purchaseId) return;
     const existing = sumCents(allocations().filter((item) => item.purchaseId === purchaseId), (item) => item.amountCents);
-    withinRange(existing + portion, '采购已付原币合计超出可统计范围。');
+    const released = previous?.purchaseId === purchaseId ? previous.amountCents : 0n;
+    withinRange(existing - released + portion, '采购已付原币合计超出可统计范围。');
   }
 
   function newShare(record, fields, edit) {
     return { ...fields, id: nextId('fund'), sourceId: record.id, kind: 'payment', status: 'active', history: edit ? [edit] : [] };
   }
 
-  function addApprovedPayment(application, lines, input) {
-    const fields = cashFields(input, '实付金额', '实际付款日期', application.currency);
-    if (fields.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
-    const reference = clean(input.reference);
-    if (reference && records().some((item) =>
-      item.origin === 'approved' && item.applicationId === application.id && item.reference === reference)) {
-      throw new Error('该付款流水号已在本申请登记。');
+  function paymentFacts(input, currency, payeeId, payeeName, origin) {
+    const fields = cashFields(input, '实付金额', '实际付款日期', currency);
+    const bankReference = clean(input.bankReference ?? input.reference ?? (origin === 'exceptional' ? input.number : ''));
+    const submissionId = clean(input.submissionId);
+    return {
+      ...fields, ...feeFields(input.fee, fields.rateUnits), payeeId, payeeName, origin, bankReference,
+      account: clean(input.account), ...(submissionId ? { submissionId } : {}),
+    };
+  }
+
+  function savePayment(record, shares) {
+    checkCompanyRange(record);
+    const id = nextId('actual');
+    let number = record.number || 'PAY-' + id;
+    if (!record.number) {
+      const used = new Set(records().map((previous) => previous.number.toUpperCase()));
+      while (used.has(number.toUpperCase())) number = 'PAY-' + number;
     }
-    const shares = approvedPayments(fields, application, lines, input.allocations);
+    const saved = { ...record, id, number, createdBy: getRole(), createdAt: new Date().toISOString() };
+    saved.allocations = shares.map((share) => newShare(saved, share));
+    payments.set(id, saved);
+    for (const saleId of new Set(shares.map((share) => share.saleId).filter(Boolean))) touchOrder(saleId);
+    return id;
+  }
+
+  function addApprovedPayment(application, lines, input) {
+    const parties = getCustomer(application.payeeId);
+    const record = {
+      ...paymentFacts(input, application.currency, application.payeeId, parties.name, 'approved'),
+      applicationId: application.id, notes: clean(input.notes),
+    };
+    if (record.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
+    const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
+    if (existingId) return existingId;
+    const shares = approvedPayments(record, application, lines, input.allocations);
     const byPurchase = Map.groupBy(shares.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [id, portions] of byPurchase) checkPurchaseRange(id, sumCents(portions, (item) => item.amountCents));
-
-    const fees = feeFields(input.fee, fields.rateUnits);
-    checkCompanyRange({ ...fields, ...fees });
-    const record = {
-      ...fields, ...fees, origin: 'approved', applicationId: application.id, payeeId: application.payeeId,
-      payeeName: getCustomer(application.payeeId).name, number: reference, reference,
-      account: clean(input.account), notes: clean(input.notes), createdBy: getRole(),
-      createdAt: new Date().toISOString(), id: nextId('actual'),
-    };
-    record.allocations = shares.map((share) => newShare(record, share));
-    payments.set(record.id, record);
-    for (const saleId of new Set(shares.map((share) => share.saleId).filter(Boolean))) touchOrder(saleId);
-    return record.id;
+    return savePayment({ ...record, reference: record.bankReference, ...(distinctTransaction ? { distinctTransaction } : {}) }, shares);
   }
 
   function recordExceptionalPayment(input) {
     requireOwner();
-    const number = cashNumber(input.number, records().filter((item) => item.origin === 'exceptional'), '付款流水号');
     const payeeId = clean(input.payeeId);
     const payee = payeeId ? getCustomer(payeeId) : null;
     if (payeeId && !payee) throw new Error('请选择有效的收款方。');
     const payeeName = requiredText(clean(input.payeeName) || payee?.name, '请填写收款方名称。');
     const reason = requiredText(input.reason, '请填写补录说明。');
-    const fields = cashFields(input, '实付金额', '实际付款日期');
-    const fees = feeFields(input.fee, fields.rateUnits);
-    checkCompanyRange({ ...fields, ...fees });
-    const id = nextId('actual');
-    payments.set(id, {
-      ...fields, ...fees, id, number, reference: number, origin: 'exceptional', payeeId, payeeName,
-      reason, account: clean(input.account), createdBy: getRole(), createdAt: new Date().toISOString(), allocations: [],
-    });
-    return id;
+    const number = requiredText(input.number, '请填写付款流水号。');
+    const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
+    const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
+    if (existingId) return existingId;
+    cashNumber(number, records(), '内部登记编号');
+    return savePayment({ ...record, reference: number, ...(distinctTransaction ? { distinctTransaction } : {}) }, []);
   }
 
   function effectivePayee(record, requestedId) {
@@ -126,7 +139,7 @@ export function createActualPayments({
     }
   }
 
-  function resolveLinks(record, input, amountCents) {
+  function resolveLinks(record, input, amountCents, previous, planned = []) {
     const { type, applicationId, lineId } = input;
     if (!Object.hasOwn(paymentTypes, type)) throw new Error('请选择付款性质。');
     if (Boolean(applicationId) !== Boolean(lineId)) throw new Error('请同时选择付款申请和申请明细。');
@@ -147,7 +160,10 @@ export function createActualPayments({
         line.type !== type || line.saleId !== saleId || line.purchaseId !== purchaseId) {
         throw new Error('付款申请明细须与实际付款的收款方、币种、性质、订单及采购合同一致。');
       }
-      if (amountCents > line.remaining) throw new Error('关联金额超过付款申请明细的剩余可付额度。');
+      const matchesLine = (share) => share.applicationId === application.id && share.lineId === line.id;
+      const released = previous && matchesLine(previous) ? previous.amountCents : 0n;
+      const reserved = sumCents(planned.filter(matchesLine), (share) => share.amountCents);
+      if (amountCents > line.remaining + released - reserved) throw new Error('关联金额超过付款申请明细的剩余可付额度。');
     }
     return { type, saleId, purchaseId, applicationId: applicationId || '', lineId: lineId || '', payeeId };
   }
@@ -157,11 +173,12 @@ export function createActualPayments({
     const record = read(id);
     if (record.origin !== 'exceptional') throw new Error('已按申请登记的实付无需再次分配。');
     const amountCents = decimalUnits(input.amount, 2, '分配金额');
-    if (amountCents > cashBalance(record, record.allocations).amountCents) throw new Error('分配金额超过实付待分配余额。');
+    const current = record.allocations.filter(active);
+    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过实付待分配余额。');
     const edit = activity(getRole, requiredText(input.reason, '请填写关联说明。'));
     const links = resolveLinks(record, input, amountCents);
     checkPurchaseRange(links.purchaseId, amountCents);
-    const slice = cashSlice(record, record.allocations, amountCents);
+    const slice = cashSlice(record, current, amountCents);
     const share = newShare(record, { ...slice, ...links }, edit);
     record.allocations.push(share);
     confirmPayee(record, links.payeeId, edit);
@@ -174,7 +191,7 @@ export function createActualPayments({
     const allocation = allocations().find((item) => item.id === id);
     if (!allocation) throw new Error('找不到实际付款分配。');
     const record = read(allocation.sourceId);
-    if (record.origin !== 'exceptional') throw new Error('该实际付款已经按申请登记。');
+    if (record.origin !== 'exceptional' && !allocation.splitFromId) throw new Error('该实际付款已经按申请登记。');
     if (!input.purchaseId && !input.applicationId) throw new Error('请选择要补充的采购合同或付款申请明细。');
     if (input.applicationId && allocation.applicationId) throw new Error('该分配已关联付款申请，无法重复关联。');
     if (input.purchaseId && allocation.purchaseId && input.purchaseId !== allocation.purchaseId) {
@@ -194,31 +211,72 @@ export function createActualPayments({
     if (links.saleId) touchOrder(links.saleId);
   }
 
+  function splitPaymentAllocation(id, input) {
+    requireOwner();
+    const previous = allocations().find((share) => share.id === id);
+    if (!previous) throw new Error('找不到可拆分的有效实付份额。');
+    if ([...collections.values()].some((item) => item.fundAllocationId === id && active(item))) {
+      throw new Error('该份额有有效结汇归集，请先到对应结汇详情撤销归集，再拆分。');
+    }
+    const record = read(previous.sourceId);
+    const edit = activity(getRole, requiredText(input.reason, '请填写拆分依据。'));
+    if (!Array.isArray(input.portions) || !input.portions.length) throw new Error('请填写至少一个新分配份额。');
+    const planned = [];
+    let payeeId = record.payeeId || record.confirmedPayeeId || '';
+    for (const portion of input.portions) {
+      if ((portion.type && portion.type !== previous.type) || (portion.saleId && portion.saleId !== previous.saleId)) {
+        throw new Error('拆分份额须保留原付款性质和销售订单。');
+      }
+      const amount = decimalUnits(portion.amount, 2, '分配金额');
+      const links = resolveLinks({ ...record, confirmedPayeeId: payeeId }, {
+        ...portion, type: previous.type, saleId: previous.saleId,
+        purchaseId: portion.purchaseId ?? (portion.applicationId ? '' : previous.purchaseId),
+      }, amount, previous, planned);
+      payeeId = links.payeeId;
+      planned.push({ ...cashSlice(previous, planned, amount), ...links, splitFromId: previous.id });
+    }
+    if (cashBalance(previous, planned).amountCents !== 0n) throw new Error('新份额合计须等于原份额本金。');
+    const unchanged = planned.length === 1 && ['purchaseId', 'applicationId', 'lineId'].every((key) =>
+      (planned[0][key] || '') === (previous[key] || ''));
+    if (unchanged) throw new Error('请调整份额或关联手续后再保存。');
+    const byPurchase = Map.groupBy(planned.filter((item) => item.purchaseId), (item) => item.purchaseId);
+    for (const [purchaseId, portions] of byPurchase) checkPurchaseRange(purchaseId, sumCents(portions, (item) => item.amountCents), previous);
+
+    const children = planned.map((portion) => newShare(record, portion, edit));
+    previous.status = 'reversed';
+    previous.reversal = edit;
+    record.allocations.push(...children);
+    confirmPayee(record, payeeId, edit);
+    if (previous.saleId) touchOrder(previous.saleId);
+    return children.map(({ id: childId }) => childId);
+  }
+
   function applicationRecords(applicationId) {
-    // Application detail keeps its existing per-line view of the cash applied
-    // here. An exceptional bank payment can contribute to multiple applications.
-    return records().filter((record) => record.origin === 'approved' || getRole() === 'owner').flatMap((record) => {
-      const applied = record.allocations.filter((item) => item.applicationId === applicationId);
+    return records().flatMap((record) => {
+      const current = record.allocations.filter(active);
+      const applied = current.filter((item) => item.applicationId === applicationId);
       if (!applied.length) return [];
-      const normal = record.origin === 'approved';
+      const feeNotAllocated = record.origin === 'exceptional' || record.applicationId !== applicationId || applied.length !== current.length;
+      const originalAccessible = getRole() === 'owner' || !feeNotAllocated;
       return [{
         ...moneyFields({
           ...record, amountCents: sumCents(applied, (item) => item.amountCents),
           cnyCents: sumCents(applied, (item) => item.cnyCents),
         }),
-        id: record.id, date: record.date, reference: record.reference, createdBy: record.createdBy,
-        fee: normal ? toAmount(record.feeCents) : 0,
-        feeCnyAmount: normal ? toAmount(record.feeCnyCents) : 0,
-        account: normal ? record.account : '', notes: normal ? record.notes : '',
-        attachments: normal ? copyAttachments(record) : [],
+        id: record.id, date: record.date, originalAccessible, feeNotAllocated,
+        attachments: originalAccessible ? copyAttachments(record) : [],
+        ...(originalAccessible ? {
+          number: record.number, reference: record.bankReference ?? record.reference, createdBy: record.createdBy,
+          fee: toAmount(record.feeCents), feeCnyAmount: toAmount(record.feeCnyCents), account: record.account, notes: record.notes ?? '',
+        } : {}),
         allocations: applied.map((item) => ({ lineId: item.lineId, amount: toAmount(item.amountCents), cnyAmount: toAmount(item.cnyCents) })),
       }];
     });
   }
 
   return {
-    read, records, allocations, addApprovedPayment, applicationRecords,
+    read, records, allocations, allAllocations, addApprovedPayment, applicationRecords,
     usesParty: (id) => records().some((record) => record.payeeId === id || record.confirmedPayeeId === id),
-    mutations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation },
+    mutations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation, splitPaymentAllocation },
   };
 }

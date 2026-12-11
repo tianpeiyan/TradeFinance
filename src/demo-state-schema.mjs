@@ -150,12 +150,13 @@ const range = record({ start: cents, end: cents });
 const slice = { ...cash, ranges: array(range), sourceId: nonempty, status: activeStatus, reversal: optional(activity) };
 const allocation = record({
   ...slice, id: nonempty, kind: fundKind, saleId: text,
+  customerId: optional(nonempty), splitFromId: optional(nonempty),
   type: optional(paymentType), purchaseId: optional(text), applicationId: optional(text),
   lineId: optional(text), payeeId: optional(text), history: array(activity),
 });
 const sourceType = oneOf('sale', 'shipment');
 const readSettlementSource = record({
-  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'direct', 'sale', 'notice'),
+  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
   ...Object.fromEntries([
     'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
     'receivableNumber', 'number', 'purpose', 'reason', 'message',
@@ -170,6 +171,7 @@ function settlementSource(value, path) {
     nonempty(row.message, path + '.message');
     return row;
   }
+  if (row.kind === 'shipment' || row.kind === 'receivable-draft') nonempty(row.message, path + '.message');
   nonempty(row.sourceId, path + '.sourceId');
   nonempty(row.number, path + '.number');
   if (row.kind !== 'sale' && (row.amount === undefined || row.cnyAmount === undefined || !row.currency)) {
@@ -215,6 +217,8 @@ export const tableSchemas = {
     ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
     reason: optional(nonempty), notes: optional(text), applicationId: optional(nonempty),
     confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
+    bankReference: optional(text), submissionId: optional(nonempty),
+    distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
   }),
   shipments: record({
     ...cashDoc, saleId: nonempty, customerId: nonempty, description: nonempty,
@@ -231,6 +235,7 @@ export const tableSchemas = {
   }),
   receipts: record({
     ...cashDoc, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
+    claim: optional(record({ customerId: nonempty, reason: nonempty, role, date: timestamp })),
   }),
   collections: record({
     ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,

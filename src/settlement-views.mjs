@@ -41,21 +41,29 @@ function sourceRows(doc) {
       e(source.reason || '实际退税到账')}</td></tr>`);
 }
 
-function unresolvedRows(doc) {
-  return doc.unresolved.map((item) => `<tr>
-    <th scope="row">${sourceLink(item)}</th><td>${e(item.message || (kindLabel(item) + (item.purpose ? ' · ' + item.purpose : '')))}</td>
+const coverageRoutes = { shipment: 'shipping', 'receivable-draft': 'receivables' };
+
+function unresolvedRows(items) {
+  return items.map((item) => `<tr>
+    <th scope="row">${coverageRoutes[item.kind]
+      ? recordLink(coverageRoutes[item.kind], item.sourceId, item.number) : sourceLink(item)}</th>
+    <td>${e(item.message || (kindLabel(item) + (item.purpose ? ' · ' + item.purpose : '')))}</td>
     <td class="number">${item.amount == null ? '—' : native(item)}</td>
     <td class="number">${item.cnyAmount == null ? '—' : money(item.cnyAmount)}</td></tr>`);
 }
 
-export function settlementBreakdown(doc) {
+function unresolvedTable(items, emptyTitle, emptyHint) {
+  return table(['关联单据', '待处理事项', '原币金额', '折合人民币'], unresolvedRows(items), emptyTitle, emptyHint);
+}
+
+export function settlementBreakdown(doc, historical = false) {
   return cashSection(panel('本次资金来源', '从流水号打开水单、实付或退税；正式归集另链接到对应结汇单。', table(
     ['原始记录', '资金分类', '实际资金日期', '本次纳入原币', '折合人民币', '纳入依据'], sourceRows(doc),
     '本次暂无纳入资金', '可先核对结汇归集，或选择有依据的未归集款项。',
-  ))) + cashSection(panel('未结事项', doc.unresolved.length ? '可保存阶段性结果，以下事项仍待处理。' : '当前提取范围内暂无待处理事项。', table(
-    ['关联单据', '待处理事项', '原币金额', '折合人民币'], unresolvedRows(doc),
-    '暂无未结事项', '已核对本订单的已确认应收、采购和已批准费用待付。',
-  )));
+  ))) + cashSection(panel(historical ? '保存时的未结事项' : '未结事项',
+    historical ? '保留本版保存时的待办及依据。' : '可保存阶段性结果，继续处理待核对的来源。',
+    unresolvedTable(doc.unresolved, historical ? '本版未记录待办' : '暂无未结事项',
+      historical ? '' : '已核对本订单的交付覆盖、已确认应收、采购和已批准费用待付。')));
 }
 
 function uncollectedChoices(doc) {
@@ -124,11 +132,15 @@ export function settlementDetails(session, doc) {
   const sale = session.getSale(doc.saleId);
   const versions = session.listSettlements(sale.id);
   const latest = versions.at(-1);
+  const coverage = doc.status === 'stale' ? session.getSettlementCoverage(doc.saleId) : [];
+  const review = coverage.length ? cashSection(panel('当前交付待核对',
+    '核对单据后可重新提取结算。下列金额为关联单据金额。',
+    unresolvedTable(coverage))) : '';
   return back + heading('结算详情', doc.number, action('重新提取', 'refresh-settlement', doc.saleId, 'primary')) +
     `<div class="cash-record-context">销售订单 ${recordLink('sales', sale.id, doc.saleNumber)} <span class="badge draft">第 ${doc.version} 版 · ${doc.id === latest.id ? '最新' : '历史'}</span>
       ${settlementStatus(doc)}<span class="muted">${e(doc.date)} · ${roles[doc.savedBy]}于 ${dateTime(doc.savedAt)} 保存</span></div>` +
     (doc.status === 'stale' ? '<p class="approval-note">来源已变化，当前显示保存时的金额及依据。可重新提取并保存新版本。</p>' : '') +
-    settlementSummary(doc, true) + settlementBreakdown(doc) +
+    settlementSummary(doc, true) + review + settlementBreakdown(doc, doc.status === 'stale') +
     cashSection(panel('保存时的待归集资金', '包含本次显式选择和仍未纳入的资金，纳入依据见本次资金来源。', table(
       ['原始记录', '类型', '当时的原币待归集', '折合人民币'], doc.uncollectedSources.map((item) => `<tr>
         <th scope="row">${sourceLink(item)}</th><td>${kindLabel(item)}</td><td class="number">${native(item)}</td>

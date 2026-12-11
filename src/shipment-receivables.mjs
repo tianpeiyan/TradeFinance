@@ -84,6 +84,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
       createdBy: getRole(), createdAt: new Date().toISOString(), id: nextId('shipment'),
     };
     shipments.set(doc.id, doc);
+    touchOrder(doc.saleId);
     return doc.id;
   }
 
@@ -113,6 +114,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     return shipmentIds.map((id) => {
       const doc = read(shipments, id, '出运单');
       if (doc.saleId !== sale.id) throw new Error('结汇来源必须关联同一销售订单。');
+      if (doc.customerId !== sale.customerId) throw new Error('出运客户与销售客户不一致，请核对单据主体。');
       return {
         id: doc.id, type: 'shipment', number: doc.number, currency: doc.currency, date: doc.date,
         rate: rateNumber(doc.rateUnits), amountCents: doc.amountCents,
@@ -164,6 +166,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
       createdAt: previous?.createdAt ?? new Date().toISOString(),
     };
     receivables.set(doc.id, doc);
+    touchOrder(doc.saleId);
     return doc.id;
   }
 
@@ -183,11 +186,12 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     requireOwner();
     const doc = read(receivables, id, '结汇单');
     if (doc.status !== 'draft') throw new Error('只有结汇草稿可以确认。');
+    if (doc.customerId !== readSale(doc.saleId).customerId) throw new Error('结汇客户已变更，请重新核对并保存结汇草稿。');
 
     // Recheck current confirmed coverage, including direct use of the whole sale.
     if (references(doc, id).confirmedOverlap) throw new Error('已有已确认结汇覆盖本单来源，请核对后调整草稿。');
+    const [source] = sourceAmounts(doc);
     if (doc.sourceType === 'sale') {
-      const [source] = sourceAmounts(doc);
       const previous = doc.sources[0];
       if (source.amountCents !== previous.amountCents || source.currency !== previous.currency || source.rate !== previous.rate) {
         throw new Error('销售合同金额或汇率已变更，请重新核对并保存结汇草稿。');
@@ -200,10 +204,34 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     touchOrder(doc.saleId);
   }
 
+  function coverageIssues(saleId) {
+    const related = [...receivables.values()].filter((doc) => doc.saleId === saleId);
+    const confirmed = related.filter((doc) => doc.status === 'confirmed');
+    const coversSale = confirmed.some((doc) => doc.sourceType === 'sale');
+    const coveredShipments = new Set(confirmed.flatMap((doc) => doc.shipmentIds));
+    const uncovered = coversSale ? [] : [...shipments.values()].filter((doc) =>
+      doc.saleId === saleId && !coveredShipments.has(doc.id));
+    const issue = (doc, kind, message) => ({
+      kind, sourceId: doc.id, number: doc.number, currency: doc.currency,
+      amount: toAmount(doc.amountCents), cnyAmount: toAmount(doc.cnyCents), message,
+    });
+    return [
+      ...uncovered.map((doc) => issue(doc, 'shipment', '出运尚无已确认结汇覆盖。')),
+      ...related.filter((doc) => doc.status === 'draft').map((doc) =>
+        issue(doc, 'receivable-draft', '结汇草稿待确认。')),
+    ];
+  }
+
   return {
     readReceivable: (id) => read(receivables, id, '结汇单'),
+    checkSaleCustomerChange(id) {
+      if ([...shipments.values()].some((doc) => doc.saleId === id) || [...receivables.values()].some((doc) => doc.saleId === id)) {
+        throw new Error('订单已有出运或结汇单（含草稿），请保留原客户，或为新客户另建销售订单。');
+      }
+    },
     confirmedReceivables: (saleId) => [...receivables.values()].filter((doc) =>
       doc.status === 'confirmed' && (!saleId || doc.saleId === saleId)),
+    coverageIssues,
     financials(saleId) {
       return { shippedAmount: toAmount(shippedCents(saleId)), receivableAmount: toAmount(receivableCents(saleId)) };
     },
