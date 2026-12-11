@@ -158,9 +158,11 @@ export function createSession() {
   }
 
   function transition(sale, status, reason = '') {
+    const entry = { status, role: currentRole, date: new Date().toISOString(), reason };
     sale.status = status;
     sale.rejectionReason = reason;
-    sale.history.push({ status, role: currentRole, date: new Date().toISOString(), reason });
+    sale.history.push(entry);
+    return entry;
   }
 
   function saveSale(input, id, submit) {

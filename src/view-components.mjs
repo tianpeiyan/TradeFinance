@@ -5,13 +5,28 @@ export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch
 export const e = escapeHtml;
 export const text = (value) => e(value || '—');
 export const money = (amount, currency = 'CNY') => new Intl.NumberFormat('zh-CN', { style: 'currency', currency }).format(amount);
-const time = (value) => new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', hour12: false })
+export const dateTime = (value) => new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', hour12: false })
   .format(new Date(value));
 export const orderLink = (sale) => `<a class="record-link" href="#/sales/${sale.id}">${e(sale.number)}</a>`;
 export const badge = (status) => `<span class="badge ${status}">${saleStatuses[status]}</span>`;
 const selected = (value, current) => value === current ? ' selected' : '';
 export const action = (title, name, id, style = 'secondary') =>
   `<button class="button ${style}" type="button" data-action="${name}"${id ? ` data-id="${id}"` : ''}>${title}</button>`;
+
+export function requiredLabel(label, required = true) {
+  return `<span><span class="field-name">${label}</span><span class="required-marker" aria-hidden="true"${required ? '' : ' hidden'}></span></span>`;
+}
+
+export function filterActions() {
+  return `<button type="submit" class="button secondary">查询</button>${action('清除筛选', 'clear-filters', null, 'quiet')}`;
+}
+
+export const filterResults = (content) => `<div data-filter-results>${content}</div>`;
+
+export function rejectionNotice(doc) {
+  return doc.status === 'rejected' && doc.rejectionReason
+    ? `<div class="rejection-note"><strong>上次驳回原因</strong><p>${e(doc.rejectionReason)}</p></div>` : '';
+}
 
 export function options(entries, current) {
   return entries.map(([value, title]) =>
@@ -67,21 +82,24 @@ export function contractAttachments(doc, record) {
 export function history(sale) {
   if (!sale.history.length) return '<p class="muted">尚未提交审批。</p>';
   return `<ol class="history">${sale.history.map((entry) => `
-    <li>${badge(entry.status)} <strong>${roles[entry.role]}</strong> <time datetime="${e(entry.date)}">${time(entry.date)}</time>
+    <li>${badge(entry.status)} <strong>${roles[entry.role]}</strong> <time datetime="${e(entry.date)}">${dateTime(entry.date)}</time>
       ${entry.reason ? `<p>驳回原因：${e(entry.reason)}</p>` : ''}
     </li>`).join('')}</ol>`;
 }
 
-export function approvalForm(doc) {
+export function approvalForm(doc, purchaseBlock = '') {
   return `<form data-form="review-document" data-id="${doc.id}">
+    ${purchaseBlock ? `<p class="approval-note" id="purchase-approval-block">${e(purchaseBlock)}。可先处理销售审批，或说明理由后提前采购。</p>` : ''}
     <div data-rejection hidden>
-      <label>驳回原因<textarea name="reason" rows="3" maxlength="500"></textarea></label>
+      <div class="field"><label for="rejection-reason">${requiredLabel('驳回原因')}</label>
+        <textarea id="rejection-reason" name="reason" rows="3" maxlength="500"></textarea></div>
     </div>
     <p class="form-error" role="alert" hidden></p>
     <div class="dialog-actions">
       ${action('取消', 'close-dialog', null, 'quiet')}
       <span data-decision>${action('驳回', 'show-rejection', null, 'danger')}
-        <button class="button primary" type="submit" name="intent" value="approve">通过</button></span>
+        ${purchaseBlock ? action('提前采购', 'open-early-purchase', doc.id, 'secondary') : ''}
+        <button class="button primary" type="submit" name="intent" value="approve"${purchaseBlock ? ' disabled aria-describedby="purchase-approval-block"' : ''}>通过</button></span>
       <button class="button danger solid" data-confirm-rejection hidden type="submit" name="intent" value="reject">确认驳回</button>
     </div>
   </form>`;

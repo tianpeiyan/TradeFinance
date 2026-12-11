@@ -4,6 +4,7 @@ import { createShippingUi } from './shipping-ui.mjs';
 import { paymentDetails, paymentsPage, procurementReview, purchaseDetails, purchasingPage } from './purchasing-views.mjs';
 import { createPurchasingUi } from './purchasing-ui.mjs';
 import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
+import { refreshFieldError, setFieldRequired, validateForm } from './form-validation.mjs';
 import {
   customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
   orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, upcoming, workbench,
@@ -13,8 +14,8 @@ const session = createSession();
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 
-let notice = '';
 let filters = {};
+let filterTimer;
 let returnToSale = false;
 
 const detailPages = {
@@ -45,7 +46,7 @@ function nameForCustomer(id) {
   return session.listCustomers().find((customer) => customer.id === id)?.name ?? '—';
 }
 
-function render() {
+function render({ refreshResults = false } = {}) {
   const route = routeFromHash();
   const target = '#/' + route.page + (route.id ? '/' + route.id : '');
   if (location.hash !== target) history.replaceState(null, '', target);
@@ -82,8 +83,26 @@ function render() {
     default:
       html = upcoming(moduleInfo[route.page]);
   }
-  app.innerHTML = shell(session, route, html, notice);
+  if (refreshResults) {
+    const view = document.createElement('template');
+    view.innerHTML = html;
+    app.querySelector('[data-filter-results]').replaceWith(view.content.querySelector('[data-filter-results]'));
+    return;
+  }
+  app.innerHTML = shell(session, route, html);
   document.title = route.title + ' · 外贸财务';
+}
+
+function applyFilters(form, delay = 0) {
+  const page = form.dataset.form.slice('filter-'.length);
+  const { query = '', ...fields } = Object.fromEntries(new FormData(form));
+  filters[page] = { ...fields, query: query.trim() };
+  clearTimeout(filterTimer);
+  const refresh = () => {
+    if (form.isConnected && routeFromHash().page === page) render({ refreshResults: true });
+  };
+  if (delay) filterTimer = setTimeout(refresh, delay);
+  else refresh();
 }
 
 function openDialog(title, content) {
@@ -91,8 +110,13 @@ function openDialog(title, content) {
     <h2 id="dialog-title">${escapeHtml(title)}</h2>
     <button type="button" data-action="close-dialog" class="icon-button" aria-label="关闭窗口">×</button>
   </header><div class="dialog-body">${content}</div>`;
+  const form = dialog.querySelector('form[data-form]');
+  if (form) form.noValidate = true;
   if (!dialog.open) dialog.showModal();
-  else (dialog.querySelector('[autofocus]') ?? dialog.querySelector('button')).focus();
+  else {
+    dialog.scrollTop = 0;
+    (dialog.querySelector('[autofocus]') ?? dialog.querySelector('button')).focus();
+  }
 }
 
 function closeDialog() {
@@ -136,8 +160,10 @@ function openReview(id) {
 
 function showRejectionField() {
   const field = dialog.querySelector('[data-rejection]');
+  const decision = dialog.querySelector('[data-decision]');
   field.hidden = false;
-  dialog.querySelector('[data-decision]').hidden = true;
+  decision.hidden = true;
+  decision.querySelector('[value="approve"]').disabled = true;
   dialog.querySelector('[data-confirm-rejection]').hidden = false;
   const reason = field.querySelector('textarea');
   reason.required = true;
@@ -160,10 +186,14 @@ function downloadAttachment({ id, index, record }) {
 
 function finish(message, page) {
   closeDialog();
-  notice = message;
   if (page) history.pushState(null, '', '#/' + page);
   render();
   document.querySelector('main').focus();
+  const notice = app.querySelector('[data-notice]');
+  requestAnimationFrame(() => {
+    notice.textContent = message;
+    setTimeout(() => { notice.textContent = ''; }, 3_500);
+  });
 }
 
 function saveCustomer(form, input) {
@@ -236,7 +266,8 @@ function saveSale(form, data, intent) {
 function reviewDocument(id, intent, reason) {
   const type = typeFor(id);
   if (intent === 'reject') type.reject(id, reason);
-  else type.approve(id);
+  else if (intent === 'approve') type.approve(id);
+  else return;
   finish(intent === 'reject' ? '申请已驳回，申请人可查看原因。' : '审批通过。');
 }
 
@@ -281,10 +312,9 @@ const actions = {
   'show-rejection': showRejectionField,
   'close-dialog': closeDialog,
   'download': (button) => downloadAttachment(button.dataset),
-  'clear-filters'() {
-    delete filters[routeFromHash().page];
-    render();
-    document.querySelector('.filters input')?.focus();
+  'clear-filters'(button) {
+    for (const control of button.form.querySelectorAll('input, select')) control.value = '';
+    applyFilters(button.form);
   },
 };
 
@@ -303,10 +333,13 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('[data-role]')) {
     closeDialog();
     session.setRole(event.target.value);
-    notice = '';
     filters = {};
     render();
     document.querySelector('[data-role]').focus();
+  }
+  if (event.target.form?.matches('.filters') && event.target.matches('select, input[type="date"]')) {
+    applyFilters(event.target.form);
+    return;
   }
   if (event.target.matches('[data-currency]')) {
     const rate = event.target.form.elements.rate;
@@ -319,30 +352,43 @@ document.addEventListener('change', (event) => {
   shipping.change(event.target);
 });
 
+document.addEventListener('input', ({ target }) => {
+  if (target.matches('.filters input[type="search"]')) applyFilters(target.form, 180);
+});
+
 dialog.addEventListener('input', ({ target }) => {
   procurement.input(target);
   shipping.input(target);
   const form = target.form;
-  if (form?.dataset.form !== 'save-sale') return;
-  if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
-  if (target.name === 'amount' || target.closest('[data-sale-item]')) updateItemSummary(form);
+  if (form?.dataset.form === 'save-sale') {
+    if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
+    const row = target.closest('[data-sale-item]');
+    if (row) {
+      const fields = Array.from(row.querySelectorAll('input'));
+      const required = fields.some((field) => field.value.trim());
+      for (const field of fields) setFieldRequired(field, required);
+    }
+    if (target.name === 'amount' || row) updateItemSummary(form);
+  }
+  refreshFieldError(target);
 });
+
+dialog.addEventListener('change', ({ target }) => refreshFieldError(target));
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
-  const data = new FormData(form);
-  const intent = event.submitter?.value;
-
-  if (form.dataset.form.startsWith('filter-')) {
-    const page = form.dataset.form.slice('filter-'.length);
-    filters[page] = { ...Object.fromEntries(data), query: data.get('query')?.trim() ?? '' };
-    render();
-    document.querySelector('.filters input').focus();
+  if (form.matches('.filters')) {
+    applyFilters(form);
     return;
   }
 
+  const message = form.querySelector('.form-error');
+  message.hidden = true;
+  if (!validateForm(form)) return;
+  const data = new FormData(form);
+  const intent = event.submitter?.value;
   try {
     switch (form.dataset.form) {
       case 'save-customer':
@@ -358,7 +404,6 @@ document.addEventListener('submit', (event) => {
         documentForms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
-    const message = form.querySelector('.form-error');
     message.textContent = error.message;
     message.hidden = false;
   }
@@ -371,7 +416,6 @@ dialog.addEventListener('cancel', (event) => {
 
 window.addEventListener('hashchange', () => {
   closeDialog();
-  notice = '';
   render();
   document.querySelector('main').focus();
 });

@@ -1,7 +1,9 @@
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
+import { setFieldRequired, showFieldError } from './form-validation.mjs';
 import { purchaseDeposit } from './purchase-payment.mjs';
 import {
-  actualPaymentForm, eligiblePurchases, paymentForm, paymentLineForm, purchaseForm, purchasingContext,
+  actualPaymentForm, earlyPurchaseForm, eligiblePurchases, paymentForm, paymentLineForm, purchaseForm,
+  purchaseSaleStatus, purchasingContext,
 } from './purchasing-views.mjs';
 import { money, options } from './view-components.mjs';
 
@@ -60,7 +62,7 @@ function showLineSource(row) {
     const select = group.querySelector('select');
     group.hidden = !active;
     select.disabled = !active;
-    select.required = active;
+    setFieldRequired(select, active);
   }
 }
 
@@ -145,6 +147,12 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       'new-payment-for-sale': ({ dataset }) => openPayment({ saleId: dataset.id }),
       'new-payment-for-purchase': ({ dataset }) => openPayment({ purchaseId: dataset.id }),
       'edit-payment': ({ dataset }) => openPayment({ id: dataset.id }),
+      'open-early-purchase'({ dataset }) {
+        const doc = session.getPurchase(dataset.id);
+        if (doc.reviewable && doc.saleStatus !== 'approved') {
+          openDialog('提前采购', earlyPurchaseForm(doc, purchasingContext(session)));
+        }
+      },
       'record-payment'({ dataset }) {
         const doc = session.getPaymentApplication(dataset.id);
         if (session.role === 'owner' && doc.status === 'approved' && doc.remainingAmount > 0) {
@@ -174,11 +182,14 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       const form = target.form;
       if (form?.dataset.form === 'save-purchase') {
         if (target.name === 'depositBasis') updateDeposit(form);
-        if (target.name === 'saleId' && target.value) {
-          const sale = session.getSale(target.value);
-          form.elements.currency.value = sale.currency;
-          form.elements.rate.value = sale.rate;
-          form.elements.rate.readOnly = sale.currency === 'CNY';
+        if (target.name === 'saleId') {
+          const sale = target.value ? session.getSale(target.value) : null;
+          form.querySelector('[data-testid="purchase-upstream-status"]').innerHTML = purchaseSaleStatus(sale?.status);
+          if (sale) {
+            form.elements.currency.value = sale.currency;
+            form.elements.rate.value = sale.rate;
+            form.elements.rate.readOnly = sale.currency === 'CNY';
+          }
         }
       }
       if (form?.dataset.form !== 'save-payment') return;
@@ -203,6 +214,10 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     },
 
     forms: {
+      'approve-early-purchase'(form, data) {
+        session.approvePurchase(form.dataset.id, { allowUnapprovedSale: true, reason: data.get('reason') });
+        finish('提前采购已确认。');
+      },
       'save-purchase'(form, data, intent) {
         const { id, sourceSale } = form.dataset;
         const previous = id ? session.getPurchase(id) : undefined;
@@ -211,6 +226,10 @@ export function createPurchasingUi(session, { openDialog, finish }) {
           attachments: filesFor(form, data, previous),
         };
         const submit = intent === 'submit';
+        if (submit && !input.attachments.length) {
+          showFieldError(form.elements.attachments, '请添加采购合同附件。');
+          return;
+        }
         if (id) session.updatePurchase(id, input, { submit });
         else session.createPurchase(input, { submit });
         finish(submit ? '采购合同已提交审批。' : '采购合同已保存。', id ? 'purchasing/' + id : sourceSale ? 'sales/' + sourceSale : 'purchasing');

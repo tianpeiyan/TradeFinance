@@ -5,6 +5,7 @@ import {
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
 export const paymentStatuses = Object.freeze({ unpaid: '未付', partial: '部分已付', paid: '已付' });
+export const unapprovedSaleMessage = '关联销售订单尚未通过审批';
 const unpaidBalance = (amount, paid) => amount > paid ? amount - paid : 0n;
 const copyHistory = (doc) => doc.history.map((entry) => ({ ...entry }));
 const rateNumber = (units) => Number(units) / Number(rateScale);
@@ -130,14 +131,33 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
       purchase.status === 'approved' && (!saleId || purchase.saleId === saleId) ? purchase.cnyCents : 0n);
   }
 
-  function review(documents, id, status, reason) {
+  function pendingDocument(documents, id) {
     requireOwner();
     const doc = read(documents, id, '申请单据');
     if (doc.status !== 'pending') throw new Error('只有待审批单据可以处理。');
-    if (status === 'approved' && documents === purchases) {
-      withinRange(approvedPurchases() + doc.cnyCents, '有效采购合同总额超出可统计范围。');
+    return doc;
+  }
+
+  function approvePurchase(id, options) {
+    const purchase = pendingDocument(purchases, id);
+    const saleStatus = readSale(purchase.saleId).status;
+    const early = options?.allowUnapprovedSale === true;
+    if (!early && saleStatus !== 'approved') throw new Error(unapprovedSaleMessage + '。');
+    if (early && saleStatus === 'approved') throw new Error('关联销售订单已通过审批，请使用普通通过。');
+    const reason = early ? requiredText(options.reason, '请填写提前采购原因。') : '';
+    withinRange(approvedPurchases() + purchase.cnyCents, '有效采购合同总额超出可统计范围。');
+
+    const approval = transition(purchase, 'approved');
+    if (early) {
+      purchase.approvalException = {
+        reason, approvedBy: approval.role, approvedAt: approval.date, saleStatusAtApproval: saleStatus,
+      };
     }
-    transition(doc, status, status === 'rejected' ? requiredText(reason, '请填写驳回原因。') : '');
+  }
+
+  function reject(documents, id, reason) {
+    const doc = pendingDocument(documents, id);
+    transition(doc, 'rejected', requiredText(reason, '请填写驳回原因。'));
   }
 
   function purchaseFields(input, id) {
@@ -217,10 +237,12 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
   }
 
   function purchaseSnapshot(purchase) {
-    const { amountCents, cnyCents, rateUnits, ...fields } = purchase;
+    const { amountCents, cnyCents, rateUnits, approvalException, ...fields } = purchase;
     const { requested, occupied, paid } = purchaseAmounts(purchase);
     return {
       ...fields, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits),
+      saleStatus: readSale(purchase.saleId).status,
+      approvalException: approvalException ? { ...approvalException } : null,
       attachments: [...purchase.attachments], history: copyHistory(purchase),
       editable: canEdit(purchase), reviewable: reviewable(purchase),
       payableAmount: purchase.status === 'approved' ? toAmount(amountCents) : 0,
@@ -336,15 +358,17 @@ export function createPurchasing({ getRole, requireOwner, readSale, getCustomer,
       createPurchase: (input, { submit = false } = {}) => save(purchases, input, undefined, submit, purchaseFields),
       updatePurchase: (id, input, { submit = false } = {}) => save(purchases, input, id, submit, purchaseFields),
       submitPurchase: (id) => submit(read(purchases, id, '采购合同')),
-      approvePurchase: (id) => review(purchases, id, 'approved'),
-      rejectPurchase: (id, reason) => review(purchases, id, 'rejected', reason),
+      approvePurchase,
+      rejectPurchase: (id, reason) => reject(purchases, id, reason),
       getPurchase: (id) => purchaseSnapshot(read(purchases, id, '采购合同')),
       listPurchases: () => [...purchases.values()].filter(canRead).map(purchaseSnapshot),
       createPaymentApplication: (input, { submit = false } = {}) => save(applications, input, undefined, submit, paymentFields),
       updatePaymentApplication: (id, input, { submit = false } = {}) => save(applications, input, id, submit, paymentFields),
       submitPaymentApplication: (id) => submit(read(applications, id, '付款申请')),
-      approvePaymentApplication: (id) => review(applications, id, 'approved'),
-      rejectPaymentApplication: (id, reason) => review(applications, id, 'rejected', reason),
+      approvePaymentApplication(id) {
+        transition(pendingDocument(applications, id), 'approved');
+      },
+      rejectPaymentApplication: (id, reason) => reject(applications, id, reason),
       getPaymentApplication: (id) => applicationSnapshot(read(applications, id, '付款申请')),
       listPaymentApplications: () => [...applications.values()].filter(canRead).map(applicationSnapshot),
       getPurchaseProjection: purchaseProjection,
