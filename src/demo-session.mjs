@@ -4,6 +4,7 @@ import { createShipping } from './shipment-receivables.mjs';
 import { createCashLedger } from './cash-ledger.mjs';
 import { createSettlements } from './cash-settlement.mjs';
 import { dateRange } from './cash-values.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 import { createDemoStorage } from './demo-storage.mjs';
 import { decodeDemoState, encodeDemoState, tableNames } from './demo-state.mjs';
 import { buildTeachingScenario, listTeachingScenarios, teachingSelection } from './teaching-scenarios.mjs';
@@ -223,7 +224,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   }
 
   function capture() {
-    return structuredClone({ nextId, scenario, tables });
+    return copyBusinessData({ nextId, scenario, tables });
   }
 
   function replace(candidate) {

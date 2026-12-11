@@ -1,5 +1,6 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 
 const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
 const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
@@ -37,7 +38,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const { amountCents, cnyCents, rateUnits, allocations, ...other } = record;
     const balance = cashBalance(record, allocations.filter(active));
     return {
-      ...structuredClone(other), ...moneyFields({ ...record, amountCents, cnyCents, rateUnits }),
+      ...copyBusinessData(other), ...moneyFields({ ...record, amountCents, cnyCents, rateUnits }),
       allocatedAmount: toAmount(amountCents - balance.amountCents),
       unallocatedAmount: toAmount(balance.amountCents), unallocatedCnyAmount: toAmount(balance.cnyCents),
       allocations: allocations.map(allocationSnapshot),
@@ -62,7 +63,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function taxSnapshot(item) {
     const { amountCents, cnyCents, rateUnits, ...fields } = item;
-    return { ...structuredClone(fields), ...moneyFields({ ...item, amountCents, cnyCents, rateUnits }) };
+    return { ...copyBusinessData(fields), ...moneyFields({ ...item, amountCents, cnyCents, rateUnits }) };
   }
 
   function checkIncomeRange(cnyCents) {

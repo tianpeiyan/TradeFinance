@@ -1,5 +1,6 @@
 import { checkedDate, clean, decimalUnits, requiredText, roundRatio, sumCents, toAmount, withinRange } from './money.mjs';
 import { cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 
 function signedAmount(input, label) {
   const amount = clean(input);
@@ -112,7 +113,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
   }
 
   function snapshot(saved) {
-    return structuredClone({ ...saved, status: saved.sourceRevision === sourceRevision(saved.saleId) ? 'saved' : 'stale' });
+    return copyBusinessData({ ...saved, status: saved.sourceRevision === sourceRevision(saved.saleId) ? 'saved' : 'stale' });
   }
 
   function saveSettlement(saleId, input) {
