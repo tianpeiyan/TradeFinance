@@ -2,6 +2,7 @@ import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, with
 import { active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, moneyFields } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
+import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
 
 const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
 const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
@@ -126,13 +127,14 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   }
 
   function receivableBalance(doc, applied = collectedAt(doc.id)) {
+    const { amountCents, cnyCents } = effectiveReceivableAmounts(doc);
     const income = applied.filter((item) => item.kind === 'receipt');
     const received = sumCents(income, (item) => item.amountCents);
     const receivedCny = cnyTotal(income);
     const expectedCny = toCnyCents(received, doc.rateUnits);
     return {
-      received, receivedCny, outstanding: doc.amountCents - received,
-      outstandingCny: doc.cnyCents - expectedCny, exchangeDifference: receivedCny - expectedCny,
+      amountCents, cnyCents, received, receivedCny, outstanding: amountCents - received,
+      outstandingCny: cnyCents - expectedCny, exchangeDifference: receivedCny - expectedCny,
       paymentCny: cnyTotal(applied.filter((item) => item.kind === 'payment')),
     };
   }
@@ -265,9 +267,9 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const doc = shipping.readReceivable(id);
     const balance = receivableBalance(doc);
     return {
-      currency: doc.currency, receivableAmount: toAmount(doc.amountCents), receivedAmount: toAmount(balance.received),
+      currency: doc.currency, receivableAmount: toAmount(balance.amountCents), receivedAmount: toAmount(balance.received),
       outstandingAmount: toAmount(balance.outstanding), receivedCnyAmount: toAmount(balance.receivedCny),
-      receivableCnyAmount: toAmount(doc.cnyCents), exchangeDifferenceCny: toAmount(balance.exchangeDifference),
+      receivableCnyAmount: toAmount(balance.cnyCents), exchangeDifferenceCny: toAmount(balance.exchangeDifference),
       paymentCnyAmount: toAmount(balance.paymentCny),
     };
   }

@@ -251,6 +251,7 @@ function finish(message, page, clearFilters) {
 
 function finishReplacement(message) {
   settlement.reset();
+  shipping.resetAdjustmentForms();
   clearTimeout(filterTimer);
   filters = {};
   finish(message, 'workbench');
@@ -332,7 +333,7 @@ function reviewDocument(id, intent, reason) {
 }
 
 const procurement = createPurchasingUi(session, { openDialog, finish });
-const shipping = createShippingUi(session, { dialog, openDialog, finish });
+const shipping = createShippingUi(session, { dialog, openDialog, finish, downloadFile });
 const cash = createCashUi(session, { dialog, openDialog, finish });
 const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
 const demo = createDemoUi(session, { openDialog, downloadFile, finishReplacement });
@@ -396,7 +397,7 @@ document.addEventListener('click', (event) => {
     closeDialog();
     if (link.hash !== location.hash) history.pushState(null, '', link.hash);
     render();
-    document.querySelector('main').focus();
+    (document.getElementById(link.dataset.focusId) ?? document.querySelector('main')).focus();
     return;
   }
 
@@ -407,6 +408,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('change', (event) => {
   if (event.target.matches('[data-role]')) {
     closeDialog();
+    shipping.resetAdjustmentForms();
     session.setRole(event.target.value);
     filters = {};
     render();

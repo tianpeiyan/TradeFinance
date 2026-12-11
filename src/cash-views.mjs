@@ -74,10 +74,14 @@ export function receiptDetails(session, doc) {
     const note = share.status !== 'active' ? '' : !doc.customerId ? '暂定分配 · 待认领' : sale.status !== 'approved' ? '订单待通过审批'
       : !hasTarget ? '预收 · 待确认结汇' : share.uncollectedAmount ? '含待归集余额' : '已正式归集';
     const oldParty = share.status === 'reversed' && share.customerId ? customers.get(share.customerId) : null;
+    const pendingBalance = doc.customerId && share.status === 'active' && share.collections.length && share.uncollectedAmount > 0;
+    const uncollected = native(share, share.uncollectedAmount);
     return `<tr><th scope="row">${orderLink(sale)}${note ? `<small class="cash-cell-note">${note}</small>` : ''}
       ${oldParty ? `<small class="cash-cell-note">原分配客户 ${e(oldParty.name)}</small>` : ''}</th>
       <td class="number">${native(share)}</td><td class="number">${money(share.cnyAmount)}</td>
-      <td class="number">${native(share, share.uncollectedAmount)}</td><td>${collectionLinks(session, share)}</td>
+      <td class="number">${pendingBalance
+        ? `待处理客户余额 ${uncollected}<small class="cash-cell-note">款项仍在原水单，未发生退款。</small>` : uncollected}</td>
+      <td>${collectionLinks(session, share)}</td>
       <td>${allocationButton(doc, share)}</td></tr>`;
   });
   const controls = (doc.customerId ? '' : action('认领客户', 'claim-cash-receipt', doc.id, 'primary')) +
@@ -184,15 +188,16 @@ export function receivableCash(session, doc) {
       <td>${item.status === 'active' ? action('撤销归集', 'reverse-cash-collection', item.id, 'danger') : '—'}</td></tr>`;
   });
   return `<div class="metrics cash-metrics">
-    ${metric('原币未收', native(balance, balance.outstandingAmount), '已核销 ' + native(balance, balance.receivedAmount), null, 'featured-metric')}
+    ${metric('原币未收', native(balance, balance.outstandingAmount), '已核销 ' + native(balance, balance.receivedAmount), 'receivable-outstanding-amount', 'featured-metric')}
     ${metric('正式收款', money(balance.receivedCnyAmount), '历史到账折算 · CNY', 'cash-formal-receipts')}
     ${metric('人民币折算差异', money(balance.exchangeDifferenceCny), '仅比较已核销部分的两种历史折算')}
     ${metric('正式付款', money(balance.paymentCnyAmount), '订单成本归属 · CNY', 'cash-formal-payments')}
   </div>` +
+    '<div id="receivable-collections" tabindex="-1">' +
     cashSection(panel('正式归集记录', '只按同币种客户收款核销应收。归集的付款单列为订单成本。', table(
       ['原始水单 / 实付', '类型', '实际资金日期', '归集原币', '历史汇率', '折合人民币', '状态与依据', '操作'],
       rows, '暂无正式归集', '通过「核对归集」逐笔确认同订单资金。',
-    )));
+    ))) + '</div>';
 }
 
 export function settlementsTable(versions, latestByOrder = false) {
