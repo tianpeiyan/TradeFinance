@@ -1,5 +1,6 @@
 import { centsInput } from './cash-fields.mjs';
-import { decimalUnits, sumCents, toAmount } from './money.mjs';
+import { sumCents, toAmount } from './money.mjs';
+import { allocationSuggestion, collectionSuggestion, optionalCents } from './receipt-suggestions.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import { paymentLineOptions, paymentPreview, previewPaymentLines, setPaymentLines } from './payment-line-ui.mjs';
 import { readDraftFields } from './ui-drafts.mjs';
@@ -15,13 +16,16 @@ function select(label, field, required = true) {
 }
 const amountInput = (label, field) =>
   `<label>${requiredLabel(label)}<input data-funding-field="${field}" ${centsInput} required></label>`;
+const shortcutAmount = (label, field, title) =>
+  `<div class="field-with-action">${amountInput(label, field)}${action(title, 'suggest-receipt-amount')}</div>`;
 const field = (parent, name) => parent.querySelector(`[data-funding-field="${name}"]`);
 const choice = (prompt, items) => [['', prompt], ...items];
 const headings = { receipt: '订单分配和应收核销', payment: '实付归属' };
 
 function collectionRow() {
   return `<div class="form-grid funding-collection-row" data-funding-collection data-draft-row>
-    ${select('已确认应收', 'receivableId')}${amountInput('核销金额', 'collectionAmount')}
+    ${select('已确认应收', 'receivableId')}${shortcutAmount('核销金额', 'collectionAmount', '核销本单可收')}
+    <small class="full-width" data-amount-hint role="status" hidden></small>
     ${action('移除应收', 'remove-funding-collection', null, 'quiet')}
   </div>`;
 }
@@ -30,11 +34,14 @@ function fundingRow(kind) {
   return `<fieldset class="sale-form-group funding-row" data-funding-row data-draft-row>
     <legend></legend><div class="form-grid">
       ${kind === 'payment' ? select('付款性质', 'type') : ''}
-      ${select('销售订单', 'saleId')}${amountInput('分配金额', 'allocationAmount')}
+      ${select('销售订单', 'saleId')}${kind === 'receipt'
+        ? shortcutAmount('分配金额', 'allocationAmount', '分配全部剩余') : amountInput('分配金额', 'allocationAmount')}
       ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) + paymentPreview() +
         `<label class="full-width">${requiredLabel('关联说明')}<textarea data-funding-field="reason" rows="2" maxlength="500" required></textarea></label>` : ''}
     </div>
-    ${kind === 'receipt' ? `<div data-funding-collections></div>${action('添加应收核销', 'add-funding-collection', null, 'quiet')}` : ''}
+    ${kind === 'receipt' ? `<small data-amount-hint role="status" hidden></small>
+      <p class="muted" data-receipt-waiting hidden></p><div data-funding-collections></div>
+      ${action('添加应收核销', 'add-funding-collection', null, 'quiet')}` : ''}
     ${action(kind === 'receipt' ? '移除订单分配' : '移除实付份额', 'remove-funding-row', null, 'quiet')}
   </fieldset>`;
 }
@@ -109,17 +116,26 @@ function getFunding(session, form, editor) {
   };
 }
 
+function receiptTargets(session, saleId, funds) {
+  if (!saleId || !funds.partyId || funds.existingUnselected) return [];
+  return session.listReceivables().filter((doc) => doc.saleId === saleId && doc.status === 'confirmed' &&
+    doc.currency === funds.currency && doc.customerId === funds.partyId).flatMap((doc) => {
+    const { outstandingAmount } = session.getReceivableFinancials(doc.id);
+    return outstandingAmount > 0 ? [{ id: doc.id, number: doc.number, outstandingAmount }] : [];
+  });
+}
+
 function receiptChoices(session, row, funds, data) {
   const saleId = field(row, 'saleId').value;
-  const dueChoices = session.listReceivables().filter((doc) => doc.saleId === saleId && doc.status === 'confirmed' &&
-    doc.currency === funds.currency && doc.customerId === funds.partyId).flatMap((doc) => {
-    const balance = session.getReceivableFinancials(doc.id);
-    if (!balance.outstandingAmount) return [];
-    return [[doc.id, doc.number + ' · 原币未核销 ' + money(balance.outstandingAmount, doc.currency)]];
-  });
+  const dueChoices = receiptTargets(session, saleId, funds).map((doc) =>
+    [doc.id, doc.number + ' · 原币未核销 ' + money(doc.outstandingAmount, funds.currency)]);
   const add = row.querySelector('[data-action="add-funding-collection"]');
+  const waiting = row.querySelector('[data-receipt-waiting]');
   add.disabled = !dueChoices.length;
-  add.title = dueChoices.length ? '' : '请选择有同币种已确认应收的订单';
+  waiting.hidden = !add.disabled;
+  waiting.textContent = dueChoices.length ? '' : funds.existingUnselected ? '请选择仍有未分配余额的水单。'
+    : !funds.partyId ? '请先确认客户。' : !saleId ? '选择销售订单后可查看同币种已确认应收。'
+      : '暂无同币种且有余额的已确认应收。可先分配，待结汇确认后再核销。';
   let cleared = false;
   for (const collection of row.querySelectorAll('[data-funding-collection]')) {
     cleared = setChoices(field(collection, 'receivableId'), choice('请选择已确认应收', dueChoices),
@@ -162,8 +178,42 @@ function rowChoices(session, editor, row, funds, data = {}) {
   return cleared || otherCleared;
 }
 
-function optionalCents(value) {
-  return value ? decimalUnits(value, 2, '金额', { allowZero: true }) : 0n;
+function suggestAmount(session, button) {
+  const form = button.form;
+  const editor = editorFor(form);
+  const funds = getFunding(session, form, editor);
+  const rows = fundingInput(form);
+  const container = button.closest('[data-funding-row]');
+  const collection = button.closest('[data-funding-collection]');
+  const row = rows[rowsFor(editor).indexOf(container)];
+  const hint = (collection ?? container).querySelector('[data-amount-hint]');
+  function show(message) {
+    hint.textContent = message;
+    hint.hidden = false;
+  }
+  if (funds.existingUnselected) return show('请先选择仍有未分配余额的水单。');
+  if (!funds.available) return show('请先填写到账金额。');
+  if (!row.saleId) return show('请先确认客户并选择销售订单。');
+  const input = collection ? field(collection, 'collectionAmount') : field(container, 'allocationAmount');
+  let value;
+  try {
+    if (collection) {
+      const entry = row.collections[[...container.querySelectorAll('[data-funding-collection]')].indexOf(collection)];
+      const target = receiptTargets(session, row.saleId, funds).find((doc) => doc.id === entry.receivableId);
+      if (!target) return show('请选择本单同币种且有余额的已确认应收。');
+      if (!row.amount) return show('请先填写本行分配金额。');
+      value = collectionSuggestion(target.outstandingAmount, rows, row, entry);
+    } else {
+      value = allocationSuggestion(funds.available, rows, row);
+    }
+  } catch (error) {
+    return show('请核对相关金额。' + error.message);
+  }
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  show(value ? '已填入 ' + money(value, funds.currency) + '，可修改，核对后再保存。'
+    : '剩余额度为 0，请调整其他行或移除此行。');
+  input.focus();
 }
 
 export function fundingInput(form) {
@@ -194,7 +244,9 @@ function updateTotals(form, editor, funds) {
     const allocated = sumCents(rows, (row) => optionalCents(row.amount));
     const collected = sumCents(rows.flatMap((row) => row.collections ?? []), (entry) => optionalCents(entry.amount));
     const display = (cents) => money(toAmount(cents), funds.currency);
-    totals.textContent = '本次录入预览 · ' + (editor.dataset.fundingEditor === 'receipt' ? '到账 ' : '待分配本金 ') + display(total) +
+    const principal = editor.dataset.fundingEditor === 'payment' ? '待分配本金 '
+      : editor.hasAttribute('data-existing-funding') ? '水单可分配余额 ' : '到账 ';
+    totals.textContent = '本次录入预览 · ' + principal + display(total) +
       ' · 本次分配 ' + display(allocated) + (total < allocated ? ' · 分配超出可用本金 ' + display(allocated - total) : ' · 保存后未分配 ' + display(total - allocated)) +
       (editor.dataset.fundingEditor === 'receipt' ? ' · 本次核销 ' + display(collected) +
         (allocated < collected ? ' · 核销超出分配额 ' + display(collected - allocated) : ' · 分配后待核销 ' + display(allocated - collected)) : '');
@@ -280,10 +332,11 @@ function toggleCashOnly(form, session) {
 export function refreshFunding(form, control, session) {
   const editor = editorFor(form);
   if (!editor) return;
+  for (const hint of editor.querySelectorAll('[data-amount-hint]:not([hidden])')) hint.hidden = true;
   const funds = getFunding(session, form, editor);
   if (control.name === 'fundRecord') {
-    if (!control.value) editor.querySelector('[data-funding-rows]').replaceChildren();
-    else initializeFunding(form, session);
+    if (control.value) initializeFunding(form, session);
+    else if (editor.dataset.fundingEditor === 'payment') editor.querySelector('[data-funding-rows]').replaceChildren();
   }
   if (control.matches('select') && control.dataset.fundingField !== 'receivableId' && control.dataset.fundingField !== 'applicationLine') {
     let cleared = false;
@@ -316,6 +369,7 @@ export function fundingErrorField(form, error) {
 
 export function fundingActions(session) {
   return {
+    'suggest-receipt-amount': (button) => suggestAmount(session, button),
     'add-funding-row'(button) {
       const row = insertRow(button.form, session);
       row.querySelector('select').focus();

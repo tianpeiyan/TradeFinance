@@ -35,9 +35,10 @@ export function showIncomeConflicts(form, error) {
     const label = row.saleId ? '查看原退税' : '查看并复用水单';
     const checkbox = error.allowReview ? `<label class="check-label"><input type="checkbox" name="reviewedIncomeIds"
       value="${e(row.id)}"${previous.includes(row.id) ? ' checked' : ''}>已核实与 ${e(row.number)} 为不同交易</label>` : '';
-    return `<li><a href="#/${page}/${e(row.id)}" data-reopen-editor>${label} ${e(row.number)}</a>
+    return `<li>登记号 · <a href="#/${page}/${e(row.id)}" data-reopen-editor>${label} ${e(row.number)}</a>
+      ${row.bankReference ? ' · 银行参考号 ' + e(row.bankReference) : ''}
       · ${e(row.date)} · ${e(row.currency)} ${money(row.amount, row.currency)}
-      <small class="cash-cell-note">账户 ${e(row.account || '未填写')} · 参考号 ${e(row.bankReference || '未填写')}</small>
+      <small class="cash-cell-note">账户 ${e(row.account || '未填写')}</small>
       ${checkbox}</li>`;
   }).join('');
   fields.hidden = false;

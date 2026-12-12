@@ -1,9 +1,9 @@
 import { collectionLabels } from './actual-payments.mjs';
 import { currencies, roles, saleStatuses, today } from './demo-session.mjs';
 import { paymentStatuses, paymentTypes, unapprovedSaleMessage } from './purchase-payment.mjs';
-import { actualPaymentsTable, recordLink } from './cash-views.mjs';
+import { actualPaymentsTable, fundLink, recordLink } from './cash-views.mjs';
 import { paymentIdentityFields } from './payment-identity-ui.mjs';
-import { paymentDisplayNumber } from './payment-identity.mjs';
+import { bankReferenceOf, fundLabel } from './cash-values.mjs';
 import { paymentLineLabel } from './payment-line-ui.mjs';
 import { decimalUnits } from './money.mjs';
 import {
@@ -98,7 +98,7 @@ export function paymentsPage(session, filters) {
     (!filters.allocation || collectionLabels[doc.collectionStatus] === filters.allocation) &&
     (!filters.date || doc.date === filters.date));
   const search = `<form class="filters" data-form="filter-payments">
-    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="申请编号 / 收款方 / 订单"></label>
+    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="${owner ? '申请号 / 登记号 / 银行参考号' : '申请编号 / 收款方 / 订单'}"></label>
     ${choose('付款性质', 'type', [['', '全部性质'], ...Object.entries(paymentTypes)], filters.type)}
     ${choose('审批状态', 'status', [['', '全部状态'], ...Object.entries(saleStatuses)], filters.status)}
     ${choose('实付状态', 'paymentStatus', [['', '全部状态'], ...Object.entries(paymentStatuses)], filters.paymentStatus)}
@@ -107,14 +107,14 @@ export function paymentsPage(session, filters) {
     <label>申请日期<input name="date" type="date" value="${e(filters.date)}"></label>
     ${filterActions()}
   </form>`;
-  const visibleActual = actual.filter((doc) => matches(filters.query, doc.number, doc.bankReference ?? doc.reference ?? '', doc.payeeName,
+  const visibleActual = actual.filter((doc) => matches(filters.query, doc.number || doc.id, bankReferenceOf(doc), doc.payeeName,
     ...doc.allocations.map((share) => saleName(context, share.saleId))));
   return heading('付款管理', '跟踪申请、审批、实际付款及归属。', `<div class="heading-actions">
     ${owner ? action('补录实际付款', 'new-exceptional-payment') : ''}
     ${action('新建付款申请', 'new-payment', null, 'primary')}</div>`) +
     panel('付款申请', owner ? '搜索同时作用于两张表。性质、审批、实付、归集状态和申请日期仅筛选付款申请。' : '筛选自己有权查看的付款申请。', search) +
     filterResults(panel('申请明细', `付款申请 ${rows.length} 条 · 点击编号查看审批和付款进度。`, paymentTable(rows, context)) +
-      (owner ? group(panel('实际付款', `实际付款 ${visibleActual.length} 条 · 仅按搜索词匹配流水号、收款方或订单，包含普通实付及补录。`,
+      (owner ? group(panel('实际付款', `实际付款 ${visibleActual.length} 条 · 可搜索登记号、银行参考号、收款方或订单，包含普通实付及补录。`,
         actualPaymentsTable(visibleActual))) : ''));
 }
 
@@ -171,7 +171,7 @@ export function purchaseDetails(session, doc) {
   const owner = session.role === 'owner';
   const actualRows = owner ? session.listActualPayments().flatMap((record) => record.allocations.filter((share) =>
     share.status === 'active' && share.purchaseId === doc.id).map((share) => `<tr>
-      <th scope="row">${recordLink('payments', record.id, paymentDisplayNumber(record))}</th>
+      <th scope="row">${fundLink('payment', record)}</th>
       <td class="document-date">${e(record.date)}</td><td class="number">${documentMoney(share)}</td>
       <td>${share.applicationId ? recordLink('payments', share.applicationId, session.getPaymentApplication(share.applicationId).number) : '待补充申请'}</td><td>${collectionLabels[share.collectionStatus]}</td></tr>`)) : [];
   const actions = (doc.editable ? action(doc.status === 'rejected' ? '修改并重提' : '编辑采购', 'edit-purchase', doc.id, 'primary') : '') +
@@ -232,16 +232,17 @@ function exchangeField(rate, currency) {
 export function purchaseForm(context, doc, sourceSale) {
   const currency = doc.currency ?? 'CNY';
   const suppliers = [...context.parties.values()].filter((party) => party.type === 'supplier');
-  if (!suppliers.length || !context.sales.size) {
-    return '<p class="muted">录入采购前，请先在销售管理建立订单，并在客户管理建立供应商。</p>';
-  }
+  if (!context.sales.size) return '<p class="muted">录入采购前，请先在销售管理建立订单。</p>';
   return `<form data-form="save-purchase" data-id="${e(doc.id)}" data-source-sale="${e(sourceSale?.id)}">
     ${rejectionNotice(doc)}
     <div class="form-grid">
       ${sourceSale ? `<div class="read-field"><span>销售订单</span><strong>${e(sourceSale.number)}</strong></div>
         <input type="hidden" name="saleId" value="${e(sourceSale.id)}">` :
         choose(requiredLabel('销售订单'), 'saleId', [['', '请选择销售订单'], ...[...context.sales.values()].map((sale) => [sale.id, sale.number])], doc.saleId, 'required')}
-      ${choose(requiredLabel('供应商'), 'supplierId', [['', '请选择供应商'], ...suppliers.map((party) => [party.id, party.name])], doc.supplierId, 'required')}
+      <div class="field-with-action">
+        ${choose(requiredLabel('供应商'), 'supplierId', [['', suppliers.length ? '请选择供应商' : '暂无供应商，请新建'], ...suppliers.map((party) => [party.id, party.name])], doc.supplierId, 'required')}
+        ${action('新建供应商', 'new-supplier')}
+      </div>
       ${purchaseUpstream(sourceSale?.status ?? doc.saleStatus)}
       ${textInput(requiredLabel('采购合同编号'), 'number', doc.number, 'required maxlength="80"')}
       ${textInput(requiredLabel('签约日期'), 'date', doc.date ?? today(), 'type="date" required')}
@@ -406,8 +407,8 @@ function actuals(doc, context, owner) {
       ...(record.originalAccessible ? [
         ['原流水付款账户', text(record.account)], ['原流水手续费', documentMoney(record, record.fee)],
         ['原流水手续费折合人民币', money(record.feeCnyAmount)],
-        ['银行外部参考号', text(record.reference)],
-        ['原始付款', owner ? recordLink('payments', record.id, record.number) : text(record.number)],
+        ['原始付款', owner ? fundLink('payment', { ...record, bankReference: record.reference }) :
+          e(fundLabel({ ...record, bankReference: record.reference }))],
         ['经办人', roles[record.createdBy]], ['备注', text(record.notes)],
       ] : []),
     ])}

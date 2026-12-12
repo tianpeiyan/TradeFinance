@@ -12,6 +12,11 @@ export const normalizeBankText = (value) => String(value ?? '').normalize('NFKC'
   .replace(/^[\s\p{White_Space}]+|[\s\p{White_Space}]+$/gu, '').toUpperCase();
 export const normalizeAccount = (value) => normalizeBankText(value).replace(/[\s\p{White_Space}]/gu, '');
 export const bankReferenceOf = (row) => row.bankReference ?? (row.origin === 'approved' ? row.reference : '');
+export const fundIdentity = (row) => ({ id: row.id, number: row.number || row.id, bankReference: bankReferenceOf(row) || '' });
+export function fundLabel(row) {
+  const { number, bankReference } = fundIdentity(row);
+  return '登记号 ' + number + (bankReference ? ' · 银行参考号 ' + bankReference : '');
+}
 export const completeBankId = (row) => Boolean(normalizeAccount(row.account) && normalizeBankText(bankReferenceOf(row)));
 
 export function bankMatch(first, second) {

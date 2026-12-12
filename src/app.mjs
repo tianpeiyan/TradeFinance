@@ -204,7 +204,7 @@ function openDialog(title, content, options = {}) {
   dialog.innerHTML = `<header class="dialog-heading">
     <h2 id="dialog-title">${escapeHtml(title)}</h2>
     <button type="button" data-action="close-dialog" class="icon-button" aria-label="关闭窗口">×</button>
-  </header><div class="dialog-body">${content}</div>`;
+  </header><div class="dialog-body">${typeof content === 'function' ? content() : content}</div>`;
   options.initialize?.(dialog.querySelector('form[data-form]'));
   drafts.restore(dialogTrigger?.dataset, options);
   dialog.inert = false;
@@ -360,7 +360,6 @@ function saveCustomer(form, input) {
   if (dialogOptions?.afterCustomerSave) {
     const continueEditing = dialogOptions.afterCustomerSave;
     drafts.close(false);
-    dialogLayers.pop();
     continueEditing(savedId);
     return;
   }
@@ -512,7 +511,27 @@ const actions = {
     showCustomerForm(undefined, {
       returnToPrevious: true,
       returnFocusAction: 'new-sale-customer',
-      afterCustomerSave: (id) => showSaleForm(null, id),
+      afterCustomerSave(id) {
+        dialogLayers.pop();
+        showSaleForm(null, id);
+      },
+    });
+  },
+  'new-supplier'() {
+    openDialog('新建供应商', customerForm({ type: 'supplier' }, { fixedType: true }), {
+      returnToPrevious: true,
+      returnFocusAction: 'new-supplier',
+      draftScope: () => 'supplier',
+      afterCustomerSave(id) {
+        // Restore the purchase first. Selecting afterwards overrides only the
+        // previous supplier and counts as an edit even in a blank purchase.
+        dismissDialog();
+        const supplier = dialog.querySelector('[name="supplierId"]');
+        supplier.value = id;
+        delete supplier.dataset.draftReselect;
+        supplier.form.querySelector('[data-purchase-upstream-notice]').textContent = '已新建并选中供应商，请核对采购合同。';
+        supplier.focus();
+      },
     });
   },
   'edit-customer': (button) => showCustomerForm(button.dataset.id),

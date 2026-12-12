@@ -16,6 +16,13 @@ function totalAmount(cents) {
   return toAmount(cents);
 }
 
+// This is a comparison of two rounded figures in the same extraction. It
+// creates no ledger entry and needs no additional stored monetary field.
+function disclosure(doc) {
+  const cents = (value) => decimalUnits(value, 2, '退税金额', { allowZero: true });
+  return { scope: scopeOf(doc), refundDifference: toAmount(cents(doc.theoreticalRefund) - cents(doc.actualRefund)) };
+}
+
 // Formal collections and explicitly included portions are separate slices.
 // Always use the saved CNY cents of those slices (including any rounding).
 function scopeOf(doc) {
@@ -119,6 +126,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     ]).filter(Boolean)])];
     const options = {
       taxDivisor: rateNumber(taxDivisor), taxMultiplier: rateNumber(taxMultiplier),
+      ...(clean(input.refundReview) ? { refundReview: clean(input.refundReview) } : {}),
       includedUncollected: included.map(({ share, slice, reason }) => ({ fundAllocationId: share.id, amount: toAmount(slice.amountCents), reason })),
       adjustments: entries.map(({ amountCents, reason, attachments }) => ({ amount: toAmount(amountCents), reason, attachments })),
     };
@@ -142,7 +150,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const extractedAt = !options.refreshSources && last?.revision === preview.sourceRevision
       ? last.extractedAt : new Date().toISOString();
     extractions.set(order, { revision: preview.sourceRevision, extractedAt });
-    return { ...preview, extractedAt, scope: scopeOf(preview) };
+    return { ...preview, extractedAt, ...disclosure(preview) };
   }
 
   function snapshot(saved) {
@@ -153,7 +161,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const current = !missingApproval && saved.sourceRevision === sourceRevision(saved.saleId) &&
       !shipping.coverageIssues(saved.saleId).some(({ kind, sourceId }) =>
         !saved.unresolved.some((source) => source.kind === kind && source.sourceId === sourceId));
-    return copyBusinessData({ ...saved, scope: scopeOf(saved), status: current ? 'saved' : 'stale' });
+    return copyBusinessData({ ...saved, ...disclosure(saved), status: current ? 'saved' : 'stale' });
   }
 
   function saveSettlement(saleId, input) {

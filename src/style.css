@@ -277,6 +277,8 @@ dialog::backdrop { background: #15284085; }
 .lesson-repeat { color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px 14px; }
 .form-grid label { font-size: 13px; }
+.field-with-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }
+.field-with-action > :first-child { min-width: 0; }
 .full-width { grid-column: 1 / -1; }
 .sale-form-group { min-width: 0; margin: 0; padding: 9px 12px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .sale-form-group legend { padding-inline: 5px; font-weight: 650; }
@@ -388,6 +390,7 @@ label.check-label { display: flex; align-items: center; gap: 6px; padding-block:
 }
 .cash-record-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .cash-cell-note { display: block; margin-top: 4px; color: var(--muted); white-space: normal; }
+.fund-identity { display: inline-block; max-width: 22em; white-space: normal; overflow-wrap: anywhere; }
 .settlement-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 .settlement-scope small { color: var(--muted); font-size: 13px; }
 .panel-body > .settlement-scope { padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }

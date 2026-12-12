@@ -1,9 +1,6 @@
 import { clean, requiredText } from './money.mjs';
 import { sameAttachments } from './copy-business-data.mjs';
-import { activity, bankMatch, bankReferenceOf, normalizeAccount, normalizeBankText as normalized, reviewedAll } from './cash-values.mjs';
-
-export const paymentDisplayNumber = (record) =>
-  (record.origin === 'approved' ? record.reference : record.number) || record.number || record.id;
+import { activity, bankMatch, bankReferenceOf, fundIdentity, fundLabel, normalizeAccount, normalizeBankText as normalized, reviewedAll } from './cash-values.mjs';
 
 function samePayee(first, second) {
   const firstId = first.payeeId || first.confirmedPayeeId;
@@ -37,7 +34,7 @@ export function paymentConflicts(records, proposed) {
       explanation = '疑似重复，缺少可核对的' + missing.join('及') +
         (different.length ? '，已有资料不同：' + different.join('、') : '，日期、收款方、币种和本金一致');
     }
-    return explanation ? [{ id: record.id, number: paymentDisplayNumber(record), explanation }] : [];
+    return explanation ? [{ ...fundIdentity(record), explanation }] : [];
   });
 }
 
@@ -71,7 +68,7 @@ export function checkPaymentIdentity(records, proposed, input, getRole) {
       relatedPaymentIds,
     } };
   }
-  const details = matches.map(({ number, explanation }) => `${number}（${explanation}）`).join('；');
+  const details = matches.map((item) => `${fundLabel(item)}（${item.explanation}）`).join('；');
   const error = new Error('请核对已有实付并复用其关联。确认为不同真实交易时，需填写核实依据。' + details);
   error.paymentMatches = matches;
   throw error;

@@ -2,7 +2,8 @@ import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './
 import { currencies, today } from './demo-session.mjs';
 import { setFieldRequired } from './form-validation.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
-import { fundingBasis, native } from './cash-views.mjs';
+import { fundingBasis, fundLink, native, sourceLink } from './cash-views.mjs';
+import { fundLabel } from './cash-values.mjs';
 import {
   captureFunding, fundingActions, fundingErrorField, fundingInput, fundingSection, initializeFunding, refreshFunding, restoreFunding,
 } from './combined-funding-ui.mjs';
@@ -50,7 +51,7 @@ function receiptAllocationForm(session, record) {
   const sales = session.listSales().filter((sale) => !record.customerId || sale.customerId === record.customerId);
   if (!sales.length) return '<p class="muted">暂无可分配的销售订单。建立订单后可回到本水单继续分配。</p><a href="#/sales">前往销售管理</a>';
   return cashForm('cash-receipt-allocation', record.id, '确认分配',
-    `<p class="d2-reference">${e(record.number)} · 原币未分配 ${native(record, record.unallocatedAmount)}</p>` +
+    `<p class="d2-reference">${e(fundLabel(record))} · 原币未分配 ${native(record, record.unallocatedAmount)}</p>` +
     (record.customerId ? '' : '<p class="muted">本次分配暂存为订单线索。请先认领水单客户，再正式核销。</p>') + grid(
       selectField('销售订单', 'saleId', salesOptions(sales), '', true, 'autofocus') +
       inputField('分配金额', 'amount', '', centsInput + ` max="${record.unallocatedAmount}"`, true),
@@ -59,7 +60,7 @@ function receiptAllocationForm(session, record) {
 
 function receiptClaimForm(record, parties) {
   return cashForm('cash-receipt-claim', record.id, '确认认领',
-    `<p class="d2-reference">${e(record.number)} · 原汇款人 ${e(record.payerName)} · 到账 ${native(record)}</p>` + grid(
+    `<p class="d2-reference">${e(fundLabel(record))} · 原汇款人 ${e(record.payerName)} · 到账 ${native(record)}</p>` + grid(
       selectField('归属客户', 'customerId', partyOptions(parties, '请选择客户'), '', true, 'autofocus') +
       reasonField('认领依据'),
     ));
@@ -87,7 +88,7 @@ function existingFundForm(session, kind, source) {
   const records = (isReceipt ? session.listReceipts() : session.listActualPayments()).filter((doc) =>
     doc.unallocatedAmount > 0 && (isReceipt ? doc.customerId === sale.customerId && (!receivable || doc.currency === receivable.currency)
       : doc.origin === 'exceptional' && (!purchase || (doc.confirmedPayeeId || doc.payeeId) === purchase.supplierId && doc.currency === purchase.currency)));
-  const links = records.map((doc) => `<li>${originalLink(page, doc.id, doc.number)} · 未分配 ${native(doc, doc.unallocatedAmount)}</li>`).join('');
+  const links = records.map((doc) => `<li>${fundLink(kind, doc, true)} · 未分配 ${native(doc, doc.unallocatedAmount)}</li>`).join('');
   if (!records.length) return `<p class="muted">${isReceipt ? '暂无同客户可分配水单。未知客户水单可先在收款管理认领；已分配本订单的款项可从结汇详情核对归集。' : '暂无符合条件且有未分配余额的补录实付。已分配款项可在原始实付查看后补手续。'}</p>
     <p>若曾选过原始资金，该选择当前已失效。有可用余额后请重新选择。</p>
     <p><a href="#/${page}">${isReceipt ? '前往收款管理' : '前往付款管理'}</a></p>`;
@@ -99,14 +100,14 @@ function existingFundForm(session, kind, source) {
 }
 
 function choiceOptions(records) {
-  return choose('请选择一笔现有资金', records.map((doc) => [doc.id, doc.number + ' · 未分配 ' + native(doc, doc.unallocatedAmount)]));
+  return choose('请选择一笔现有资金', records.map((doc) => [doc.id, fundLabel(doc) + ' · 未分配 ' + native(doc, doc.unallocatedAmount)]));
 }
 
 function associationForm(session, record, share) {
   const choices = Object.entries(paymentTypes);
   const knownPayee = record.payeeId || record.confirmedPayeeId;
   return cashForm('actual-payment-association', record.id, '保存关联',
-    `<p class="d2-reference">${e(record.number || record.id)} · ${share ? '已分配 ' + native(share) : '原币待分配 ' + native(record, record.unallocatedAmount)}</p>
+    `<p class="d2-reference">${e(fundLabel(record))} · ${share ? '已分配 ' + native(share) : '原币待分配 ' + native(record, record.unallocatedAmount)}</p>
     <input type="hidden" name="shareId" value="${e(share?.id)}">
     <p data-association-scope class="muted" role="status"></p>` + grid(
       selectField('付款性质', 'type', choose('请选择付款性质', choices), share?.type, true, share ? 'disabled' : 'autofocus') +
@@ -192,7 +193,7 @@ function splitPaymentForm(session, record, share) {
   const choices = splitChoices(session, record, share);
   const knownPayee = record.payeeId || record.confirmedPayeeId;
   return cashForm('split-payment-allocation', record.id, '确认拆分', `
-    <p class="d2-reference">现有份额 ${native(share)}。新份额合计须与现有份额一致，保留原付款及修改依据。可付额包含本次释放的原份额，同明细合并预览余额。</p>
+    <p class="d2-reference">${e(fundLabel(record))} · 现有份额 ${native(share)}。新份额合计须与现有份额一致，保留原付款及修改依据。可付额包含本次释放的原份额，同明细合并预览余额。</p>
     <input type="hidden" name="shareId" value="${e(share.id)}">
     ${knownPayee ? '' : selectField('核实往来对象', 'payeeId', partyOptions(session.listCustomers(), '暂不补充往来对象'), '')}
     <div data-split-rows>${splitRow(share, choices)}${splitRow(share, choices)}</div>
@@ -202,7 +203,7 @@ function splitPaymentForm(session, record, share) {
 
 function collectionForm(session, receivable, candidates, balance) {
   const rows = candidates.map((item) => `<tr data-fund="${e(item.fundAllocationId)}" data-draft-row>
-    <th scope="row">${originalLink(item.kind === 'receipt' ? 'receipts' : 'payments', item.sourceId, item.number)}
+    <th scope="row">${sourceLink(session, item, true)}
       <small class="cash-cell-note">${item.kind === 'receipt' ? '客户收款' : paymentTypes[item.type] + ' · ' + fundingBasis(session, item)}</small></th>
     <td>${native(item, item.availableAmount)}${item.guidance ? `<small class="cash-cell-note">${e(item.guidance)}</small>` : ''}</td>
     <td><label class="check-label"><input type="checkbox" name="selection" value="${e(item.fundAllocationId)}"${item.eligible ? '' : ' disabled'}>选择该款项</label></td>
