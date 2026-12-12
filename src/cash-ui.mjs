@@ -1,7 +1,11 @@
 import { currencies, today } from './demo-session.mjs';
 import { setFieldRequired } from './form-validation.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
-import { native } from './cash-views.mjs';
+import { fundingBasis, native } from './cash-views.mjs';
+import {
+  captureFunding, fundingActions, fundingErrorField, fundingInput, fundingSection, initializeFunding, refreshFunding, restoreFunding,
+} from './combined-funding-ui.mjs';
+import { readDraftFields } from './ui-drafts.mjs';
 import { paymentIdentityFields, paymentReviewInput, showPaymentConflicts } from './payment-identity-ui.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import { e, options, table } from './view-components.mjs';
@@ -12,26 +16,40 @@ const salesOptions = (sales) => choose('请选择销售订单', sales.map((sale)
 const partyOptions = (parties, label) => choose(label, parties.map((party) => [party.id, party.name]));
 const formatInput = (data) => ({ ...Object.fromEntries(data), attachments: data.getAll('attachments').filter((file) => file.name) });
 
-function currencyFields() {
-  return selectField('币种', 'currency', currencies.map((code) => [code, code]), 'CNY', true, 'data-currency') +
-    inputField('人民币汇率', 'rate', 1, 'type="number" inputmode="decimal" min="0.000001" step="0.000001" readonly', true);
+function currencyFields(currency = 'CNY', rate = 1) {
+  return selectField('币种', 'currency', currencies.map((code) => [code, code]), currency, true, 'data-currency') +
+    inputField('人民币汇率', 'rate', rate, 'type="number" inputmode="decimal" min="0.000001" step="0.000001"' + (currency === 'CNY' ? ' readonly' : ''), true);
 }
 
-function receiptForm(parties) {
-  return cashForm('cash-receipt', '', '保存收款', grid(
+const sourceId = ({ sale, receivable, purchase }) => receivable?.id ?? purchase?.id ?? sale?.id ?? '';
+const sourceReturn = ({ sale, receivable, purchase }) => receivable ? ['receivables/' + receivable.id, 'receivable-collections']
+  : purchase ? ['purchasing/' + purchase.id, 'purchase-payment-progress'] : sale ? ['sales/' + sale.id, 'cash-order-funds'] : [];
+const sourceFields = (source) => {
+  const [page, focusId] = sourceReturn(source);
+  return page ? `<input type="hidden" name="returnPage" value="${e(page)}"><input type="hidden" name="returnFocus" value="${e(focusId)}">` : '';
+};
+const submissionKey = () => crypto.randomUUID();
+const originalLink = (page, id, label) => `<a class="record-link" href="#/${page}/${e(id)}" data-reopen-editor>${e(label)}</a>`;
+
+function receiptForm(parties, source) {
+  const { receivable, sale } = source;
+  const doc = receivable ?? sale;
+  return cashForm('cash-receipt', sourceId(source), '保存收款', sourceFields(source) +
+    `<input type="hidden" name="submissionId" value="${e(submissionKey())}">` + grid(
     inputField('水单编号', 'number', '', 'maxlength="80" autofocus', true) +
-    selectField('客户', 'customerId', partyOptions(parties, '尚未确认客户'), '') +
-    inputField('付款人名称', 'payerName', '', 'maxlength="120" placeholder="可填写银行回单上的付款人"', true) +
+    selectField('客户', 'customerId', partyOptions(parties, '尚未确认客户'), sale?.customerId) +
+    inputField('付款人名称', 'payerName', '', 'maxlength="120" placeholder="可填写银行回单上的付款人"', !sale) +
     reasonField('未确认原因', '', true, 'class="full-width" data-unknown-party') +
     inputField('到账金额', 'amount', '', centsInput, true) +
     inputField('实际到账日期', 'date', today(), 'type="date"', true) +
-    currencyFields() + inputField('到账账户', 'account', '', 'maxlength="150"') + fileField('水单附件'),
-  ));
+    currencyFields(doc?.currency, doc?.rate) + inputField('到账账户', 'account', '', 'maxlength="150"') +
+    inputField('银行外部参考号', 'bankReference', '', 'maxlength="150"') + fileField('水单附件'),
+  ) + fundingSection('receipt', source));
 }
 
 function receiptAllocationForm(session, record) {
   const sales = session.listSales().filter((sale) => !record.customerId || sale.customerId === record.customerId);
-  if (!sales.length) return '<p class="muted">暂无可分配的销售订单。建立订单后可回到本水单继续分配。</p>';
+  if (!sales.length) return '<p class="muted">暂无可分配的销售订单。建立订单后可回到本水单继续分配。</p><a href="#/sales">前往销售管理</a>';
   return cashForm('cash-receipt-allocation', record.id, '确认分配',
     `<p class="d2-reference">${e(record.number)} · 原币未分配 ${native(record, record.unallocatedAmount)}</p>` +
     (record.customerId ? '' : '<p class="muted">本次分配暂存为订单线索。请先认领水单客户，再正式核销。</p>') + grid(
@@ -48,18 +66,41 @@ function receiptClaimForm(record, parties) {
     ));
 }
 
-function exceptionalPaymentForm(parties) {
-  return cashForm('exceptional-payment', '', '保存实付', grid(
+function exceptionalPaymentForm(parties, source) {
+  const doc = source.purchase ?? source.sale;
+  return cashForm('exceptional-payment', sourceId(source), '保存实付', sourceFields(source) + grid(
     inputField('付款流水号', 'number', '', 'maxlength="80" autofocus', true) +
     inputField('银行外部参考号', 'bankReference', '', 'maxlength="150"') +
     '<p class="muted full-width">付款流水号是内部登记编号。请按银行记录另填外部参考号，未知时可留空。</p>' +
-    selectField('收款方', 'payeeId', partyOptions(parties, '尚未确认往来对象'), '') +
+    selectField('收款方', 'payeeId', partyOptions(parties, '尚未确认往来对象'), source.purchase?.supplierId) +
     inputField('收款方名称', 'payeeName', '', 'maxlength="120"', true, 'class="full-width" data-unknown-party') +
     inputField('实付金额', 'amount', '', centsInput, true) +
     inputField('实际付款日期', 'date', today(), 'type="date"', true) +
-    currencyFields() + inputField('手续费', 'fee', '', 'type="number" inputmode="decimal" min="0" step="0.01"') +
+    currencyFields(doc?.currency, doc?.rate) + inputField('手续费', 'fee', '', 'type="number" inputmode="decimal" min="0" step="0.01"') +
     inputField('付款账户', 'account', '', 'maxlength="150"') + reasonField('补录说明') + fileField() + paymentIdentityFields(),
-  ));
+  ) + fundingSection('payment', source));
+}
+
+function existingFundForm(session, kind, source) {
+  const { sale, purchase, receivable } = source;
+  const isReceipt = kind === 'receipt';
+  const page = isReceipt ? 'receipts' : 'payments';
+  const records = (isReceipt ? session.listReceipts() : session.listActualPayments()).filter((doc) =>
+    doc.unallocatedAmount > 0 && (isReceipt ? doc.customerId === sale.customerId && (!receivable || doc.currency === receivable.currency)
+      : doc.origin === 'exceptional' && (!purchase || (doc.confirmedPayeeId || doc.payeeId) === purchase.supplierId && doc.currency === purchase.currency)));
+  const links = records.map((doc) => `<li>${originalLink(page, doc.id, doc.number)} · 未分配 ${native(doc, doc.unallocatedAmount)}</li>`).join('');
+  if (!records.length) return `<p class="muted">${isReceipt ? '暂无同客户可分配水单。未知客户水单可先在收款管理认领；已分配本订单的款项可从结汇详情核对归集。' : '暂无符合条件且有未分配余额的补录实付。已分配款项可在原始实付查看后补手续。'}</p>
+    <p>若曾选过原始资金，该选择当前已失效。有可用余额后请重新选择。</p>
+    <p><a href="#/${page}">${isReceipt ? '前往收款管理' : '前往付款管理'}</a></p>`;
+  return cashForm('existing-' + kind, sourceId(source), '确认所选关联', sourceFields(source) +
+    '<p class="d2-reference">使用现有原始资金，本次只新增选定的关联。选择记录后请核对分配金额并确认。</p>' +
+    selectField(isReceipt ? '待处理水单' : '待处理实付', 'fundRecord', choiceOptions(records), '', true, 'autofocus') +
+    `<details class="d2-extra"><summary>查看原始资金</summary><ul class="reference-links">${links}</ul></details>` +
+    fundingSection(kind, source, { existing: true }));
+}
+
+function choiceOptions(records) {
+  return choose('请选择一笔现有资金', records.map((doc) => [doc.id, doc.number + ' · 未分配 ' + native(doc, doc.unallocatedAmount)]));
 }
 
 function associationForm(session, record, share) {
@@ -67,7 +108,8 @@ function associationForm(session, record, share) {
   const knownPayee = record.payeeId || record.confirmedPayeeId;
   return cashForm('actual-payment-association', record.id, '保存关联',
     `<p class="d2-reference">${e(record.number || record.id)} · ${share ? '已分配 ' + native(share) : '原币待分配 ' + native(record, record.unallocatedAmount)}</p>
-    <input type="hidden" name="shareId" value="${e(share?.id)}">` + grid(
+    <input type="hidden" name="shareId" value="${e(share?.id)}">
+    <p data-association-scope class="muted" role="status"></p>` + grid(
       selectField('付款性质', 'type', choose('请选择付款性质', choices), share?.type, true, share ? 'disabled' : 'autofocus') +
       selectField('销售订单', 'saleId', salesOptions(session.listSales()), share?.saleId, true, share ? 'disabled' : '', 'data-association-sale') +
       (knownPayee ? '' : selectField('核实往来对象', 'payeeId',
@@ -81,6 +123,7 @@ function associationForm(session, record, share) {
 
 function setChoices(control, entries, value) {
   control.innerHTML = options(entries, value);
+  if (control.hasAttribute('data-draft-reselect')) control.selectedIndex = -1;
 }
 
 function refreshAssociation(form, session) {
@@ -97,6 +140,8 @@ function refreshAssociation(form, session) {
   const goods = type.value === 'goods';
   const contracts = goods && sale && payee ? session.listPurchases().filter((doc) =>
     doc.saleId === sale && doc.supplierId === payee && doc.currency === record.currency) : [];
+  const previousPurchase = purchaseId.value;
+  const previousLine = applicationLine.value;
   setChoices(purchaseId, choose('稍后补充采购合同', contracts.map((doc) => [doc.id, doc.number])),
     share?.purchaseId || purchaseId.value);
   purchaseId.closest('[data-association-purchase]').hidden = !goods;
@@ -107,6 +152,12 @@ function refreshAssociation(form, session) {
       (!purchaseId.value || line.purchaseId === purchaseId.value) && (!share || line.remainingAmount >= share.amount))
     .map((line) => [doc.id + '/' + line.id, doc.number + ' · ' + doc.purpose + ' · 可付 ' + native(doc, line.remainingAmount)])) : [];
   setChoices(applicationLine, choose('稍后补充付款申请', lines), applicationLine.value);
+  const notice = form.querySelector('[data-association-scope]');
+  notice.textContent = (previousPurchase && !purchaseId.value) || (previousLine && !applicationLine.value)
+    ? '旧采购合同或付款申请已不符合当前往来对象、订单或付款性质，请重新核对关联。'
+    : type.value === 'indirect' ? '间接费用计入公司支出，不归属销售订单。'
+      : type.value === 'goods' ? '货款计入所选订单，明确采购合同后可更新对应货款进度。' :
+        type.value === 'direct' ? '直接费用计入所选订单。' : '选择付款性质后核对订单归属。';
 }
 
 function splitChoices(session, record, share, requestedPayee) {
@@ -125,7 +176,7 @@ function splitChoices(session, record, share, requestedPayee) {
 }
 
 function splitRow(share, choices) {
-  return `<div data-split-row class="form-grid">
+  return `<div data-split-row data-draft-row class="form-grid">
     <label>付款申请明细<select name="applicationLine">${options(choices.lines, '')}</select></label>
     ${share.type === 'goods' ? `<label>采购合同<select name="purchaseId">${options(choices.purchases, '')}</select></label>` : ''}
     ${inputField('分配金额', 'amount', '', centsInput + ` max="${share.amount}"`, true)}
@@ -152,9 +203,10 @@ function splitPaymentForm(session, record, share) {
     ${reasonField('拆分依据')}`);
 }
 
-function collectionForm(receivable, candidates, balance) {
-  const rows = candidates.map((item) => `<tr data-fund="${e(item.fundAllocationId)}">
-    <th scope="row">${e(item.number)}<small class="cash-cell-note">${item.kind === 'receipt' ? '客户收款' : paymentTypes[item.type]}</small></th>
+function collectionForm(session, receivable, candidates, balance) {
+  const rows = candidates.map((item) => `<tr data-fund="${e(item.fundAllocationId)}" data-draft-row>
+    <th scope="row">${originalLink(item.kind === 'receipt' ? 'receipts' : 'payments', item.sourceId, item.number)}
+      <small class="cash-cell-note">${item.kind === 'receipt' ? '客户收款' : paymentTypes[item.type] + ' · ' + fundingBasis(session, item)}</small></th>
     <td>${native(item, item.availableAmount)}${item.guidance ? `<small class="cash-cell-note">${e(item.guidance)}</small>` : ''}</td>
     <td><label class="check-label"><input type="checkbox" name="selection" value="${e(item.fundAllocationId)}"${item.eligible ? '' : ' disabled'}>选择该款项</label></td>
     <td>${inputField('归集金额', 'amount', item.recommendedAmount || '', centsInput + ` max="${item.availableAmount}" readonly`)}</td></tr>`);
@@ -170,12 +222,78 @@ function reversalForm(id, label, sourceId, description) {
     <input type="hidden" name="sourceId" value="${e(sourceId)}">${reasonField('撤销原因')}`);
 }
 
-export function createCashUi(session, { dialog, openDialog, finish }) {
+export function createCashUi(session, { openDialog, finish }) {
+  const customers = () => session.listCustomers().filter((party) => party.type === 'customer');
+
+  function context(dataset, type) {
+    const receivable = type === 'receivable' ? session.getReceivable(dataset.id) : null;
+    const purchase = type === 'purchase' ? session.getPurchase(dataset.id) : null;
+    const saleId = receivable?.saleId ?? purchase?.saleId ?? dataset?.id;
+    return { sale: saleId ? session.getSale(saleId) : null, receivable, purchase,
+      outstanding: receivable ? session.getReceivableFinancials(receivable.id).outstandingAmount : null };
+  }
+
+  function editFunding(title, html) {
+    openDialog(title, html, {
+      initialize(form) {
+        if (!form) return;
+        const party = form.elements.customerId ?? form.elements.payeeId;
+        if (party) change(party);
+        initializeFunding(form, session);
+      },
+      captureDraft: captureFunding,
+      onDraftField(field) {
+        if (['customerId', 'payeeId'].includes(field.name)) change(field);
+      },
+      restoreDraft(form, draft, fill) {
+        restoreFunding(form, draft, fill, session);
+      },
+    });
+  }
+
+  function openReceipt(dataset = {}, type) {
+    if (session.role !== 'owner') return;
+    const source = context(dataset, type);
+    if (source.receivable && source.receivable.status !== 'confirmed') return;
+    editFunding('登记收款', receiptForm(customers(), source));
+  }
+
+  function openPayment(dataset = {}, type) {
+    if (session.role !== 'owner') return;
+    const source = context(dataset, type);
+    editFunding('补录实际付款', exceptionalPaymentForm(session.listCustomers(), source));
+  }
+
+  function openExisting(dataset, type, kind) {
+    if (session.role !== 'owner') return;
+    const source = context(dataset, type);
+    if (source.receivable && source.receivable.status !== 'confirmed') return;
+    editFunding(kind === 'receipt' ? '关联已有水单' : '关联已有实付', existingFundForm(session, kind, source));
+  }
+
+  function completeFund(form, message, route, section) {
+    const page = form.elements.returnPage?.value;
+    finish(message, page || route, page ? undefined : section, page ? { focusId: form.elements.returnFocus.value } : {});
+  }
+
+  function showFundingError(form, error) {
+    cashFormError(form, error.message, fundingErrorField(form, error));
+    const existingId = error.existingReceiptId || error.existingPaymentId;
+    if (!existingId) return;
+    const page = error.existingReceiptId ? 'receipts' : 'payments';
+    const review = form.querySelector('[data-existing-fund-link]') ?? document.createElement('p');
+    review.dataset.existingFundLink = '';
+    review.innerHTML = originalLink(page, existingId, '查看已登记的原始资金');
+    form.querySelector('.dialog-actions').before(review);
+  }
+
   function associate(id, shareId) {
     const record = session.getActualPayment(id);
     openDialog(shareId ? '补充付款手续' : '补充关联', associationForm(session, record,
-      record.allocations.find((item) => item.id === shareId)));
-    refreshAssociation(dialog.querySelector('form'), session);
+      record.allocations.find((item) => item.id === shareId)), {
+      initialize: (form) => refreshAssociation(form, session),
+      onDraftField: change,
+    });
   }
 
   function change(control) {
@@ -212,26 +330,48 @@ export function createCashUi(session, { dialog, openDialog, finish }) {
       amount.readOnly = !control.checked;
       setFieldRequired(amount, control.checked);
     }
+    if (form) refreshFunding(form, control, session);
   }
 
   return {
     change,
+    input(control) {
+      if (control.form && (control.name === 'amount' || control.hasAttribute('data-funding-field'))) {
+        refreshFunding(control.form, control, session);
+      }
+    },
     actions: {
-      'new-cash-receipt'() {
-        openDialog('登记收款', receiptForm(session.listCustomers().filter((party) => party.type === 'customer')));
-      },
+      ...fundingActions(session),
+      'new-cash-receipt': () => openReceipt(),
+      'receipt-from-sale': ({ dataset }) => openReceipt(dataset, 'sale'),
+      'receipt-from-receivable': ({ dataset }) => openReceipt(dataset, 'receivable'),
+      'existing-receipt-from-sale': ({ dataset }) => openExisting(dataset, 'sale', 'receipt'),
+      'existing-receipt-from-receivable': ({ dataset }) => openExisting(dataset, 'receivable', 'receipt'),
       'claim-cash-receipt'({ dataset }) {
         openDialog('认领客户', receiptClaimForm(session.getReceipt(dataset.id),
           session.listCustomers().filter((party) => party.type === 'customer')));
       },
       'allocate-cash-receipt': ({ dataset }) => openDialog('分配订单', receiptAllocationForm(session, session.getReceipt(dataset.id))),
-      'new-exceptional-payment': () => openDialog('补录实际付款', exceptionalPaymentForm(session.listCustomers())),
+      'new-exceptional-payment': () => openPayment(),
+      'exceptional-payment-from-sale': ({ dataset }) => openPayment(dataset, 'sale'),
+      'exceptional-payment-from-purchase': ({ dataset }) => openPayment(dataset, 'purchase'),
+      'existing-payment-from-sale': ({ dataset }) => openExisting(dataset, 'sale', 'payment'),
+      'existing-payment-from-purchase': ({ dataset }) => openExisting(dataset, 'purchase', 'payment'),
+      'existing-payment-from-receivable': ({ dataset }) => openExisting(dataset, 'receivable', 'payment'),
       'allocate-actual-payment': ({ dataset }) => associate(dataset.id),
       'link-actual-payment': ({ dataset }) => associate(dataset.source, dataset.id),
       'split-actual-payment'({ dataset }) {
         const record = session.getActualPayment(dataset.source);
         const share = record.allocations.find((item) => item.id === dataset.id && item.status === 'active');
-        if (share) openDialog('拆分或重分配实付份额', splitPaymentForm(session, record, share));
+        if (share) openDialog('拆分或重分配实付份额', splitPaymentForm(session, record, share), {
+          captureDraft: (form) => [...form.querySelectorAll('[data-split-row]')].map(readDraftFields),
+          restoreDraft(form, rows, fill) {
+            const choices = splitChoices(session, record, share, form.elements.payeeId?.value);
+            const list = form.querySelector('[data-split-rows]');
+            list.innerHTML = rows.map(() => splitRow(share, choices)).join('');
+            [...list.children].forEach((row, i) => fill(row, rows[i]));
+          },
+        });
       },
       'add-payment-split-row'(button) {
         const form = button.form;
@@ -248,8 +388,20 @@ export function createCashUi(session, { dialog, openDialog, finish }) {
         form.querySelector('[data-action="add-payment-split-row"]').focus();
       },
       'review-cash-collections'({ dataset }) {
-        openDialog('核对归集', collectionForm(session.getReceivable(dataset.id),
-          session.getCollectionCandidates(dataset.id), session.getReceivableFinancials(dataset.id)));
+        openDialog('核对归集', collectionForm(session, session.getReceivable(dataset.id),
+          session.getCollectionCandidates(dataset.id), session.getReceivableFinancials(dataset.id)), {
+          captureDraft: (form) => new Map([...form.querySelectorAll('[name="selection"]:checked')]
+            .map((control) => [control.value, readDraftFields(control.closest('tr'))])),
+          restoreDraft(form, selected, fill, warn) {
+            for (const row of form.querySelectorAll('[data-fund]')) {
+              const draft = selected.get(row.dataset.fund);
+              if (!draft || row.querySelector('[name="selection"]').disabled) continue;
+              fill(row, draft, change);
+              selected.delete(row.dataset.fund);
+            }
+            if (selected.size) warn('部分款项已不可归集，请重新核对所选款项。');
+          },
+        });
       },
       'reverse-receipt-share'({ dataset }) {
         openDialog('撤销订单分配', reversalForm(dataset.id, 'cash-undo-allocation', dataset.source, '撤销后恢复水单未分配余额'));
@@ -265,9 +417,18 @@ export function createCashUi(session, { dialog, openDialog, finish }) {
       },
     },
     forms: {
-      'cash-receipt'(_form, data) {
-        const id = session.createReceipt(formatInput(data));
-        finish('客户到账已登记。', 'receipts/' + id, 'receipts');
+      'cash-receipt'(form, data) {
+        const allocations = fundingInput(form);
+        let id;
+        try {
+          id = session.createReceipt({ ...formatInput(data), allocations });
+        } catch (error) {
+          showFundingError(form, error);
+          return;
+        }
+        const collected = allocations.some((row) => row.collections.length);
+        completeFund(form, collected ? '到账、订单分配与应收核销已保存。' : allocations.length ? '到账与订单分配已保存。'
+          : '到账已登记，可继续认领或分配。', 'receipts/' + id, 'receipts');
       },
       'cash-receipt-allocation'({ dataset }, data) {
         session.allocateReceipt(dataset.id, Object.fromEntries(data));
@@ -278,14 +439,40 @@ export function createCashUi(session, { dialog, openDialog, finish }) {
         finish('已确认水单归属客户。', 'receipts/' + dataset.id);
       },
       'exceptional-payment'(form, data) {
+        const allocations = fundingInput(form);
         let id;
         try {
-          id = session.recordExceptionalPayment({ ...formatInput(data), ...paymentReviewInput(form, data) });
+          id = session.recordExceptionalPayment({ ...formatInput(data), ...paymentReviewInput(form, data), allocations });
         } catch (error) {
           if (showPaymentConflicts(form, error)) return;
-          throw error;
+          showFundingError(form, error);
+          return;
         }
-        finish('实际付款已补录，可继续核实归属。', 'payments/' + id, 'payments');
+        completeFund(form, allocations.length ? '实付与所选归属已保存。' : '实付已登记，可继续核实归属。', 'payments/' + id, 'payments');
+      },
+      'existing-receipt'(form, data) {
+        const receiptId = data.get('fundRecord');
+        const [allocation] = fundingInput(form);
+        if (!allocation) return;
+        try {
+          session.allocateReceipt(receiptId, allocation);
+        } catch (error) {
+          showFundingError(form, error);
+          return;
+        }
+        completeFund(form, '已关联原水单，到账金额不变。', 'receipts/' + receiptId, 'receipts');
+      },
+      'existing-payment'(form, data) {
+        const paymentId = data.get('fundRecord');
+        const [allocation] = fundingInput(form);
+        if (!allocation) return;
+        try {
+          session.allocateExceptionalPayment(paymentId, allocation);
+        } catch (error) {
+          showFundingError(form, error);
+          return;
+        }
+        completeFund(form, '已关联原实付，实际付款金额不变。', 'payments/' + paymentId, 'payments');
       },
       'actual-payment-association'({ dataset }, data) {
         const input = Object.fromEntries(data);

@@ -1,0 +1,1680 @@
+﻿2026-12-11T09:00:33.4571692Z Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261111.635
+Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Build Date: 2026-11-11T01:49:01Z
+Worker ID: {b8bf9b44-d3c7-4cc7-b1fa-bdafb76713ec}
+Region: us-west-2
+Cloud: AWS
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261129.15.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: demo-gate
+##[group]Run actions/checkout@v4
+with:
+  fetch-depth: 0
+  persist-credentials: false
+  repository: tianpeiyan/TradeFinance
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: tianpeiyan/TradeFinance
+##[group]Getting Git version info
+Working directory is '/home/runner/work/TradeFinance/TradeFinance'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/02b8f4bd-7055-43e3-8b1c-f5dc5fb71c7b' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/TradeFinance/TradeFinance
+Deleting the contents of '/home/runner/work/TradeFinance/TradeFinance'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/TradeFinance/TradeFinance
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/TradeFinance/TradeFinance/.git/
+[command]/usr/bin/git remote add origin https://github.com/tianpeiyan/TradeFinance
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/* +02aa0dc92a025f71de13434b3b1bb0056937c4a1:refs/remotes/pull/18/merge
+From https://github.com/tianpeiyan/TradeFinance
+ * [new branch]      codex/d1-sales-approval                  -> origin/codex/d1-sales-approval
+ * [new branch]      codex/d2-purchase-payment                -> origin/codex/d2-purchase-payment
+ * [new branch]      codex/d3-1-pr-11-evidence                -> origin/codex/d3-1-pr-11-evidence
+ * [new branch]      codex/d3-1-procurement-ux                -> origin/codex/d3-1-procurement-ux
+ * [new branch]      codex/d3-shipment-receivables            -> origin/codex/d3-shipment-receivables
+ * [new branch]      codex/d4-d5-cash-settlement              -> origin/codex/d4-d5-cash-settlement
+ * [new branch]      codex/d4-d5-issue-13-evidence            -> origin/codex/d4-d5-issue-13-evidence
+ * [new branch]      codex/d6-demo-delivery                   -> origin/codex/d6-demo-delivery
+ * [new branch]      codex/d6-issue-16-evidence               -> origin/codex/d6-issue-16-evidence
+ * [new branch]      codex/d6-issue-16-evidence-node22        -> origin/codex/d6-issue-16-evidence-node22
+ * [new branch]      codex/playwright-chromium                -> origin/codex/playwright-chromium
+ * [new branch]      codex/repository-scope                   -> origin/codex/repository-scope
+ * [new branch]      main                                     -> origin/main
+ * [new branch]      plan/d4-d5-cash-settlement               -> origin/plan/d4-d5-cash-settlement
+ * [new branch]      plan/d6-demo-delivery                    -> origin/plan/d6-demo-delivery
+ * [new branch]      plan/demo-phases-20261211                -> origin/plan/demo-phases-20261211
+ * [new branch]      review/ui-state-audit                    -> origin/review/ui-state-audit
+ * [new ref]         02aa0dc92a025f71de13434b3b1bb0056937c4a1 -> pull/18/merge
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force refs/remotes/pull/18/merge
+Note: switching to 'refs/remotes/pull/18/merge'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 02aa0dc Merge 979a00d7f2d46965b6c4a13950aaaf4d8bc32441 into 22150c496fff0802433570b93ef2186dd0fb24c9
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+02aa0dc92a025f71de13434b3b1bb0056937c4a1
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run python3 scripts/check_repo.py
+[36;1mpython3 scripts/check_repo.py[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+##[group]Run set -euo pipefail
+[36;1mset -euo pipefail[0m
+[36;1mgit diff --name-only --diff-filter=MDTR --no-renames "$BASE" HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py > /tmp/changed-gates[0m
+[36;1mif test -s /tmp/changed-gates; then[0m
+[36;1m  echo 'Existing independent gates changed; acceptance owner must handle separately.'[0m
+[36;1m  cat /tmp/changed-gates[0m
+[36;1m  exit 1[0m
+[36;1mfi[0m
+shell: /usr/bin/bash -e {0}
+env:
+  BASE: 22150c496fff0802433570b93ef2186dd0fb24c9
+##[endgroup]
+##[group]Run if [[ -f package.json && -f package-lock.json ]]; then
+[36;1mif [[ -f package.json && -f package-lock.json ]]; then[0m
+[36;1m  echo 'app=true' >> "$GITHUB_OUTPUT"[0m
+[36;1melif [[ "$EVENT_NAME" == 'push' && ! -e package.json && ! -d src ]]; then[0m
+[36;1m  echo 'Bootstrap only: no application exists yet.'[0m
+[36;1m  echo 'app=false' >> "$GITHUB_OUTPUT"[0m
+[36;1melse[0m
+[36;1m  echo 'Application PR requires package.json and package-lock.json.'[0m
+[36;1m  exit 1[0m
+[36;1mfi[0m
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  EVENT_NAME: pull_request
+##[endgroup]
+##[group]Run actions/setup-node@v4
+with:
+  node-version: 22
+  cache: npm
+  always-auth: false
+  check-latest: false
+  token: ***
+##[endgroup]
+Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+(node:2482) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+##[group]Environment details
+node: v22.23.5
+npm: 10.9.9
+yarn: 1.22.22
+##[endgroup]
+[command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+/home/runner/.npm
+Cache hit for: node-cache-Linux-x64-npm-22c21c4ed87b2ac073be44c4cc46a688b158264c02e916deec63022f5a3857fd
+(node:2482) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 0 of 14851241 (0.0%), 0.0 MBs/sec
+Received 14851241 of 14851241 (100.0%), 9.8 MBs/sec
+Cache Size: ~14 MB (14851241 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/181ead6c-9c97-4cb1-a7a4-30bb261061ba/cache.tzst -P -C /home/runner/work/TradeFinance/TradeFinance --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: node-cache-Linux-x64-npm-22c21c4ed87b2ac073be44c4cc46a688b158264c02e916deec63022f5a3857fd
+##[group]Run npm ci
+[36;1mnpm ci[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 103 packages, and audited 104 packages in 2s
+
+29 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+##[group]Run npm run lint
+[36;1mnpm run lint[0m
+[36;1mif git ls-files '*.ts' '*.tsx' | grep -q .; then npm run typecheck; else npm run typecheck --if-present; fi[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+##[group]Run npm run build
+[36;1mnpm run build[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+[36mvite v7.3.8 [32mbuilding client environment for production...[36m[39m
+transforming...
+[32m✓[39m 33 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  0.59 kB[22m[1m[22m[2m │ gzip:  0.41 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-DMDG-eQM.css  [39m[1m[2m 16.87 kB[22m[1m[22m[2m │ gzip:  4.61 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-Bou6KXQY.js   [39m[1m[2m209.96 kB[22m[1m[22m[2m │ gzip: 65.86 kB[22m
+[32m✓ built in 435ms[39m
+##[group]Run node --test acceptance/integration/*.test.mjs
+[36;1mnode --test acceptance/integration/*.test.mjs[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+TAP version 13
+# Subtest: D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact
+ok 1 - D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact
+  ---
+  duration_ms: 11.275025
+  type: 'test'
+  ...
+# Subtest: D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances
+ok 2 - D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances
+  ---
+  duration_ms: 5.059001
+  type: 'test'
+  ...
+# Subtest: D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible
+ok 3 - D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible
+  ---
+  duration_ms: 3.20969
+  type: 'test'
+  ...
+# Subtest: D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it
+ok 4 - D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it
+  ---
+  duration_ms: 3.821077
+  type: 'test'
+  ...
+# Subtest: D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval
+ok 5 - D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval
+  ---
+  duration_ms: 6.047045
+  type: 'test'
+  ...
+# Subtest: D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash
+ok 6 - D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash
+  ---
+  duration_ms: 3.836239
+  type: 'test'
+  ...
+# Subtest: D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts
+ok 7 - D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts
+  ---
+  duration_ms: 4.268164
+  type: 'test'
+  ...
+# Subtest: D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000
+ok 8 - D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000
+  ---
+  duration_ms: 5.878271
+  type: 'test'
+  ...
+# Subtest: D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten
+ok 9 - D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten
+  ---
+  duration_ms: 5.71001
+  type: 'test'
+  ...
+# Subtest: D4-D5: settlement defaults to formal amounts; explicit uncollected inclusion and signed adjustments leave cash alone
+ok 10 - D4-D5: settlement defaults to formal amounts; explicit uncollected inclusion and signed adjustments leave cash alone
+  ---
+  duration_ms: 5.684412
+  type: 'test'
+  ...
+# Subtest: D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds
+ok 11 - D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds
+  ---
+  duration_ms: 3.163463
+  type: 'test'
+  ...
+# Subtest: D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens
+ok 12 - D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens
+  ---
+  duration_ms: 3.687283
+  type: 'test'
+  ...
+# Subtest: D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal
+ok 13 - D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal
+  ---
+  duration_ms: 1.053756
+  type: 'test'
+  ...
+# Subtest: D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based
+ok 14 - D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based
+  ---
+  duration_ms: 10.883572
+  type: 'test'
+  ...
+# Subtest: D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations
+ok 15 - D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations
+  ---
+  duration_ms: 2.358679
+  type: 'test'
+  ...
+# Subtest: D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together
+ok 16 - D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together
+  ---
+  duration_ms: 2.096778
+  type: 'test'
+  ...
+# Subtest: D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions
+ok 17 - D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions
+  ---
+  duration_ms: 174.648055
+  type: 'test'
+  ...
+# Subtest: D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append
+ok 18 - D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append
+  ---
+  duration_ms: 217.852383
+  type: 'test'
+  ...
+# Subtest: D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions
+ok 19 - D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions
+  ---
+  duration_ms: 101.493948
+  type: 'test'
+  ...
+# Subtest: D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+ok 20 - D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+  ---
+  duration_ms: 13.902998
+  type: 'test'
+  ...
+# Subtest: D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent
+ok 21 - D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent
+  ---
+  duration_ms: 13.20752
+  type: 'test'
+  ...
+# Subtest: D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable
+ok 22 - D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable
+  ---
+  duration_ms: 28.605308
+  type: 'test'
+  ...
+# Subtest: D3.1: an unapproved sale can support a purchase draft with visible current source status
+ok 23 - D3.1: an unapproved sale can support a purchase draft with visible current source status
+  ---
+  duration_ms: 4.8095
+  type: 'test'
+  ...
+# Subtest: D3.1: ordinary purchase approval rejects a draft sale without changing records or money
+ok 24 - D3.1: ordinary purchase approval rejects a draft sale without changing records or money
+  ---
+  duration_ms: 1.769265
+  type: 'test'
+  ...
+# Subtest: D3.1: ordinary purchase approval rejects a pending sale without changing records or money
+ok 25 - D3.1: ordinary purchase approval rejects a pending sale without changing records or money
+  ---
+  duration_ms: 0.816575
+  type: 'test'
+  ...
+# Subtest: D3.1: ordinary purchase approval rejects a rejected sale without changing records or money
+ok 26 - D3.1: ordinary purchase approval rejects a rejected sale without changing records or money
+  ---
+  duration_ms: 0.745385
+  type: 'test'
+  ...
+# Subtest: D3.1: the same pending purchase can be approved normally after its sale is approved
+ok 27 - D3.1: the same pending purchase can be approved normally after its sale is approved
+  ---
+  duration_ms: 1.596446
+  type: 'test'
+  ...
+# Subtest: D3.1: an exception requires owner authority, an explicit choice and a nonblank reason
+ok 28 - D3.1: an exception requires owner authority, an explicit choice and a nonblank reason
+  ---
+  duration_ms: 0.906137
+  type: 'test'
+  ...
+# Subtest: D3.1: advance approval preserves its reason, actor, time and original sale status after later changes
+ok 29 - D3.1: advance approval preserves its reason, actor, time and original sale status after later changes
+  ---
+  duration_ms: 0.984127
+  type: 'test'
+  ...
+# Subtest: D3.1: advance procurement and payment approval do not create cash; only the actual payment does
+ok 30 - D3.1: advance procurement and payment approval do not create cash; only the actual payment does
+  ---
+  duration_ms: 2.354113
+  type: 'test'
+  ...
+# Subtest: D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history
+ok 31 - D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history
+  ---
+  duration_ms: 1.368635
+  type: 'test'
+  ...
+# Subtest: D2: two approved purchases, shared payment, partial allocation, exact balances and no double count
+ok 32 - D2: two approved purchases, shared payment, partial allocation, exact balances and no double count
+  ---
+  duration_ms: 8.494791
+  type: 'test'
+  ...
+# Subtest: D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary
+ok 33 - D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary
+  ---
+  duration_ms: 2.401437
+  type: 'test'
+  ...
+# Subtest: D2: original-currency purchase balance and actual CNY rate are independent
+ok 34 - D2: original-currency purchase balance and actual CNY rate are independent
+  ---
+  duration_ms: 1.1968
+  type: 'test'
+  ...
+# Subtest: D1: role separation, pending → approved, shared state, financial amount only after approval
+ok 35 - D1: role separation, pending → approved, shared state, financial amount only after approval
+  ---
+  duration_ms: 2.484952
+  type: 'test'
+  ...
+# Subtest: D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session
+ok 36 - D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session
+  ---
+  duration_ms: 0.393983
+  type: 'test'
+  ...
+# Subtest: D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection
+ok 37 - D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection
+  ---
+  duration_ms: 3.928482
+  type: 'test'
+  ...
+# Subtest: D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources
+ok 38 - D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources
+  ---
+  duration_ms: 0.843593
+  type: 'test'
+  ...
+# Subtest: D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance
+ok 39 - D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance
+  ---
+  duration_ms: 0.858279
+  type: 'test'
+  ...
+1..39
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 632.58833
+##[group]Run node -e "require.resolve('@playwright/test')"
+[36;1mnode -e "require.resolve('@playwright/test')"[0m
+[36;1mnpm exec -- playwright install --with-deps chromium[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+Installing dependencies...
+Switching to root user to install dependencies...
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Hit:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute InRelease
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+Get:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+Get:7 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [992 kB]
+Get:8 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [220 kB]
+Get:9 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [478 kB]
+Get:10 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [161 kB]
+Get:11 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [708 kB]
+Get:23 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main armhf Packages [1186 B]
+Get:12 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [145 kB]
+Get:13 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [18.5 kB]
+Get:14 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [2512 B]
+Get:15 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [829 kB]
+Get:24 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [213 kB]
+Get:16 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [181 kB]
+Get:17 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [287 kB]
+Get:18 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [103 kB]
+Get:19 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [680 kB]
+Get:20 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [141 kB]
+Get:21 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [28.7 kB]
+Get:22 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [4024 B]
+Get:25 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [197 kB]
+Fetched 5806 kB in 0s (11.7 MB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+libatk-bridge2.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatk-bridge2.0-0t64 set to manually installed.
+libatk1.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatk1.0-0t64 set to manually installed.
+libatspi2.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatspi2.0-0t64 set to manually installed.
+libcairo2 is already the newest version (1.18.4-3).
+libcairo2 set to manually installed.
+libglib2.0-0t64 is already the newest version (2.88.0-1ubuntu0.1).
+libglib2.0-0t64 set to manually installed.
+libnspr4 is already the newest version (2:4.38.2-1ubuntu1).
+libnspr4 set to manually installed.
+libnss3 is already the newest version (2:3.120-1ubuntu2.2).
+libnss3 set to manually installed.
+libpango-1.0-0 is already the newest version (1.57.0-1).
+libpango-1.0-0 set to manually installed.
+libx11-6 is already the newest version (2:1.8.13-1ubuntu0.1).
+libx11-6 set to manually installed.
+libxcb1 is already the newest version (1.17.0-2ubuntu1).
+libxcb1 set to manually installed.
+libxcomposite1 is already the newest version (1:0.4.6-1build1).
+libxcomposite1 set to manually installed.
+libxdamage1 is already the newest version (1:1.1.7-1).
+libxdamage1 set to manually installed.
+libxext6 is already the newest version (2:1.3.4-1build3).
+libxext6 set to manually installed.
+libxfixes3 is already the newest version (1:6.0.0-2build2).
+libxfixes3 set to manually installed.
+libxkbcommon0 is already the newest version (1.13.1-1).
+libxkbcommon0 set to manually installed.
+libxrandr2 is already the newest version (2:1.5.4-1build1).
+libxrandr2 set to manually installed.
+xvfb is already the newest version (2:21.1.22-1ubuntu1.3).
+fonts-noto-color-emoji is already the newest version (2.051-1build1).
+libfontconfig1 is already the newest version (2.17.1-3ubuntu1).
+libfontconfig1 set to manually installed.
+libfreetype6 is already the newest version (2.14.2+dfsg-1ubuntu0.2).
+libfreetype6 set to manually installed.
+fonts-liberation is already the newest version (1:2.1.5-3build1).
+fonts-liberation set to manually installed.
+Solving dependencies...
+The following additional packages will be installed:
+  dbus dbus-bin dbus-broker dbus-daemon dbus-session-bus-common
+  dbus-system-bus-common libasound2-data libdrm-amdgpu1 libdrm-common
+  libdrm-intel1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium xfonts-encodings
+  xfonts-utils
+Recommended packages:
+  fonts-ipafont-mincho fonts-tlwg-loma
+The following NEW packages will be installed:
+  dbus-broker fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf
+  fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-encodings
+  xfonts-scalable xfonts-utils
+The following packages will be upgraded:
+  dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common
+  libasound2-data libasound2t64 libcups2t64 libdbus-1-3 libdrm-amdgpu1
+  libdrm-common libdrm-intel1 libdrm2 libgbm1 libgl1-mesa-dri libglx-mesa0
+  mesa-libgallium
+17 upgraded, 10 newly installed, 0 to remove and 143 not upgraded.
+Need to get 36.0 MB of archives.
+After this operation, 84.9 MB of additional disk space will be used.
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Get:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-ipafont-gothic all 00303-23ubuntu1 [3703 kB]
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-session-bus-common all 1.16.2-2ubuntu4.1 [49.7 kB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-daemon amd64 1.16.2-2ubuntu4.1 [120 kB]
+Get:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-bin amd64 1.16.2-2ubuntu4.1 [40.1 kB]
+Get:6 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-system-bus-common all 1.16.2-2ubuntu4.1 [51.1 kB]
+Get:7 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus amd64 1.16.2-2ubuntu4.1 [24.2 kB]
+Get:8 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdbus-1-3 amd64 1.16.2-2ubuntu4.1 [181 kB]
+Get:9 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-common all 2.4.134-3~ubuntu0.26.04.1 [8438 B]
+Get:10 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm2 amd64 2.4.134-3~ubuntu0.26.04.1 [41.1 kB]
+Get:11 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 dbus-broker amd64 37-5 [155 kB]
+Get:12 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/main amd64v3 fonts-freefont-ttf all 20211204+svn4273-4build1 [5656 kB]
+Get:13 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-tlwg-loma-otf all 1:0.7.3-1build1 [106 kB]
+Get:14 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-unifont all 1:16.0.04-1build1 [3169 kB]
+Get:15 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-wqy-zenhei all 0.9.45-8build1 [7863 kB]
+Get:16 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libasound2t64 amd64 1.2.15.3-1ubuntu1.3 [418 kB]
+Get:17 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libasound2-data all 1.2.15.3-1ubuntu1.3 [19.9 kB]
+Get:18 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 libcups2t64 amd64 2.4.16-1ubuntu1.6 [272 kB]
+Get:19 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-amdgpu1 amd64 2.4.134-3~ubuntu0.26.04.1 [23.6 kB]
+Get:20 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-intel1 amd64 2.4.134-3~ubuntu0.26.04.1 [67.5 kB]
+Get:21 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgl1-mesa-dri amd64 26.2.4-1ubuntu1~26.04.1 [31.5 kB]
+Get:22 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libglx-mesa0 amd64 26.2.4-1ubuntu1~26.04.1 [127 kB]
+Get:23 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgbm1 amd64 26.2.4-1ubuntu1~26.04.1 [50.4 kB]
+Get:24 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 mesa-libgallium amd64 26.2.4-1ubuntu1~26.04.1 [12.4 MB]
+Get:25 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/main amd64v3 xfonts-encodings all 1:1.0.5-0ubuntu3 [576 kB]
+Get:26 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/main amd64v3 xfonts-utils amd64 1:7.7+7build1 [97.3 kB]
+Get:27 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 xfonts-cyrillic all 1:1.0.5+nmu1build1 [384 kB]
+Get:28 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 xfonts-scalable all 1:1.0.3-1.3build1 [304 kB]
+Fetched 36.0 MB in 1s (28.2 MB/s)
+Selecting previously unselected package fonts-ipafont-gothic.
+(Reading database ...
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 214064 files and directories currently installed.)
+Preparing to unpack .../00-fonts-ipafont-gothic_00303-23ubuntu1_all.deb ...
+Unpacking fonts-ipafont-gothic (00303-23ubuntu1) ...
+Preparing to unpack .../01-dbus-session-bus-common_1.16.2-2ubuntu4.1_all.deb ...
+Unpacking dbus-session-bus-common (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../02-dbus-daemon_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus-daemon (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../03-dbus-bin_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus-bin (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../04-dbus-system-bus-common_1.16.2-2ubuntu4.1_all.deb ...
+Unpacking dbus-system-bus-common (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../05-dbus_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../06-libdbus-1-3_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking libdbus-1-3:amd64 (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../07-libdrm-common_2.4.134-3~ubuntu0.26.04.1_all.deb ...
+Unpacking libdrm-common (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../08-libdrm2_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm2:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Selecting previously unselected package dbus-broker.
+Preparing to unpack .../09-dbus-broker_37-5_amd64v3.deb ...
+Unpacking dbus-broker (37-5) ...
+Selecting previously unselected package fonts-freefont-ttf.
+Preparing to unpack .../10-fonts-freefont-ttf_20211204+svn4273-4build1_all.deb ...
+Unpacking fonts-freefont-ttf (20211204+svn4273-4build1) ...
+Selecting previously unselected package fonts-tlwg-loma-otf.
+Preparing to unpack .../11-fonts-tlwg-loma-otf_1%3a0.7.3-1build1_all.deb ...
+Unpacking fonts-tlwg-loma-otf (1:0.7.3-1build1) ...
+Selecting previously unselected package fonts-unifont.
+Preparing to unpack .../12-fonts-unifont_1%3a16.0.04-1build1_all.deb ...
+Unpacking fonts-unifont (1:16.0.04-1build1) ...
+Selecting previously unselected package fonts-wqy-zenhei.
+Preparing to unpack .../13-fonts-wqy-zenhei_0.9.45-8build1_all.deb ...
+Unpacking fonts-wqy-zenhei (0.9.45-8build1) ...
+Preparing to unpack .../14-libasound2t64_1.2.15.3-1ubuntu1.3_amd64v3.deb ...
+Unpacking libasound2t64:amd64 (1.2.15.3-1ubuntu1.3) over (1.2.15.3-1ubuntu1.2) ...
+Preparing to unpack .../15-libasound2-data_1.2.15.3-1ubuntu1.3_all.deb ...
+Unpacking libasound2-data (1.2.15.3-1ubuntu1.3) over (1.2.15.3-1ubuntu1.2) ...
+Preparing to unpack .../16-libcups2t64_2.4.16-1ubuntu1.6_amd64v3.deb ...
+Unpacking libcups2t64:amd64 (2.4.16-1ubuntu1.6) over (2.4.16-1ubuntu1.3) ...
+Preparing to unpack .../17-libdrm-amdgpu1_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm-amdgpu1:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../18-libdrm-intel1_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm-intel1:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../19-libgl1-mesa-dri_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libgl1-mesa-dri:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../20-libglx-mesa0_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libglx-mesa0:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../21-libgbm1_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libgbm1:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../22-mesa-libgallium_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking mesa-libgallium:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Selecting previously unselected package xfonts-encodings.
+Preparing to unpack .../23-xfonts-encodings_1%3a1.0.5-0ubuntu3_all.deb ...
+Unpacking xfonts-encodings (1:1.0.5-0ubuntu3) ...
+Selecting previously unselected package xfonts-utils.
+Preparing to unpack .../24-xfonts-utils_1%3a7.7+7build1_amd64v3.deb ...
+Unpacking xfonts-utils (1:7.7+7build1) ...
+Selecting previously unselected package xfonts-cyrillic.
+Preparing to unpack .../25-xfonts-cyrillic_1%3a1.0.5+nmu1build1_all.deb ...
+Unpacking xfonts-cyrillic (1:1.0.5+nmu1build1) ...
+Selecting previously unselected package xfonts-scalable.
+Preparing to unpack .../26-xfonts-scalable_1%3a1.0.3-1.3build1_all.deb ...
+Unpacking xfonts-scalable (1:1.0.3-1.3build1) ...
+Setting up fonts-wqy-zenhei (0.9.45-8build1) ...
+Setting up fonts-freefont-ttf (20211204+svn4273-4build1) ...
+Setting up libasound2-data (1.2.15.3-1ubuntu1.3) ...
+Setting up libasound2t64:amd64 (1.2.15.3-1ubuntu1.3) ...
+Setting up fonts-tlwg-loma-otf (1:0.7.3-1build1) ...
+Setting up libdbus-1-3:amd64 (1.16.2-2ubuntu4.1) ...
+Setting up xfonts-encodings (1:1.0.5-0ubuntu3) ...
+Setting up fonts-ipafont-gothic (00303-23ubuntu1) ...
+update-alternatives: using /usr/share/fonts/opentype/ipafont-gothic/ipag.ttf to provide /usr/share/fonts/truetype/fonts-japanese-gothic.ttf (fonts-japanese-gothic.ttf) in auto mode
+Setting up dbus-session-bus-common (1.16.2-2ubuntu4.1) ...
+Setting up dbus-system-bus-common (1.16.2-2ubuntu4.1) ...
+Setting up libdrm-common (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up libcups2t64:amd64 (2.4.16-1ubuntu1.6) ...
+Setting up dbus-bin (1.16.2-2ubuntu4.1) ...
+Setting up fonts-unifont (1:16.0.04-1build1) ...
+Setting up dbus-daemon (1.16.2-2ubuntu4.1) ...
+Setting up xfonts-utils (1:7.7+7build1) ...
+Setting up dbus (1.16.2-2ubuntu4.1) ...
+A reboot is required to replace the running dbus-daemon.
+Please reboot the system when convenient.
+Setting up libdrm2:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up xfonts-cyrillic (1:1.0.5+nmu1build1) ...
+Setting up dbus-broker (37-5) ...
+Replacing the running dbus-daemon with dbus-broker requires a reboot:
+please reboot the system when convenient.
+Created symlink '/etc/systemd/user/dbus.service' → '/usr/lib/systemd/user/dbus-broker.service'.
+
+Created symlink '/etc/systemd/system/dbus.service' → '/usr/lib/systemd/system/dbus-broker.service'.
+
+Setting up xfonts-scalable (1:1.0.3-1.3build1) ...
+Setting up libdrm-amdgpu1:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up libdrm-intel1:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up mesa-libgallium:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libgbm1:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libgl1-mesa-dri:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libglx-mesa0:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Processing triggers for systemd (259.9-0ubuntu0.1) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+Processing triggers for fontconfig (2.17.1-3ubuntu1) ...
+Processing triggers for libc-bin (2.43-2ubuntu2.7) ...
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart hosted-compute-agent.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Downloading Chrome for Testing 159.0.8154.6 (playwright chromium v1255) from https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-linux64.zip
+|                                                                                |   0% of 199.3 MiB
+|■■■■■■■■                                                                        |  10% of 199.3 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 199.3 MiB
+Chrome for Testing 159.0.8154.6 (playwright chromium v1255) downloaded to /home/runner/.cache/ms-playwright/chromium-1255
+Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip
+|                                                                                |   0% of 2.2 MiB
+|■■■■■■■■                                                                        |  10% of 2.2 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 2.2 MiB
+FFmpeg (playwright ffmpeg v1013) downloaded to /home/runner/.cache/ms-playwright/ffmpeg-1013
+Downloading Chrome Headless Shell 159.0.8154.6 (playwright chromium-headless-shell v1255) from https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip
+|                                                                                |   0% of 125.7 MiB
+|■■■■■■■■                                                                        |  10% of 125.7 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 125.7 MiB
+Chrome Headless Shell 159.0.8154.6 (playwright chromium-headless-shell v1255) downloaded to /home/runner/.cache/ms-playwright/chromium_headless_shell-1255
+##[group]Run npm exec -- playwright test --config=acceptance/playwright.config.cjs
+[36;1mnpm exec -- playwright test --config=acceptance/playwright.config.cjs[0m
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+
+Running 23 tests using 1 worker
+
+  ✓   1 acceptance/e2e/cash-settlement.spec.cjs:269:1 › D4: a receipt is split across two orders, formally collected, then reversed at each attribution layer without refunding cash (3.6s)
+  ✓   2 acceptance/e2e/cash-settlement.spec.cjs:321:1 › D4: an already-paid fact is recorded before paperwork, linked later and collected without creating another payment or approval (3.0s)
+  ✓   3 acceptance/e2e/cash-settlement.spec.cjs:387:1 › D5: formal cash produces a 35000 saved result, a later paid expense makes it stale, and a new 33000 version preserves the original (6.7s)
+  ✓   4 acceptance/e2e/demo-recovery.spec.cjs:186:1 › D6: a restored stale settlement can produce a new version, survive reopening, and reset to saved empty data (2.0s)
+  ✓   5 acceptance/e2e/demo-recovery.spec.cjs:240:1 › D6: export and replacement import restore real attachment bytes; invalid backups preserve the saved session (2.8s)
+  ✓   6 acceptance/e2e/demo-recovery.spec.cjs:286:1 › D6: the B teaching card links to real data; a failed automatic save can be retried without losing the new receipt (1.7s)
+  ✓   7 acceptance/e2e/procurement-approval.spec.cjs:113:1 › D3.1: employee prepares a purchase draft while the sales order is still a draft (1.2s)
+  ✓   8 acceptance/e2e/procurement-approval.spec.cjs:145:1 › D3.1: owner waits for sales approval before ordinary purchase approval (1.6s)
+  ✓   9 acceptance/e2e/procurement-approval.spec.cjs:177:1 › D3.1: owner explicitly confirms early procurement with a traceable reason and no funds movement (1.6s)
+  ✓  10 acceptance/e2e/purchase-payment.spec.cjs:25:1 › D2: order → purchase → workbench approval → payment application → actual payment → linked finance (2.1s)
+  ✓  11 acceptance/e2e/sales-fields.spec.cjs:5:1 › D1: retained core business fields persist from entry to approval and order detail (960ms)
+  ✓  12 acceptance/e2e/sales.spec.cjs:34:1 › employee submits, owner approves from workbench, same session and finance update (1.0s)
+  ✓  13 acceptance/e2e/sales.spec.cjs:50:1 › rejection reason visible, contract not effective, explicit reset (999ms)
+  ✓  14 acceptance/e2e/shipment-receivables.spec.cjs:10:1 › D3: order → shipment → receivable draft → owner confirmation → order and company finance (1.5s)
+  ✘  15 acceptance/e2e/ui-experience.spec.cjs:188:1 › U1-01: return from an order restores the filtered long-list position and source focus (6.1s)
+  ✘  16 acceptance/e2e/ui-experience.spec.cjs:214:1 › U1-02: drilling into a source returns to the same historical settlement and source position (5.7s)
+  ✘  17 acceptance/e2e/ui-experience.spec.cjs:231:1 › U1-03: recording actual tax keeps unapplied settlement edits and requires source review (5.9s)
+  ✘  18 acceptance/e2e/ui-experience.spec.cjs:262:1 › U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sample replacement and reset clear the editor draft (5.8s)
+  ✓  19 acceptance/e2e/ui-experience.spec.cjs:314:1 › U1-05: ten uninterrupted open/Esc cycles retain focus and leave no blocking overlay (1.3s)
+  ✘  20 acceptance/e2e/ui-experience.spec.cjs:341:1 › U1-06: normal dialog feedback is finite and consistent; reduced motion preserves the same business result (1.9s)
+  ✘  21 acceptance/e2e/ui-experience.spec.cjs:390:1 › U1-07: an invalid amount keeps its form context; correction displays only the true saved amount (5.6s)
+  ✘  22 acceptance/e2e/ui-experience.spec.cjs:437:1 › U1-08: 1280, 1440 and 390 pixel views contain their layout and keep money readable (978ms)
+  ✘  23 acceptance/e2e/ui-experience.spec.cjs:495:1 › U1-09: current business pages no longer claim that implemented cash and persistence features are future work (16.1s)
+
+
+  1) acceptance/e2e/ui-experience.spec.cjs:188:1 › U1-01: return from an order restores the filtered long-list position and source focus
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('main').getByRole('link', { name: 'U1-LONG-060', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('main').getByRole('link', { name: 'U1-LONG-060', exact: true }) with timeout 5000ms
+      - waiting for getByRole('main').getByRole('link', { name: 'U1-LONG-060', exact: true })
+        14 × locator resolved to <a class="record-link" href="#/sales/sale-61">U1-LONG-060</a>
+           - unexpected value "inactive"
+
+
+      114 |
+      115 | async function expectRestoredPosition(link, before) {
+    > 116 |   await expect(link).toBeFocused();
+          |                      ^
+      117 |   await expect.poll(async () => Math.abs((await link.boundingBox()).y - before.y)).toBeLessThanOrEqual(3);
+      118 | }
+      119 |
+        at expectRestoredPosition (/home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:116:22)
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:211:9
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-01-return-cffe7-t-position-and-source-focus/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-01-return-cffe7-t-position-and-source-focus/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-01-return-cffe7-t-position-and-source-focus/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-01-return-cffe7-t-position-and-source-focus/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) acceptance/e2e/ui-experience.spec.cjs:214:1 › U1-02: drilling into a source returns to the same historical settlement and source position
+
+    TimeoutError: locator.click: Timeout 5000ms exceeded.
+    Call log:
+      - waiting for getByRole('main').getByRole('link', { name: '返回本次结算', exact: true })
+
+
+      222 |   await source.click();
+      223 |   await expect(main(page).getByRole('heading', { name: '收款详情', exact: true })).toBeVisible();
+    > 224 |   await main(page).getByRole('link', { name: '返回本次结算', exact: true }).click();
+          |                                                                       ^
+      225 |   await expect(page).toHaveURL(originalUrl);
+      226 |   await amount(main(page), 'settlement-saved-result', 35000);
+      227 |   await expect(main(page)).toContainText(oldVersion);
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:224:71
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-02-drilli-e363d-tlement-and-source-position/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-02-drilli-e363d-tlement-and-source-position/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-02-drilli-e363d-tlement-and-source-position/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-02-drilli-e363d-tlement-and-source-position/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) acceptance/e2e/ui-experience.spec.cjs:231:1 › U1-03: recording actual tax keeps unapplied settlement edits and requires source review
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByRole('main').getByLabel('退税乘数', { exact: true })
+    Expected: "0.08"
+    Received: "0.13"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveValue" getByRole('main').getByLabel('退税乘数', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('main').getByLabel('退税乘数', { exact: true })
+        14 × locator resolved to <input min="0" required="" value="0.13" type="number" step="0.000001" name="taxMultiplier"/>
+           - unexpected value "0.13"
+
+
+      245 |   await button(modal(page), '保存退税').click();
+      246 |   await expect(modal(page)).toBeHidden();
+    > 247 |   await expect(field(main(page), '退税乘数')).toHaveValue('0.08');
+          |                                           ^
+      248 |   await expect(field(main(page), '调整金额')).toHaveValue('-100');
+      249 |   await expect(field(main(page), '调整原因')).toHaveValue('U1 尚未更新预览的核算草稿');
+      250 |   await expect(main(page).getByRole('status').filter({ hasText: /重新提取/ })).toBeVisible();
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:247:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-03-record-3715e--and-requires-source-review/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-03-record-3715e--and-requires-source-review/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-03-record-3715e--and-requires-source-review/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-03-record-3715e--and-requires-source-review/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) acceptance/e2e/ui-experience.spec.cjs:262:1 › U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sample replacement and reset clear the editor draft
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByRole('dialog').getByLabel('合同编号', { exact: true })
+    Expected: "U1-RECOVER-ORDER"
+    Received: ""
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveValue" getByRole('dialog').getByLabel('合同编号', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog').getByLabel('合同编号', { exact: true })
+        14 × locator resolved to <input value="" required="" name="number" maxlength="80"/>
+           - unexpected value ""
+
+
+      277 |   await expect(main(page).getByRole('link', { name: 'U1-RECOVER-ORDER', exact: true })).toHaveCount(0);
+      278 |   await button(main(page), '新建销售订单').click();
+    > 279 |   await expect(field(modal(page), '合同编号')).toHaveValue('U1-RECOVER-ORDER');
+          |                                            ^
+      280 |   await expect(field(modal(page), '合同金额')).toHaveValue('4321.23');
+      281 |   await expect(field(modal(page), '货物概述')).toHaveValue('关闭后仍应恢复的订单内容');
+      282 |   await expect(field(modal(page), '商品名称')).toHaveValue('U1 合成商品');
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:279:44
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-04-Esc-re-0efc4-eset-clear-the-editor-draft/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-04-Esc-re-0efc4-eset-clear-the-editor-draft/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-04-Esc-re-0efc4-eset-clear-the-editor-draft/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-04-Esc-re-0efc4-eset-clear-the-editor-draft/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) acceptance/e2e/ui-experience.spec.cjs:341:1 › U1-06: normal dialog feedback is finite and consistent; reduced motion preserves the same business result
+
+    Error: customer enter: normal mode must explain the transition
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      171 | function expectBriefFeedback(observations, label) {
+      172 |   const visible = observations.filter((entry) => entry.visual && entry.duration > 0);
+    > 173 |   expect(visible.length, label + ': normal mode must explain the transition').toBeGreaterThan(0);
+          |                                                                               ^
+      174 |   for (const entry of visible) {
+      175 |     expect(entry.iterations, label + ': must finish').toBe(1);
+      176 |     expect(entry.delay, label + ': no artificial waiting').toBeLessThanOrEqual(20);
+        at expectBriefFeedback (/home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:173:79)
+        at forEach (/home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:366:59)
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:366:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-06-normal-3b0e6-es-the-same-business-result/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-06-normal-3b0e6-es-the-same-business-result/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-06-normal-3b0e6-es-the-same-business-result/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-06-normal-3b0e6-es-the-same-business-result/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) acceptance/e2e/ui-experience.spec.cjs:390:1 › U1-07: an invalid amount keeps its form context; correction displays only the true saved amount
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('dialog').getByRole('alert')
+    Expected pattern: /大于|正数|至少|不小于/
+    Received string:  "到账金额　Value must be greater than or equal to 0.01."
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('dialog').getByRole('alert') with timeout 5000ms
+      - waiting for getByRole('dialog').getByRole('alert')
+        14 × locator resolved to <span role="alert" class="field-error" id="dialog-field-error">到账金额　Value must be greater than or equal to 0.01.</span>
+           - unexpected value "到账金额　Value must be greater than or equal to 0.01."
+
+
+      397 |   await expect(modal(page).getByRole('alert')).toBeVisible();
+      398 |   await expect(modal(page).getByRole('alert')).toContainText('到账金额');
+    > 399 |   await expect(modal(page).getByRole('alert')).toContainText(/大于|正数|至少|不小于/);
+          |                                                ^
+      400 |   await expect(modal(page).getByRole('alert')).not.toContainText(/Value must|Please (?:fill|select|enter)|greater than|less than|valid value/i);
+      401 |   await expect(field(modal(page), '水单编号')).toHaveValue('U1-ERROR-RECEIPT');
+      402 |   await expect(field(modal(page), '付款人名称')).toHaveValue('U1 合成付款人');
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:399:48
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-07-an-inv-2e77b--only-the-true-saved-amount/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-07-an-inv-2e77b--only-the-true-saved-amount/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-07-an-inv-2e77b--only-the-true-saved-amount/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-07-an-inv-2e77b--only-the-true-saved-amount/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) acceptance/e2e/ui-experience.spec.cjs:437:1 › U1-08: 1280, 1440 and 390 pixel views contain their layout and keep money readable
+
+    Error: effective-contract-amount remains one unbroken monetary amount
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 2
+
+      470 |       });
+      471 |       expect(layout.fontSize, testId + ' remains readable at ' + width).toBeGreaterThanOrEqual(18);
+    > 472 |       expect(layout.lines, testId + ' remains one unbroken monetary amount').toBe(1);
+          |                                                                              ^
+      473 |       expect(layout.inside, testId + ' is not clipped outside the viewport').toBe(true);
+      474 |     }
+      475 |     const uncontained = await main(page).getByRole('table').evaluateAll((tables) => tables.flatMap((table) => {
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:472:78
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-08-1280-1-43956-out-and-keep-money-readable/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-08-1280-1-43956-out-and-keep-money-readable/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-08-1280-1-43956-out-and-keep-money-readable/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-08-1280-1-43956-out-and-keep-money-readable/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) acceptance/e2e/ui-experience.spec.cjs:495:1 › U1-09: current business pages no longer claim that implemented cash and persistence features are future work
+
+    Error: 结汇管理: copy describes current behavior
+
+    expect(locator).not.toContainText(expected) failed
+
+    Locator: getByRole('main')
+    Expected pattern: not /后续阶段可认领|收款将在后续阶段登记|文件仅保存在当前演示会话/
+    Received string: "
+
+        结汇管理核对销售或出运来源，确认应收金额。新建结汇
+
+        结汇单已确认金额进入财务看板，收款将在后续阶段登记。
+
+        搜索
+        结汇日期
+        确认状态
+        全部状态草稿已确认来源方式
+        全部来源销售合同出运单查询清除筛选
+
+        结汇编号销售订单客户结汇日期来源应收金额确认状态认领
+
+
+          DEMO-D6-A-RECEIVABLEDEMO-D6-A
+          样例 A 出口客户2026-06-16
+          出运单 · 1 批
+          ¥98,000.00已确认
+
+          后续阶段可认领
+
+
+          "
+    Timeout: 5000ms
+
+    Call log:
+      - 结汇管理: copy describes current behavior getByRole('main') with timeout 5000ms
+      - waiting for getByRole('main')
+        14 × locator resolved to <main tabindex="-1" id="main-content">…</main>
+           - unexpected value "
+
+        结汇管理核对销售或出运来源，确认应收金额。新建结汇
+
+        结汇单已确认金额进入财务看板，收款将在后续阶段登记。
+
+        搜索
+        结汇日期
+        确认状态
+        全部状态草稿已确认来源方式
+        全部来源销售合同出运单查询清除筛选
+
+        结汇编号销售订单客户结汇日期来源应收金额确认状态认领
+
+
+          DEMO-D6-A-RECEIVABLEDEMO-D6-A
+          样例 A 出口客户2026-06-16
+          出运单 · 1 批
+          ¥98,000.00已确认
+
+          后续阶段可认领
+
+
+          "
+
+
+      498 |   for (const module of ['工作台', '客户管理', '销售管理', '采购管理', '出运管理', '结汇管理', '收款管理', '付款管理', '出口结算', '财务看板']) {
+      499 |     await navigate(page, module);
+    > 500 |     await expect.soft(main(page), module + ': copy describes current behavior').not.toContainText(obsolete);
+          |                                                                                     ^
+      501 |   }
+      502 |   await openRecord(page, '销售管理', saleNumber);
+      503 |   await expect.soft(main(page)).not.toContainText(obsolete);
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:500:85
+
+    Error: expect(locator).not.toContainText(expected) failed
+
+    Locator: getByRole('main')
+    Expected pattern: not /后续阶段可认领|收款将在后续阶段登记|文件仅保存在当前演示会话/
+    Received string: "
+            ← 返回销售管理
+        订单详情查看合同、交付、应收及付款明细。
+          新增采购申请付款
+          新增出运生成结汇
+          提取订单结算
+
+      有效合同金额
+        ¥100,000.00通过审批的销售合同 · CNY客户实收
+        ¥98,000.00本订单实际到账分配 · CNY实际付款
+        ¥69,000.00本订单货款及直接费用本金 · CNY
+          累计出运
+        ¥95,000.00按出运单汇率折算 · CNY确认应收
+        ¥98,000.00按已确认结汇单汇率折算 · CNY
+          采购应付
+        ¥60,000.00通过审批的采购合同 · CNY
+          已付货款
+        ¥60,000.00归属本订单的货款 · CNY
+          已付直接费用
+        ¥9,000.00归属本订单的费用 · CNY
+
+          当前收支差额
+        ¥35,000.00订单全生命周期 · CNY
+          实际退税
+        ¥6,000.00已到账 · CNY
+          客户收款待归集
+        ¥0.00正式归集 ¥98,000.00
+          实付待归集
+        ¥0.00正式归集 ¥69,000.00
+
+        本订单当前余额按各应收、采购或申请的历史汇率折算。原币未收可在相应结汇单查看。
+        待核销应收折合人民币¥0.00采购货款待付¥0.00直接费用待付（含售后）¥0.00
+
+        订单资金明细订单归属金额包含已正式归集及待归集的部分。
+
+        原始记录类型实际日期订单归属 CNY正式归集 CNY待归集 CNY关联结汇
+        DEMO-D6-A-RECEIPT-1
+          客户到账2026-06-02
+          ¥30,000.00¥30,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥30,000.00DEMO-D6-A-RECEIPT-2
+          客户到账2026-07-02
+          ¥68,000.00¥68,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥68,000.00DEMO-D6-A-PAY-1
+          货款2026-06-03
+          ¥30,000.00¥30,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥30,000.00DEMO-D6-A-PAY-2
+          货款2026-07-03
+          ¥20,000.00¥20,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥20,000.00DEMO-D6-A-PAY-2
+          货款2026-07-03
+          ¥10,000.00¥10,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥10,000.00DEMO-D6-A-DIRECT-PAY
+          直接费用2026-07-04
+          ¥8,000.00¥8,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥8,000.00DEMO-D6-A-AFTERSALES-1-PAY
+          直接费用2026-07-05
+          ¥1,000.00¥1,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥1,000.00DEMO-D6-A-TAX
+        实际退税2026-07-06¥6,000.00———
+
+
+        已保存结算各版本为独立结果。
+
+        结算编号版本结算日期核算结果 CNY状态
+
+        DEMO-D6-A-SET-1第 1 版
+           · 最新2026-07-07
+          ¥35,000.00已保存
+
+
+        合同信息销售订单的业务依据。
+        合同编号DEMO-D6-A客户合同号—客户样例 A 出口客户业务员老板合同日期2026-06-01原币合同金额¥100,000.00人民币汇率1合同折合人民币¥100,000.00审批状态通过付款约定—货物概述—预收款比例30%约定预收款金额¥30,000.00
+
+
+        合同附件点击文件名下载保存的附件。
+
+        DEMO-D6-A.txt
+        61 字节
+
+
+        审批记录查看提交和处理的历史记录。
+
+        待审批 老板 2026/12/11 09:02
+
+
+        通过 老板 2026/12/11 09:02
+
+
+
+
+        关联出运单查看分批交付与来源引用。
+
+        出运编号销售订单客户制单日期出运金额折合人民币结汇引用
+
+
+          DEMO-D6-A-SHIPMENTDEMO-D6-A
+          样例 A 出口客户2026-06-15
+          ¥95,000.00¥95,000.00
+          已有已确认结汇覆盖此来源，请核对来源范围。DEMO-D6-A-RECEIVABLE 已确认 ¥98,000.00
+
+
+        关联结汇单按确认状态查看订单应收。
+
+        结汇编号销售订单客户结汇日期来源应收金额确认状态认领
+
+
+          DEMO-D6-A-RECEIVABLEDEMO-D6-A
+          样例 A 出口客户2026-06-16
+          出运单 · 1 批
+          ¥98,000.00已确认
+
+          后续阶段可认领
+
+
+        关联采购合同采购合同与货款进度。
+
+        采购合同编号销售订单供应商签约日期合同金额已付货款状态
+
+
+          DEMO-D6-A-PURCHASE-1DEMO-D6-A
+          样例 A 采购供应商2026-06-01
+          ¥50,000.00¥50,000.00
+          通过
+
+          DEMO-D6-A-PURCHASE-2DEMO-D6-A
+          样例 A 采购供应商2026-06-01
+          ¥10,000.00¥10,000.00
+          通过
+
+
+        订单付款明细展示本订单的申请及实付分配。
+
+        付款申请编号付款性质采购合同申请金额已付金额审批状态
+
+        DEMO-D6-A-GOODS货款DEMO-D6-A-PURCHASE-1
+          ¥50,000.00¥50,000.00
+          通过
+        DEMO-D6-A-GOODS货款DEMO-D6-A-PURCHASE-2
+          ¥10,000.00¥10,000.00
+          通过
+        DEMO-D6-A-DIRECT直接费用—
+          ¥8,000.00¥8,000.00
+          通过
+        DEMO-D6-A-AFTERSALES-1直接费用—
+          ¥1,000.00¥1,000.00
+          通过
+
+
+          "
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "soft not toContainText" getByRole('main') with timeout 5000ms
+      - waiting for getByRole('main')
+        14 × locator resolved to <main tabindex="-1" id="main-content">…</main>
+           - unexpected value "
+            ← 返回销售管理
+        订单详情查看合同、交付、应收及付款明细。
+          新增采购申请付款
+          新增出运生成结汇
+          提取订单结算
+
+      有效合同金额
+        ¥100,000.00通过审批的销售合同 · CNY客户实收
+        ¥98,000.00本订单实际到账分配 · CNY实际付款
+        ¥69,000.00本订单货款及直接费用本金 · CNY
+          累计出运
+        ¥95,000.00按出运单汇率折算 · CNY确认应收
+        ¥98,000.00按已确认结汇单汇率折算 · CNY
+          采购应付
+        ¥60,000.00通过审批的采购合同 · CNY
+          已付货款
+        ¥60,000.00归属本订单的货款 · CNY
+          已付直接费用
+        ¥9,000.00归属本订单的费用 · CNY
+
+          当前收支差额
+        ¥35,000.00订单全生命周期 · CNY
+          实际退税
+        ¥6,000.00已到账 · CNY
+          客户收款待归集
+        ¥0.00正式归集 ¥98,000.00
+          实付待归集
+        ¥0.00正式归集 ¥69,000.00
+
+        本订单当前余额按各应收、采购或申请的历史汇率折算。原币未收可在相应结汇单查看。
+        待核销应收折合人民币¥0.00采购货款待付¥0.00直接费用待付（含售后）¥0.00
+
+        订单资金明细订单归属金额包含已正式归集及待归集的部分。
+
+        原始记录类型实际日期订单归属 CNY正式归集 CNY待归集 CNY关联结汇
+        DEMO-D6-A-RECEIPT-1
+          客户到账2026-06-02
+          ¥30,000.00¥30,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥30,000.00DEMO-D6-A-RECEIPT-2
+          客户到账2026-07-02
+          ¥68,000.00¥68,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥68,000.00DEMO-D6-A-PAY-1
+          货款2026-06-03
+          ¥30,000.00¥30,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥30,000.00DEMO-D6-A-PAY-2
+          货款2026-07-03
+          ¥20,000.00¥20,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥20,000.00DEMO-D6-A-PAY-2
+          货款2026-07-03
+          ¥10,000.00¥10,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥10,000.00DEMO-D6-A-DIRECT-PAY
+          直接费用2026-07-04
+          ¥8,000.00¥8,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥8,000.00DEMO-D6-A-AFTERSALES-1-PAY
+          直接费用2026-07-05
+          ¥1,000.00¥1,000.00
+          ¥0.00DEMO-D6-A-RECEIVABLE · ¥1,000.00DEMO-D6-A-TAX
+        实际退税2026-07-06¥6,000.00———
+
+
+        已保存结算各版本为独立结果。
+
+        结算编号版本结算日期核算结果 CNY状态
+
+        DEMO-D6-A-SET-1第 1 版
+           · 最新2026-07-07
+          ¥35,000.00已保存
+
+
+        合同信息销售订单的业务依据。
+        合同编号DEMO-D6-A客户合同号—客户样例 A 出口客户业务员老板合同日期2026-06-01原币合同金额¥100,000.00人民币汇率1合同折合人民币¥100,000.00审批状态通过付款约定—货物概述—预收款比例30%约定预收款金额¥30,000.00
+
+
+        合同附件点击文件名下载保存的附件。
+
+        DEMO-D6-A.txt
+        61 字节
+
+
+        审批记录查看提交和处理的历史记录。
+
+        待审批 老板 2026/12/11 09:02
+
+
+        通过 老板 2026/12/11 09:02
+
+
+
+
+        关联出运单查看分批交付与来源引用。
+
+        出运编号销售订单客户制单日期出运金额折合人民币结汇引用
+
+
+          DEMO-D6-A-SHIPMENTDEMO-D6-A
+          样例 A 出口客户2026-06-15
+          ¥95,000.00¥95,000.00
+          已有已确认结汇覆盖此来源，请核对来源范围。DEMO-D6-A-RECEIVABLE 已确认 ¥98,000.00
+
+
+        关联结汇单按确认状态查看订单应收。
+
+        结汇编号销售订单客户结汇日期来源应收金额确认状态认领
+
+
+          DEMO-D6-A-RECEIVABLEDEMO-D6-A
+          样例 A 出口客户2026-06-16
+          出运单 · 1 批
+          ¥98,000.00已确认
+
+          后续阶段可认领
+
+
+        关联采购合同采购合同与货款进度。
+
+        采购合同编号销售订单供应商签约日期合同金额已付货款状态
+
+
+          DEMO-D6-A-PURCHASE-1DEMO-D6-A
+          样例 A 采购供应商2026-06-01
+          ¥50,000.00¥50,000.00
+          通过
+
+          DEMO-D6-A-PURCHASE-2DEMO-D6-A
+          样例 A 采购供应商2026-06-01
+          ¥10,000.00¥10,000.00
+          通过
+
+
+        订单付款明细展示本订单的申请及实付分配。
+
+        付款申请编号付款性质采购合同申请金额已付金额审批状态
+
+        DEMO-D6-A-GOODS货款DEMO-D6-A-PURCHASE-1
+          ¥50,000.00¥50,000.00
+          通过
+        DEMO-D6-A-GOODS货款DEMO-D6-A-PURCHASE-2
+          ¥10,000.00¥10,000.00
+          通过
+        DEMO-D6-A-DIRECT直接费用—
+          ¥8,000.00¥8,000.00
+          通过
+        DEMO-D6-A-AFTERSALES-1直接费用—
+          ¥1,000.00¥1,000.00
+          通过
+
+
+          "
+
+
+      501 |   }
+      502 |   await openRecord(page, '销售管理', saleNumber);
+    > 503 |   await expect.soft(main(page)).not.toContainText(obsolete);
+          |                                     ^
+      504 |   await navigate(page, '销售管理');
+      505 |   await button(main(page), '新建销售订单').click();
+      506 |   await expect.soft(modal(page)).not.toContainText(obsolete);
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:503:37
+
+    Error: expect(locator).not.toContainText(expected) failed
+
+    Locator: getByRole('dialog')
+    Expected pattern: not /后续阶段可认领|收款将在后续阶段登记|文件仅保存在当前演示会话/
+    Received string: "
+        新建销售订单
+        ×
+
+
+
+          客户
+            请选择客户样例 A 出口客户
+          合同编号
+          客户合同号
+          合同日期
+          业务员老板
+          合同金额
+          币种
+            CNYUSDEURHKDGBP
+          人民币汇率
+          付款约定
+
+            预收约定
+
+              约定方式
+
+                  按比例按金额
+
+              预收款比例
+              预收款金额
+
+            比例按 % 录入，金额使用合同币种。另一项自动换算。
+
+          货物概述
+
+
+            商品明细
+            金额填写每行商品总额，使用合同币种。明细可留空。
+
+            添加商品明细
+
+
+
+
+              明细合计与合同金额不一致。请核对，或记录差异说明。
+              明细差异说明
+
+
+
+
+            合同附件
+
+            可选择多个文件。文件仅保存在当前演示会话。
+
+
+
+
+        取消
+          保存草稿
+          提交审批
+      "
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "soft not toContainText" getByRole('dialog') with timeout 5000ms
+      - waiting for getByRole('dialog')
+        14 × locator resolved to <dialog open="" id="dialog" aria-labelledby="dialog-title">…</dialog>
+           - unexpected value "
+        新建销售订单
+        ×
+
+
+
+          客户
+            请选择客户样例 A 出口客户
+          合同编号
+          客户合同号
+          合同日期
+          业务员老板
+          合同金额
+          币种
+            CNYUSDEURHKDGBP
+          人民币汇率
+          付款约定
+
+            预收约定
+
+              约定方式
+
+                  按比例按金额
+
+              预收款比例
+              预收款金额
+
+            比例按 % 录入，金额使用合同币种。另一项自动换算。
+
+          货物概述
+
+
+            商品明细
+            金额填写每行商品总额，使用合同币种。明细可留空。
+
+            添加商品明细
+
+
+
+
+              明细合计与合同金额不一致。请核对，或记录差异说明。
+              明细差异说明
+
+
+
+
+            合同附件
+
+            可选择多个文件。文件仅保存在当前演示会话。
+
+
+
+
+        取消
+          保存草稿
+          提交审批
+      "
+
+
+      504 |   await navigate(page, '销售管理');
+      505 |   await button(main(page), '新建销售订单').click();
+    > 506 |   await expect.soft(modal(page)).not.toContainText(obsolete);
+          |                                      ^
+      507 | });
+      508 |
+        at /home/runner/work/TradeFinance/TradeFinance/acceptance/e2e/ui-experience.spec.cjs:506:38
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-09-curren-24864-ce-features-are-future-work/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ui-experience-U1-09-curren-24864-ce-features-are-future-work/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ui-experience-U1-09-curren-24864-ce-features-are-future-work/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ui-experience-U1-09-curren-24864-ce-features-are-future-work/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8 failed
+    acceptance/e2e/ui-experience.spec.cjs:188:1 › U1-01: return from an order restores the filtered long-list position and source focus
+    acceptance/e2e/ui-experience.spec.cjs:214:1 › U1-02: drilling into a source returns to the same historical settlement and source position
+    acceptance/e2e/ui-experience.spec.cjs:231:1 › U1-03: recording actual tax keeps unapplied settlement edits and requires source review
+    acceptance/e2e/ui-experience.spec.cjs:262:1 › U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sample replacement and reset clear the editor draft
+    acceptance/e2e/ui-experience.spec.cjs:341:1 › U1-06: normal dialog feedback is finite and consistent; reduced motion preserves the same business result
+    acceptance/e2e/ui-experience.spec.cjs:390:1 › U1-07: an invalid amount keeps its form context; correction displays only the true saved amount
+    acceptance/e2e/ui-experience.spec.cjs:437:1 › U1-08: 1280, 1440 and 390 pixel views contain their layout and keep money readable
+    acceptance/e2e/ui-experience.spec.cjs:495:1 › U1-09: current business pages no longer claim that implemented cash and persistence features are future work
+  15 passed (1.5m)
+##[error]Process completed with exit code 1.
+##[group]Run actions/upload-artifact@v4
+with:
+  name: playwright-evidence
+  path: playwright-report/
+acceptance/test-results/
+test-results/
+
+  if-no-files-found: warn
+  retention-days: 7
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+##[endgroup]
+(node:4361) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Multiple search paths detected. Calculating the least common ancestor of all paths
+The least common ancestor is /home/runner/work/TradeFinance/TradeFinance. This will be the root directory of the artifact
+With the provided path, there will be 68 files uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:4361) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 8388608
+Uploaded bytes 13541940
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 0e65a3483cdca44351ae1383890005b8425a14729a9e5b689397e2ed637671e4
+Finalizing artifact upload
+Artifact playwright-evidence.zip successfully finalized. Artifact ID 16502224488
+Artifact playwright-evidence has been successfully uploaded! Final size is 13541940 bytes. Artifact ID is 16502224488
+Artifact download URL: https://github.com/tianpeiyan/TradeFinance/actions/runs/48749985827/artifacts/16502224488
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/d63119d2-e69e-40bf-8f74-2edb2480510c' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/TradeFinance/TradeFinance
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

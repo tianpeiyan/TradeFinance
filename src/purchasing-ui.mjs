@@ -2,9 +2,11 @@ import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { setFieldRequired, showFieldError } from './form-validation.mjs';
 import { paymentReviewInput, showPaymentConflicts } from './payment-identity-ui.mjs';
 import { purchaseDeposit } from './purchase-payment.mjs';
+import { readDraftFields } from './ui-drafts.mjs';
+import { playMotion } from './ui-motion.mjs';
 import {
   actualPaymentForm, earlyPurchaseForm, eligiblePurchases, paymentForm, paymentLineForm, purchaseForm,
-  purchaseSaleStatus, purchasingContext,
+  paymentScopeText, purchaseSaleStatus, purchasingContext,
 } from './purchasing-views.mjs';
 import { money, options } from './view-components.mjs';
 
@@ -49,7 +51,7 @@ function updatePaymentTotal(form) {
   const lines = paymentLines(form).filter((line) => line.amount);
   try {
     const cents = sumCents(lines, (line) => decimalUnits(line.amount, 2, '申请金额'));
-    total.textContent = '申请合计 ' + money(toAmount(cents), form.elements.currency.value);
+    total.textContent = '本次申请合计（未保存）' + money(toAmount(cents), form.elements.currency.value);
   } catch {
     total.textContent = '请核对申请金额';
   }
@@ -65,6 +67,7 @@ function showLineSource(row) {
     select.disabled = !active;
     setFieldRequired(select, active);
   }
+  row.querySelector('[data-payment-line-scope]').textContent = paymentScopeText(type);
 }
 
 function updateSuggestedAllocations(form) {
@@ -96,7 +99,16 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     if (id && !doc.editable) return;
     const context = purchasingContext(session);
     const sale = saleId ? session.getSale(saleId) : null;
-    openDialog(id ? '编辑采购合同' : '新增采购合同', purchaseForm(context, doc, sale));
+    openDialog(id ? '编辑采购合同' : '新增采购合同', purchaseForm(context, doc, sale), {
+      onDraftField(field) {
+        if (field.name === 'depositBasis') updateDeposit(field.form);
+      },
+      restoreDraft(form) {
+        const order = context.sales.get(form.elements.saleId.value);
+        form.querySelector('[data-testid="purchase-upstream-status"]').innerHTML = purchaseSaleStatus(order?.status);
+        updateDeposit(form);
+      },
+    });
   }
 
   function openPayment({ id, purchaseId, saleId } = {}) {
@@ -116,7 +128,20 @@ export function createPurchasingUi(session, { openDialog, finish }) {
         });
       }
     }
-    openDialog(id ? '编辑付款申请' : '新建付款申请', paymentForm(context, doc, purchase, sale));
+    openDialog(id ? '编辑付款申请' : '新建付款申请', paymentForm(context, doc, purchase, sale), {
+      captureDraft: (form) => [...form.querySelectorAll('[data-payment-line]')].map(readDraftFields),
+      restoreDraft(form, lines, fill) {
+        const list = form.querySelector('[data-payment-lines]');
+        const payment = { payeeId: form.elements.payeeId.value, currency: form.elements.currency.value };
+        list.innerHTML = lines.map((_, i) => paymentLineForm(context, payment, i, {},
+          i === 0 ? purchase : null, i === 0 ? sale?.id : '')).join('');
+        form.dataset.lineSequence = lines.length;
+        [...list.children].forEach((row, i) => fill(row, lines[i], (field) => {
+          if (field.hasAttribute('data-line-type')) showLineSource(row);
+        }));
+        updatePaymentTotal(form);
+      },
+    });
   }
 
   function refreshPurchases(form) {
@@ -126,6 +151,11 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       const available = eligiblePurchases(context, payeeId.value, currency.value, select.closest('[data-payment-line]').dataset.saleScope);
       const current = select.value;
       select.innerHTML = options([['', '请选择采购合同'], ...available.map((purchase) => [purchase.id, purchase.number])], current);
+      if (select.hasAttribute('data-draft-reselect')) select.selectedIndex = -1;
+      if (current && !select.value) {
+        select.closest('[data-payment-line]').querySelector('[data-payment-line-scope]').textContent =
+          '原采购合同与当前收款方或币种不匹配，已清除选择。请选择对应采购合同。';
+      }
     }
   }
 
@@ -151,13 +181,27 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       'open-early-purchase'({ dataset }) {
         const doc = session.getPurchase(dataset.id);
         if (doc.reviewable && doc.saleStatus !== 'approved') {
-          openDialog('提前采购', earlyPurchaseForm(doc, purchasingContext(session)));
+          openDialog('提前采购', earlyPurchaseForm(doc, purchasingContext(session)), { returnToPrevious: true });
         }
       },
       'record-payment'({ dataset }) {
         const doc = session.getPaymentApplication(dataset.id);
         if (session.role === 'owner' && doc.status === 'approved' && doc.remainingAmount > 0) {
-          openDialog('登记实付', actualPaymentForm(session, doc));
+          openDialog('登记实付', actualPaymentForm(session, doc), {
+            captureDraft: (form) => readDraftFields(form.querySelector('[data-manual-allocation]')),
+            restoreDraft(form, allocations, fill, warn) {
+              updateSuggestedAllocations(form);
+              const section = form.querySelector('[data-manual-allocation]');
+              const current = readDraftFields(section);
+              const changed = allocations.size !== current.size ||
+                [...allocations].some(([key, entry]) => !current.has(key) || current.get(key).max !== entry.max);
+              if (!section.hidden) fill(section, allocations);
+              if (changed) {
+                form.elements.allocationConfirmed.checked = false;
+                warn('付款明细可付余额已变化，请重新核对本次分配。');
+              }
+            },
+          });
         }
       },
       'add-payment-line'(button) {
@@ -170,12 +214,15 @@ export function createPurchasingUi(session, { openDialog, finish }) {
           payeeId: form.elements.payeeId.value, currency: form.elements.currency.value,
         }, index));
         list.lastElementChild.querySelector('select').focus();
+        playMotion(list.lastElementChild, 'insert');
       },
       'remove-payment-line'(button) {
         const form = button.form;
-        button.closest('[data-payment-line]').remove();
+        const row = button.closest('[data-payment-line]');
+        const nearby = row.nextElementSibling ?? row.previousElementSibling;
+        row.remove();
         updatePaymentTotal(form);
-        form.querySelector('[data-action="add-payment-line"]').focus();
+        (nearby?.querySelector('[data-line-amount]') ?? form.querySelector('[data-action="add-payment-line"]')).focus();
       },
     },
 
@@ -190,6 +237,8 @@ export function createPurchasingUi(session, { openDialog, finish }) {
             form.elements.currency.value = sale.currency;
             form.elements.rate.value = sale.rate;
             form.elements.rate.readOnly = sale.currency === 'CNY';
+            const note = form.querySelector('[data-purchase-upstream-notice]');
+            if (note) note.textContent = '币种及汇率已带入本销售订单的值，请核对采购合同中的约定。';
           }
         }
       }

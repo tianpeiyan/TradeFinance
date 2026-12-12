@@ -1,0 +1,119 @@
+function formSignature(form) {
+  return JSON.stringify([...form.elements]
+    .filter((field) => field.matches('input, select, textarea') && field.type !== 'hidden')
+    .map((field) => [field.name, field.value, field.checked, field.matches(':disabled'), field.validity?.badInput, field.dataset.draftReselect,
+      field.files ? [...field.files].map(({ name, size, lastModified }) => [name, size, lastModified]) : null]));
+}
+
+// Repeatable rows own their values. Prior labels and limits are only used to
+// signal changes. Options, permissions and version tokens always come from the new form.
+function draftControls(scope) {
+  return [...scope.querySelectorAll('input, select, textarea')].filter((field) =>
+    field.closest('form, [data-draft-row]') === scope &&
+    (field.type !== 'hidden' || ['submissionId', 'operationId'].includes(field.name)));
+}
+
+function fieldKey(field) {
+  if (field.type === 'checkbox') return field.name + '/' + field.value;
+  return field.name || field.dataset.draftField || field.dataset.fundingField || field.dataset.allocation;
+}
+
+export function readDraftFields(scope) {
+  const fields = new Map();
+  for (const field of draftControls(scope)) {
+    const key = fieldKey(field);
+    if (key) fields.set(key, {
+      value: field.value, checked: field.checked, files: field.files, max: field.max,
+      label: field.selectedOptions?.[0]?.textContent, reselect: field.hasAttribute('data-draft-reselect'),
+    });
+  }
+  return fields;
+}
+
+function restoreDraft(form, saved, options) {
+  const changes = new Set();
+  const warn = (message) => changes.add(message);
+  function fill(scope, values, onField) {
+    for (const field of draftControls(scope)) {
+      const entry = values.get(fieldKey(field));
+      if (!entry) continue;
+      // A previous duplicate-payment acknowledgment is no longer valid. Keep
+      // just its explanation for the next fresh review of matching payments.
+      if (field.name === 'distinctReason') field.value = entry.value;
+      if (field.disabled || field.readOnly) continue;
+      if (field.type === 'file') field.files = entry.files;
+      else if (field.type === 'checkbox') field.checked = entry.checked;
+      else if (field.matches('select')) {
+        field.value = entry.value;
+        const selected = field.selectedOptions[0];
+        if (entry.reselect || !selected || selected.disabled) {
+          field.selectedIndex = -1;
+          field.dataset.draftReselect = '';
+          const name = field.labels[0]?.querySelector('.field-name')?.textContent ?? '关联';
+          warn(name + '原选择已失效，请重新选择。');
+        } else if (entry.value && selected.textContent !== entry.label) {
+          warn('所选资料或余额已有变化，请核对最新信息和金额。');
+        }
+        if (field.hasAttribute('data-currency')) {
+          const rate = form.elements.rate;
+          rate.readOnly = field.value === 'CNY';
+          if (rate.readOnly) rate.value = '1';
+        }
+      } else {
+        field.value = entry.value;
+        if (entry.max !== field.max) warn('可用余额已有变化，请核对金额。');
+      }
+      onField?.(field);
+    }
+  }
+  fill(form, saved.fields, options.onDraftField);
+  options.restoreDraft?.(form, saved.extra, fill, warn);
+  form.querySelectorAll('details').forEach((item, index) => {
+    if (saved.expanded[index]) item.open = true;
+  });
+  const notice = document.createElement('div');
+  notice.className = 'approval-note';
+  notice.setAttribute('role', 'status');
+  notice.innerHTML = '<span>已恢复本次会话的编辑，尚未保存。</span> <button class="button quiet" type="button" data-action="discard-editor-draft">放弃未保存编辑</button>';
+  if (changes.size) notice.querySelector('span').append([...changes].join(''));
+  form.before(notice);
+}
+
+export function createEditorDrafts(dialog, getRole) {
+  const drafts = new Map();
+  let current;
+
+  function remember(save) {
+    if (!current) return;
+    const { key, form, initial, options } = current;
+    if (save && formSignature(form) !== initial) {
+      drafts.set(key, {
+        fields: readDraftFields(form), extra: options.captureDraft?.(form),
+        expanded: [...form.querySelectorAll('details')].map((item) => item.open),
+      });
+    } else drafts.delete(key);
+    current = undefined;
+  }
+
+  return {
+    open(savePrevious = true) {
+      remember(savePrevious);
+    },
+    restore(trigger, options = {}) {
+      const form = dialog.querySelector('form[data-form]');
+      if (!form) return;
+      const { form: type, id, sourceSale, sourcePurchase } = form.dataset;
+      const key = JSON.stringify([getRole(), type, id ?? '', sourceSale ?? '', sourcePurchase ?? '',
+        trigger?.id ?? '', trigger?.adjustment ?? '', trigger?.share ?? '']);
+      const saved = drafts.get(key);
+      form.noValidate = true;
+      current = { key, form, initial: formSignature(form), options };
+      if (saved) restoreDraft(form, saved, options);
+    },
+    close(save = true) { remember(save); },
+    clear() {
+      drafts.clear();
+      current = undefined;
+    },
+  };
+}

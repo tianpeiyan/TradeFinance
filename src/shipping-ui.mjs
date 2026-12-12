@@ -3,6 +3,7 @@ import {
   sourceReviewNotice, voidShipmentForm,
 } from './shipping-views.mjs';
 import { createReceivableAdjustmentUi } from './receivable-adjustment-ui.mjs';
+import { playMotion } from './ui-motion.mjs';
 
 function selectedShipments(form) {
   return Array.from(form.querySelectorAll('[name="shipmentIds"]:checked'), (field) => field.value);
@@ -45,8 +46,8 @@ function fileAttachments(form, data, previous) {
   ];
 }
 
-export function createShippingUi(session, { dialog, openDialog, finish, downloadFile }) {
-  const adjustmentUi = createReceivableAdjustmentUi(session, { dialog, openDialog, finish, downloadFile });
+export function createShippingUi(session, { openDialog, finish, downloadFile }) {
+  const adjustmentUi = createReceivableAdjustmentUi(session, { openDialog, finish, downloadFile });
   function showShipment({ saleId, id } = {}) {
     const context = shippingContext(session);
     const doc = id ? session.getShipment(id) : null;
@@ -54,7 +55,11 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
     const order = doc?.saleId ?? saleId;
     const sale = context.sales.get(order) ?? (doc ? { id: order, number: '—' } : null);
     const title = doc ? (doc.sourceLocked ? '补充船务信息' : '更正出运') : '新增出运';
-    openDialog(title, shipmentForm(context, sale, doc));
+    openDialog(title, shipmentForm(context, sale, doc), {
+      restoreDraft(form) {
+        updateCustomer(form, context.sales.get(form.elements.saleId.value));
+      },
+    });
   }
 
   function renderPreview(form) {
@@ -68,7 +73,7 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
     const complete = input.adjustments.filter(({ amount, reason }) => amount.trim() && reason.trim());
     try {
       const result = session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id);
-      preview.innerHTML = receivablePreview(result);
+      preview.innerHTML = '<p class="muted">本次应收预览（未保存）</p>' + receivablePreview(result);
       form.dataset.sourceToken = result.sourceToken;
       if (complete.length !== input.adjustments.length) {
         preview.insertAdjacentHTML('beforeend', '<p class="muted document-section">补齐调整金额及原因后计入预览。</p>');
@@ -91,12 +96,28 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
       });
     }
     const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
-    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)));
-    const form = dialog.querySelector('[data-form="save-receivable"]');
-    if (form) {
-      pickedCurrency(form, context);
-      renderPreview(form);
-    }
+    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)), {
+      initialize(form) {
+        if (!form) return;
+        pickedCurrency(form, context);
+        renderPreview(form);
+      },
+      captureDraft: (form) => ({
+        shipments: selectedShipments(form), adjustments: adjustments(form),
+        currency: form.elements.currency.value, rate: form.elements.rate.value,
+      }),
+      restoreDraft(form, draft, _fill, warn) {
+        const { saleId, sourceType, rate, currency } = form.elements;
+        updateCustomer(form, context.sales.get(saleId.value));
+        form.querySelector('[data-shipment-picker]').hidden = sourceType.value !== 'shipment';
+        form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, saleId.value, draft.shipments);
+        if (selectedShipments(form).length !== draft.shipments.length) warn('原出运选择已失效，请重新核对有效出运。');
+        form.querySelector('[data-adjustments]').innerHTML = draft.adjustments.map(adjustmentRow).join('');
+        pickedCurrency(form, context);
+        if (!rate.disabled && !rate.readOnly && currency.value === draft.currency) rate.value = draft.rate;
+        renderPreview(form);
+      },
+    });
   }
 
   function updateCustomer(form, sale) {
@@ -104,8 +125,13 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
     form.querySelector('[data-shipping-customer]').textContent = customer?.name ?? '—';
   }
 
+  function announceContext(form, message) {
+    const note = form.querySelector('[data-shipping-context]');
+    note.textContent = message;
+    note.hidden = false;
+  }
+
   return {
-    resetAdjustmentForms: adjustmentUi.reset,
     actions: {
       ...adjustmentUi.actions,
       'new-shipment': () => showShipment(),
@@ -134,11 +160,14 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
         const list = button.form.querySelector('[data-adjustments]');
         list.insertAdjacentHTML('beforeend', adjustmentRow());
         list.lastElementChild.querySelector('input').focus();
+        playMotion(list.lastElementChild, 'insert');
       },
       'remove-receivable-adjustment'(button) {
         const form = button.form;
-        button.closest('.receivable-adjustment').remove();
-        form.querySelector('[data-action="add-receivable-adjustment"]').focus();
+        const row = button.closest('.receivable-adjustment');
+        const nearby = row.nextElementSibling ?? row.previousElementSibling;
+        row.remove();
+        (nearby?.querySelector('input') ?? form.querySelector('[data-action="add-receivable-adjustment"]')).focus();
         renderPreview(form);
       },
       'open-confirm-receivable'(button) {
@@ -157,14 +186,20 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
         form.elements.rate.value = sale?.rate ?? '1';
         form.elements.rate.readOnly = form.elements.currency.value === 'CNY';
         form.elements.paymentTerms.value = sale?.paymentTerms ?? '';
+        announceContext(form, sale ? '已带入新订单的客户、币种、汇率及付款方式，请核对出运资料。' : '请选择销售订单以带入客户和币种。');
       }
       if (form?.dataset.form !== 'save-receivable') return;
       if (!['saleId', 'sourceType', 'shipmentIds'].includes(target.name)) return;
 
       const context = shippingContext(session);
       if (target.name === 'saleId') {
+        const cleared = selectedShipments(form).length;
         updateCustomer(form, context.sales.get(target.value));
         form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, target.value);
+        announceContext(form, cleared ? '旧出运选择属于上一个销售订单，已清除。请重新选择当前订单的出运来源。' : '应收来源范围随所选订单更新。');
+      } else if (target.name === 'sourceType') {
+        announceContext(form, target.value === 'shipment' ? '应收按选中的有效出运计算，请核对批次。'
+          : '应收按销售合同计算，此来源不计入单独勾选的出运批次。');
       }
       form.querySelector('[data-shipment-picker]').hidden = form.elements.sourceType.value !== 'shipment';
       form.querySelector('[data-shipment-error]').hidden = true;

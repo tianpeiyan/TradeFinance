@@ -1,4 +1,5 @@
 import { decimalUnits, rateScale, roundRatio, safeLimit, sumCents, toCnyCents } from './money.mjs';
+import { normalizeBankText } from './cash-values.mjs';
 import { invalid } from './demo-state-schema.mjs';
 import { paymentConflicts } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
@@ -213,6 +214,8 @@ function checkPaymentIdentities(payments) {
   const byNumber = Map.groupBy(rows.filter((row) => row.number), (row) => row.number.toUpperCase());
   unique(rows.map((row) => row.submissionId).filter(Boolean), '付款提交身份');
   for (const [index, row] of rows.entries()) {
+    assert(!row.submissionAllocations || (row.submissionId && row.origin === 'exceptional'),
+      row.id + '.submissionAllocations', '组合补录缺少提交身份');
     if (row.bankReference === undefined) {
       assert(!row.submissionId && !row.distinctTransaction, row.id + '.bankReference', '付款识别资料不完整');
       continue;
@@ -234,6 +237,20 @@ function checkPaymentIdentities(payments) {
       assert(matches.every(({ id }) => related.includes(id)),
         row.id + '.distinctTransaction', '同账户银行流水缺少不同交易的确认依据');
     }
+  }
+}
+
+function checkReceiptIdentities(receipts) {
+  const rows = [...receipts.values()];
+  unique(rows.map((row) => row.submissionId).filter(Boolean), '收款提交身份');
+  for (const row of rows) {
+    assert(!row.submissionAllocations || row.submissionId, row.id + '.submissionAllocations', '组合收款缺少提交身份');
+  }
+  const byReference = Map.groupBy(rows.filter((row) => row.bankReference), (row) => normalizeBankText(row.bankReference));
+  for (const similar of byReference.values()) {
+    const accounts = similar.map((row) => normalizeBankText(row.account));
+    assert(similar.length === 1 || accounts.every(Boolean), similar[0].id + '.bankReference', '重复银行参考号缺少到账账户');
+    unique(accounts, '同一到账账户的银行参考号');
   }
 }
 
@@ -313,6 +330,7 @@ export function checkDemoLinks(tables, nextId) {
   unique([...customers.values()].map((row) => row.code.toUpperCase()).filter(Boolean), '客户代码');
   unique([...payments.values()].filter((row) => row.origin === 'exceptional').map((row) => row.number.toUpperCase()), '补录付款流水号');
   checkPaymentIdentities(payments);
+  checkReceiptIdentities(receipts);
   assert(orderRevisions.size === sales.size, 'orderRevisions', '订单来源版本数量不符');
   for (const row of sales.values()) {
     reference(orderRevisions, row.id, row.id + '.sourceRevision');

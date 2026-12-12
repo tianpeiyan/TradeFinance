@@ -48,15 +48,6 @@ export function demoManagement(scenarios, selected) {
   const stageTitle = initial.stages.find(({ stage }) => stage === selected?.stage)?.title;
   return `<div class="demo-management" data-demo-management>
     <p>载入样例或导入备份会替换当前演示。可先导出备份保留练习进度。</p>
-    <section aria-label="备份与恢复">
-      <h3>备份与恢复</h3>
-      <label for="demo-backup">演示备份文件</label>
-      <input id="demo-backup" type="file" accept="application/json,.json">
-      <div class="heading-actions">
-        ${action('导出当前演示', 'export-demo')}
-        ${action('导入并替换', 'import-demo')}
-      </div>
-    </section>
     <section aria-label="固定教学样例">
       <h3>固定教学样例</h3>
       ${stageTitle ? `<p class="muted">当前起点为 ${e(initial.title)} · ${e(stageTitle)}</p>` : ''}
@@ -69,6 +60,17 @@ export function demoManagement(scenarios, selected) {
         </select></div>
       </div>
       ${action('载入样例', 'load-demo', null, 'primary')}
+    </section>
+    <section aria-label="导出当前进度">
+      <h3>导出当前进度</h3>
+      <p class="muted">下载当前记录与附件的备份。</p>
+      ${action('导出当前演示', 'export-demo')}
+    </section>
+    <section aria-label="从文件恢复">
+      <h3>从文件恢复</h3>
+      <label for="demo-backup">演示备份文件</label>
+      <input id="demo-backup" type="file" accept="application/json,.json">
+      ${action('导入并替换', 'import-demo')}
     </section>
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
   </div>`;

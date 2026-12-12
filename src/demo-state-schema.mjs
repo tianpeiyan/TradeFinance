@@ -233,7 +233,7 @@ export const tableSchemas = {
     ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
     reason: optional(nonempty), notes: optional(text), applicationId: optional(nonempty),
     confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
-    bankReference: optional(text), submissionId: optional(nonempty),
+    bankReference: optional(text), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
     distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
   }),
   shipments: record({
@@ -254,6 +254,7 @@ export const tableSchemas = {
   }),
   receipts: record({
     ...cashDoc, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
+    bankReference: optional(nonempty), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
     claim: optional(record({ customerId: nonempty, reason: nonempty, role, date: timestamp })),
   }),
   collections: record({

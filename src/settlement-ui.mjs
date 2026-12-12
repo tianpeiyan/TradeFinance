@@ -2,49 +2,63 @@ import { today } from './demo-session.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, selectField } from './cash-fields.mjs';
 import { setFieldRequired, validateForm } from './form-validation.mjs';
 import { settlementAdjustmentRow, settlementBreakdown, settlementSummary } from './settlement-views.mjs';
+import { markScrollableTables } from './table-layout.mjs';
+import { playMotion } from './ui-motion.mjs';
 import { e, money } from './view-components.mjs';
 
 const grid = (html) => `<div class="form-grid">${html}</div>`;
 
 export function createSettlementUi(session, { openDialog, finish, downloadFile }) {
-  let working;
+  const reviews = new Map();
+
+  function readOptions(form) {
+    const { taxDivisor, taxMultiplier } = form.elements;
+    const choices = [...form.querySelectorAll('[data-settlement-fund]')].map((row) => ({
+      fundAllocationId: row.dataset.settlementFund, selected: row.querySelector('[name="include"]').checked,
+      amount: row.querySelector('[name="includedAmount"]').value, reason: row.querySelector('[name="includedReason"]').value,
+    }));
+    const adjustments = [...form.querySelectorAll('[data-settlement-adjustment]')].map((row) => ({
+      amount: row.querySelector('[name="adjustmentAmount"]').value, reason: row.querySelector('[name="reason"]').value,
+      attachments: [...row.querySelector('[type="file"]').files],
+    }));
+    return { taxDivisor: taxDivisor.value, taxMultiplier: taxMultiplier.value, choices, adjustments };
+  }
+
+  function stash() {
+    const form = document.querySelector('main [data-form="settlement-options"]');
+    const working = form && reviews.get(form.dataset.id);
+    if (working) working.draft = readOptions(form);
+  }
 
   function extract(saleId, notify) {
-    working = { preview: session.previewSettlement(saleId) };
-    finish(notify, 'settlement/' + saleId);
+    stash();
+    const previous = reviews.get(saleId);
+    const preview = session.previewSettlement(saleId);
+    reviews.set(saleId, { preview, draft: previous?.draft });
+    finish(notify, 'settlement/' + saleId, undefined, { focusId: 'settlement-current-sources' });
   }
 
   function updatePreview(form) {
     form.querySelector('.form-error').hidden = true;
     if (!validateForm(form)) return;
-    const { saleId, sourceRevision, options } = working.preview;
+    const working = reviews.get(form.dataset.id);
+    const { saleId, sourceRevision } = working.preview;
     if (sourceRevision !== session.getSettlementSourceRevision(saleId)) {
       cashFormError(form, '相关来源已有变化，请重新提取后再更新。');
       return;
     }
-    const { taxDivisor, taxMultiplier } = form.elements;
-    const includedUncollected = [...form.querySelectorAll('[data-settlement-fund]')].flatMap((row) =>
-      row.querySelector('[name="include"]').checked ? [{
-        fundAllocationId: row.dataset.settlementFund, amount: row.querySelector('[name="includedAmount"]').value,
-        reason: row.querySelector('[name="includedReason"]').value,
-      }] : []);
-    const adjustmentRows = [...form.querySelectorAll('[data-settlement-adjustment]')];
-    const adjustments = adjustmentRows.map((row) => {
-      const position = row.dataset.settlementAdjustment;
-      const files = [...row.querySelector('[type="file"]').files];
-      return {
-        amount: row.querySelector('[name="adjustmentAmount"]').value, reason: row.querySelector('[name="reason"]').value,
-        attachments: files.length || position === '' ? files : options.adjustments[Number(position)].attachments,
-      };
-    });
+    const { taxDivisor, taxMultiplier, choices, adjustments } = readOptions(form);
+    const includedUncollected = choices.filter(({ selected }) => selected);
     try {
-      const preview = session.previewSettlement(saleId, {
-        taxDivisor: taxDivisor.value, taxMultiplier: taxMultiplier.value, includedUncollected, adjustments,
-      });
+      const preview = session.previewSettlement(saleId, { taxDivisor, taxMultiplier, includedUncollected, adjustments });
       working.preview = preview;
-      adjustmentRows.forEach((row, index) => { row.dataset.settlementAdjustment = String(index); });
-      document.querySelector('[data-settlement-summary]').innerHTML = settlementSummary(preview);
-      document.querySelector('[data-settlement-breakdown]').innerHTML = settlementBreakdown(preview);
+      const summary = document.querySelector('[data-settlement-summary]');
+      summary.innerHTML = settlementSummary(preview, { finance: session.getOrderFinancials(saleId) });
+      const breakdown = document.querySelector('[data-settlement-breakdown]');
+      breakdown.innerHTML = settlementBreakdown(session, preview);
+      markScrollableTables(breakdown);
+      document.querySelector('[data-settlement-feedback]').textContent = '预览已更新，尚未保存结算。';
+      playMotion(summary.firstElementChild, 'content');
       return preview;
     } catch (error) {
       cashFormError(form, error.message);
@@ -52,8 +66,22 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
   }
 
   return {
-    review(saleId) { return working?.preview.saleId === saleId ? working : {}; },
-    reset() { working = undefined; },
+    review(saleId) { return reviews.get(saleId) ?? {}; },
+    stash,
+    restoreAttachments() {
+      const form = document.querySelector('main [data-form="settlement-options"]');
+      const working = form && reviews.get(form.dataset.id);
+      if (!working) return;
+      const adjustments = (working.draft ?? working.preview.options).adjustments;
+      form.querySelectorAll('[name="adjustmentFiles"]').forEach((input, index) => {
+        const attachments = adjustments[index]?.attachments ?? [];
+        if (!attachments.some((file) => file instanceof File)) return;
+        const pending = new DataTransfer();
+        for (const file of attachments) if (file instanceof File) pending.items.add(file);
+        input.files = pending.files;
+      });
+    },
+    reset() { reviews.clear(); },
     change(control) {
       if (control.form?.dataset.form !== 'settlement-options' || control.name !== 'include') return;
       const row = control.closest('tr');
@@ -67,7 +95,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
         const sales = session.listSales();
         openDialog('发起结算', sales.length ? cashForm('extract-settlement', '', '提取数据', selectField(
           '销售订单', 'saleId', [['', '请选择销售订单'], ...sales.map((sale) => [sale.id, sale.number])], '', true, 'autofocus',
-        )) : '<p class="muted">请先在销售管理建立销售订单。</p>');
+        )) : '<p class="muted">请先在<a href="#/sales">销售管理</a>建立销售订单。</p>');
       },
       'refresh-settlement': ({ dataset }) => extract(dataset.id, '已重新提取当前订单来源。'),
       'new-tax-receipt'({ dataset }) {
@@ -92,10 +120,12 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
         const items = button.form.querySelector('[data-settlement-adjustments]');
         items.insertAdjacentHTML('beforeend', settlementAdjustmentRow());
         items.lastElementChild.querySelector('input').focus();
+        playMotion(items.lastElementChild, 'insert');
       },
       'remove-settlement-adjustment'(button) {
         const row = button.closest('[data-settlement-adjustment]');
-        const focus = row.nextElementSibling?.querySelector('input') ?? button.form.querySelector('[data-action="add-settlement-adjustment"]');
+        const focus = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('input') ??
+          button.form.querySelector('[data-action="add-settlement-adjustment"]');
         row.remove();
         focus.focus();
       },
@@ -107,17 +137,19 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       'extract-settlement'(_form, data) { extract(data.get('saleId'), '已提取当前订单来源。'); },
       'settlement-options'(form) { updatePreview(form); },
       'new-tax-receipt'({ dataset }, data) {
+        const working = reviews.get(dataset.id);
         const id = session.recordTaxReceipt({
           ...Object.fromEntries(data), saleId: dataset.id, currency: 'CNY', rate: 1,
           attachments: data.getAll('attachments').filter((file) => file.name),
         });
-        working.lastTaxId = id;
-        finish('实际退税已登记。', 'settlement/' + dataset.id);
+        if (working) working.lastTaxId = id;
+        finish('实际退税已登记。原核算输入已保留，请重新提取核对来源。', 'settlement/' + dataset.id);
       },
       'save-settlement'({ dataset }, data) {
+        const working = reviews.get(dataset.id);
         const { sourceRevision, options } = working.preview;
         const id = session.saveSettlement(dataset.id, { ...options, ...Object.fromEntries(data), expectedSourceRevision: sourceRevision });
-        working = undefined;
+        reviews.delete(dataset.id);
         finish('结算版本已保存。', 'settlement/' + id);
       },
     },

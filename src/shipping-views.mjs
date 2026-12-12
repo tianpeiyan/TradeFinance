@@ -37,18 +37,24 @@ function customer(context, id) {
   return context.customers.get(id) ?? '—';
 }
 
+function compactReferences(doc) {
+  if (!doc.references?.length) return '—';
+  const label = doc.confirmedOverlap ? '已有确认覆盖' : doc.references.some((item) => item.status === 'confirmed') ? '已确认' : '草稿引用';
+  return `<details class="shipment-reference"><summary>${label} · ${doc.references.length} 项</summary>${referencesList(doc)}</details>`;
+}
+
 function shipmentTable(rows, context) {
   return table(['出运编号', '销售订单', '客户', '制单日期', '出运金额', '折合人民币', '状态', '结汇引用'], rows.map((doc) => `
     <tr data-testid="shipment-row-${e(doc.number)}">
-      <th scope="row">${shipmentLink(doc)}</th><td>${relatedOrder(context, doc.saleId)}</td>
-      <td>${e(customer(context, doc.customerId))}</td><td>${e(doc.date)}</td>
+      <th scope="row" class="document-code">${shipmentLink(doc)}</th><td class="document-code">${relatedOrder(context, doc.saleId)}</td>
+      <td>${e(customer(context, doc.customerId))}</td><td class="document-date">${e(doc.date)}</td>
       <td class="number">${nativeAmount(doc)}</td><td class="number">${money(doc.cnyAmount)}</td><td>${shipmentBadge(doc.status)}</td>
-      <td>${referencesList(doc) || '—'}</td></tr>`),
+      <td>${compactReferences(doc)}</td></tr>`),
   '暂无出运单', '可从销售订单登记出运，或调整查询条件。');
 }
 
 function receivableTable(rows, context) {
-  return table(['结汇编号', '销售订单', '客户', '结汇日期', '来源', '应收金额', '确认状态', '认领'], rows.map((doc) => `
+  return table(['结汇编号', '销售订单', '客户', '结汇日期', '来源', '应收金额', '确认状态', '下一步'], rows.map((doc) => `
     <tr data-testid="receivable-row-${e(doc.number)}">
       <th scope="row">${receivableLink(doc)}</th><td>${relatedOrder(context, doc.saleId)}</td>
       <td>${e(customer(context, doc.customerId))}</td><td>${e(doc.date)}</td>
@@ -56,7 +62,7 @@ function receivableTable(rows, context) {
       <td class="number">${nativeAmount(doc)}</td><td>${statusBadge(doc.status)}
         ${doc.sourceReviewNeeded ? '<span class="reason">来源待重新核对</span>' : ''}
         ${doc.confirmedOverlap ? '<span class="reason">来源重叠</span>' : ''}</td>
-      <td>${doc.status === 'confirmed' ? '后续阶段可认领' : '待确认'}</td></tr>`),
+      <td>${doc.status === 'confirmed' ? '核对收付款归集' : doc.sourceReviewNeeded ? '重新核对来源' : '待确认应收'}</td></tr>`),
   '暂无结汇单', '可从销售合同或出运单生成结汇草稿。');
 }
 
@@ -102,7 +108,7 @@ export function receivablesPage(session, filters) {
   const extra = select('确认状态', 'status', [['', '全部状态'], ...Object.entries(receivableStatuses)], filters.status) +
     select('来源方式', 'sourceType', [['', '全部来源'], ...Object.entries(sourceTypes)], filters.sourceType, '', 'filter-source-type');
   return heading('结汇管理', '核对销售或出运来源，确认应收金额。', action('新建结汇', 'new-receivable', null, 'primary')) +
-    panel('结汇单', '已确认金额进入财务看板，收款将在后续阶段登记。',
+    panel('结汇单', '确认应收后，可登记客户到账、核销同币种应收并核对订单成本。',
       documentFilters('receivables', filters, extra) + filterResults(receivableTable(rows, context)));
 }
 
@@ -155,11 +161,13 @@ function shipmentDependencyMessages(doc, includeLinks = false) {
 
 export function shipmentDetails(session, doc) {
   const context = shippingContext(session);
-  const actions = (doc.editable ? action(doc.sourceLocked ? '补充船务信息' : '更正出运', 'edit-shipment', doc.id) : '') +
+  const confirmed = (doc.references ?? []).filter((reference) => reference.status === 'confirmed');
+  const actions = (doc.editable ? action(doc.sourceLocked ? '补充船务信息' : '更正出运', 'edit-shipment', doc.id, confirmed.length ? 'primary' : 'secondary') : '') +
     (doc.voidable ? action('作废出运', 'void-shipment', doc.id, 'danger') : '') +
-    (doc.status === 'active' ? action('生成结汇', 'receivable-from-shipment', doc.id, 'primary') : '');
+    (doc.status === 'active' ? action('生成结汇', 'receivable-from-shipment', doc.id, confirmed.length ? 'secondary' : 'primary') : '');
   return '<a class="back-link" href="#/shipping">← 返回出运管理</a>' +
-    heading('出运详情', '核对交付信息及结汇引用。', `<div class="heading-actions">${actions}</div>`) +
+    heading('出运详情', `${doc.number} · ${customer(context, doc.customerId)} · ${shipmentStatuses[doc.status]}`, `<div class="heading-actions">${actions}</div>`) +
+    (confirmed.length ? `<p class="approval-note">已有确认应收：${confirmed.map(receivableLink).join('、')}。如需处理其他交付，生成结汇前请核对来源范围。</p>` : '') +
     (doc.status === 'voided' ? '<p class="risk">出运已作废。原单和历史可查，有效累计及新结汇来源仅计入有效出运。</p>' : '') +
     panel('交付信息', '金额按出运单保存的汇率折算。', filed(dataList([
       ['出运编号', e(doc.number)], ['状态', shipmentBadge(doc.status)], ['制单日期', e(doc.date)], ...documentFacts(doc, context),
@@ -173,7 +181,7 @@ export function shipmentDetails(session, doc) {
     `<div class="detail-panels">
       ${panel('结汇引用', '显示本批出运或覆盖该批次的销售合同引用。', filed(shipmentDependencyMessages(doc) +
         (referencesList(doc) || '<p class="muted">暂无结汇引用。</p>')))}
-      ${panel('出运附件', '可查看本会话上传的交付资料。', filed(contractAttachments(doc)))}
+      ${panel('出运附件', '随当前演示保存在此浏览器，可导出备份。', filed(contractAttachments(doc)))}
     </div>` + (doc.history.length ? section(panel('出运更正历史', '核对更正原因、经办人及前后值。', filed(shipmentHistory(doc, context)))) : '');
 }
 
@@ -225,12 +233,14 @@ function adjustmentsTable(doc) {
 export function receivableDetails(session, doc) {
   const context = shippingContext(session);
   const canCollect = session.role === 'owner' && doc.status === 'confirmed';
+  const pendingReceipt = canCollect && session.getReceivableFinancials(doc.id).outstandingAmount > 0;
   const actions = (doc.editable ? action(doc.sourceReviewNeeded ? '重新核对来源' : '编辑草稿', 'edit-receivable', doc.id) : '') +
     (doc.confirmable ? action('确认结汇', 'open-confirm-receivable', doc.id, 'primary') : '') +
     (canCollect ? action('调整应收', 'open-receivable-adjustment', doc.id) : '') +
-    (canCollect ? action('核对归集', 'review-cash-collections', doc.id, 'primary') : '');
+    (canCollect ? action('核对归集', 'review-cash-collections', doc.id, pendingReceipt ? 'secondary' : 'primary') : '') +
+    (pendingReceipt ? action('登记收款', 'receipt-from-receivable', doc.id, 'primary') : '');
   return '<a class="back-link" href="#/receivables">← 返回结汇管理</a>' +
-    heading('结汇详情', '核对出运或销售来源、调整依据及应收金额。', `<div class="heading-actions">${actions}</div>`) +
+    heading('结汇详情', `${doc.number} · ${customer(context, doc.customerId)} · ${receivableStatuses[doc.status]}`, `<div class="heading-actions">${actions}</div>`) +
     (doc.sourceReviewNeeded ? section(panel('来源待重新核对', '对比保存时与当前的来源。', sourceReviewNotice(doc))) : '') +
     (canCollect ? receivableCash(session, doc) : '') +
     section(panel('结汇信息', '应收按结汇单独立保存的汇率折算。', filed(dataList([
@@ -277,6 +287,7 @@ export function shipmentForm(context, sale, doc) {
   ${doc ? shipmentDependencyMessages(doc, true) : ''}<div class="form-grid">
     ${orderField(context, sale, fixedOrder)}
     <div class="read-field"><span>客户</span><strong data-shipping-customer>${e(customer(context, doc?.customerId ?? sale?.customerId))}</strong></div>
+    <p class="muted full-width" data-shipping-context role="status" hidden></p>
     ${input(requiredLabel('出运编号'), 'number', doc?.number, 'required maxlength="80"' + locked)}
     ${input(requiredLabel('制单日期'), 'date', doc?.date ?? today(), 'type="date" required' + locked)}
     ${input(requiredLabel('出运金额'), 'amount', doc?.amount, 'type="number" inputmode="decimal" min="0.01" step="0.01" required' + locked)}
@@ -313,7 +324,7 @@ export function voidShipmentForm(doc) {
 export function shipmentChoices(context, saleId, selected = []) {
   const rows = context.shipments.filter((doc) => doc.saleId === saleId && doc.status === 'active');
   if (!rows.length) return '<p class="muted">此订单暂无可引用的有效出运单。可改用销售合同，或先登记出运。</p>';
-  return `<ul class="source-choices">${rows.map((doc) => `<li>
+  return `<ul class="source-choices" data-draft-row>${rows.map((doc) => `<li>
     <label class="check-label"><input type="checkbox" name="shipmentIds" value="${e(doc.id)}"${selected.includes(doc.id) ? ' checked' : ''}>
       <span><strong>${e(doc.number)}</strong> · ${nativeAmount(doc)} · ${e(doc.date)}
         ${doc.confirmedOverlap ? '<span class="reason">已有结汇覆盖</span>' : ''}</span>
@@ -322,7 +333,7 @@ export function shipmentChoices(context, saleId, selected = []) {
 }
 
 export function adjustmentRow(item = {}) {
-  return `<div class="receivable-adjustment" data-testid="receivable-adjustment-row">
+  return `<div class="receivable-adjustment" data-draft-row data-testid="receivable-adjustment-row">
     ${input(requiredLabel('调整金额'), 'adjustmentAmount', item.amount, 'type="number" inputmode="decimal" step="0.01" required')}
     ${input(requiredLabel('调整原因'), 'adjustmentReason', item.reason, 'required maxlength="300"')}
     ${action('移除调整', 'remove-receivable-adjustment', null, 'quiet')}
@@ -333,11 +344,13 @@ export function receivableForm(context, doc = {}, locked = false) {
   if (!context.sales.size) return '<p class="muted">请先在销售管理建立销售订单。</p>';
   const sale = context.sales.get(doc.saleId);
   const sourceType = doc.sourceType ?? 'sale';
-  return `<form data-form="save-receivable" data-id="${e(doc.id)}" data-version="${e(doc.version)}">
+  return `<form data-form="save-receivable" data-id="${e(doc.id)}" data-version="${e(doc.version)}"
+    data-source-sale="${e(!doc.id && locked ? doc.shipmentIds?.[0] ?? doc.saleId : '')}">
     <div data-source-review>${sourceReviewNotice(doc)}</div>
     <div class="form-grid">
       ${orderField(context, sale, locked)}
       <div class="read-field"><span>客户</span><strong data-shipping-customer>${e(customer(context, sale?.customerId))}</strong></div>
+      <p class="muted full-width" data-shipping-context role="status" hidden></p>
       ${input(requiredLabel('结汇编号'), 'number', doc.number, 'required maxlength="80"')}
       ${input(requiredLabel('结汇日期'), 'date', doc.date ?? today(), 'type="date" required')}
       ${select(requiredLabel('来源方式'), 'sourceType', Object.entries(sourceTypes), sourceType, 'required')}
@@ -397,6 +410,6 @@ export function workbenchShipping(session) {
     return section(panel('我的出运', '查看本人登记的交付资料。', shipmentTable(context.shipments, context))) +
       section(panel('我的结汇', '查看草稿、来源与确认结果。', receivableTable(receivables, context)));
   }
-  return section(panel('待确认结汇', '进入详情核对来源、调整与最终应收。',
-    receivableTable(receivables.filter((doc) => doc.status === 'draft'), context)));
+  const pending = receivables.filter((doc) => doc.status === 'draft');
+  return pending.length ? section(panel('待确认结汇', '进入详情核对来源、调整与最终应收。', receivableTable(pending, context))) : '';
 }

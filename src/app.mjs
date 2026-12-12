@@ -1,5 +1,6 @@
 import './style.css';
-import { actualPaymentDetails, receiptDetails, receiptsPage } from './cash-views.mjs';
+import './ui-motion.css';
+import { actualPaymentDetails, cashMovements, receiptDetails, receiptsPage } from './cash-views.mjs';
 import { createCashUi } from './cash-ui.mjs';
 import { cashFormError } from './cash-fields.mjs';
 import { dateRange } from './cash-values.mjs';
@@ -12,6 +13,10 @@ import { createPurchasingUi } from './purchasing-ui.mjs';
 import { advanceAgreement, createSession, saleItemSummary } from './demo-session.mjs';
 import { createDemoUi, updateDemoSaveStatus } from './demo-ui.mjs';
 import { refreshFieldError, setFieldRequired, validateForm } from './form-validation.mjs';
+import { captureContext, restoreContext, sourceReturnLabel } from './ui-context.mjs';
+import { createEditorDrafts } from './ui-drafts.mjs';
+import { playMotion } from './ui-motion.mjs';
+import { markScrollableTables } from './table-layout.mjs';
 import {
   customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
   orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, upcoming, workbench,
@@ -29,7 +34,16 @@ const session = createSession({
 
 let filters = {};
 let filterTimer;
-let returnToSale = false;
+let noticeTimer;
+let dataGeneration = crypto.randomUUID();
+let dialogTrigger;
+let dialogTitle;
+let dialogContent;
+let dialogOptions;
+let dialogCleanup;
+const drafts = createEditorDrafts(dialog, () => session.role);
+const dialogLayers = [];
+history.scrollRestoration = 'manual';
 
 const detailPages = {
   sales: { title: '订单详情', read: session.getSale },
@@ -71,27 +85,31 @@ function nameForCustomer(id) {
   return session.listCustomers().find((customer) => customer.id === id)?.name ?? '—';
 }
 
-function render({ refreshResults = false } = {}) {
+function render({ refreshResults = false, forceShell = false } = {}) {
+  if (!refreshResults) settlement.stash();
   const route = routeFromHash();
   const target = '#/' + route.page + (route.id ? '/' + route.id : '');
   if (location.hash !== target) history.replaceState(null, '', target);
 
+  const customers = session.listCustomers();
+  const names = new Map(customers.map(({ id, name }) => [id, name]));
+  const customerName = (id) => names.get(id) ?? '—';
   const activeFilters = { query: '', type: '', status: '', createdBy: '', date: '', ...filters[route.page] };
   let html;
   switch (route.page) {
     case 'workbench':
-      html = workbench(session, nameForCustomer);
+      html = workbench(session, customerName);
       break;
     case 'dashboard':
-      html = dashboard(session, nameForCustomer, activeFilters);
+      html = dashboard(session, customerName, activeFilters, history.state?.cashKind);
       break;
     case 'customers':
-      html = customersPage(session.listCustomers(), activeFilters);
+      html = customersPage(customers, activeFilters);
       break;
     case 'sales':
       html = route.document
-        ? orderDetails(session, route.document, nameForCustomer(route.document.customerId))
-        : salesPage(session, nameForCustomer, activeFilters);
+        ? orderDetails(session, route.document, customerName(route.document.customerId))
+        : salesPage(session, customerName, activeFilters);
       break;
     case 'purchasing':
       html = route.document ? purchaseDetails(session, route.document) : purchasingPage(session, activeFilters);
@@ -113,8 +131,7 @@ function render({ refreshResults = false } = {}) {
       if (!route.document) html = settlementPage(session);
       else if (route.id.startsWith('tax-')) html = taxReceiptDetails(session, route.document);
       else if (route.id.startsWith('sale-')) {
-        const { preview, lastTaxId } = settlement.review(route.id);
-        html = settlementReview(session, route.document, preview, lastTaxId);
+        html = settlementReview(session, route.document, settlement.review(route.id));
       } else html = settlementDetails(session, route.document);
       break;
     default:
@@ -123,10 +140,31 @@ function render({ refreshResults = false } = {}) {
   if (refreshResults) {
     const view = document.createElement('template');
     view.innerHTML = html;
-    app.querySelector('[data-filter-results]').replaceWith(view.content.querySelector('[data-filter-results]'));
+    const results = view.content.querySelector('[data-filter-results]');
+    app.querySelector('[data-filter-results]').replaceWith(results);
+    markScrollableTables(results);
+    const counts = [...results.querySelectorAll('[data-result-count]')].map((table) => Number(table.dataset.resultCount));
+    if (route.page === 'dashboard') showNotice('资金筛选已更新。');
+    else if (counts.length) showNotice('找到 ' + counts.reduce((sum, count) => sum + count, 0) + ' 条记录。');
     return;
   }
-  app.innerHTML = shell(session, route, html);
+  const origin = history.state?.origin;
+  if (route.id && origin?.label && origin.role === session.role && history.state.generation === dataGeneration) {
+    html = `<a class="back-link task-return" href="${escapeHtml(origin.hash)}" data-return-context>${origin.label}</a>` + html;
+  }
+  const outlet = app.querySelector('#main-content');
+  if (!outlet || forceShell) app.innerHTML = shell(session, route, html);
+  else {
+    outlet.innerHTML = html;
+    app.querySelector('.breadcrumb strong').textContent = route.title;
+    for (const link of app.querySelectorAll('nav a[href^="#/"]')) {
+      if (link.hash === '#/' + route.page) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    updateDemoSaveStatus(app, session.demoSaveStatus);
+  }
+  settlement.restoreAttachments();
+  markScrollableTables(app.querySelector('#main-content'));
   document.title = route.title + ' · 外贸财务';
 }
 
@@ -152,36 +190,79 @@ function applyFilters(form, delay = 0) {
   else refresh();
 }
 
-function openDialog(title, content) {
+function openDialog(title, content, options = {}) {
+  clearTimeout(dialogCleanup);
+  drafts.open();
+  const wasOpen = dialog.open;
+  if (wasOpen && options.returnToPrevious) dialogLayers.push({
+    title: dialogTitle, content: dialogContent, options: dialogOptions,
+    action: options.returnFocusAction ?? document.activeElement?.dataset.action, top: dialog.scrollTop,
+  });
+  dialogTitle = title;
+  dialogContent = content;
+  dialogOptions = options;
   dialog.innerHTML = `<header class="dialog-heading">
     <h2 id="dialog-title">${escapeHtml(title)}</h2>
     <button type="button" data-action="close-dialog" class="icon-button" aria-label="关闭窗口">×</button>
   </header><div class="dialog-body">${content}</div>`;
-  const form = dialog.querySelector('form[data-form]');
-  if (form) form.noValidate = true;
+  options.initialize?.(dialog.querySelector('form[data-form]'));
+  drafts.restore(dialogTrigger?.dataset, options);
+  dialog.inert = false;
   if (!dialog.open) dialog.showModal();
-  else {
-    dialog.scrollTop = 0;
-    (dialog.querySelector('[autofocus]') ?? dialog.querySelector('button')).focus();
-  }
+  dialog.scrollTop = 0;
+  if (wasOpen) playMotion(dialog.querySelector('.dialog-body'), 'content');
+  (dialog.querySelector('[autofocus]') ?? dialog.querySelector('button')).focus();
+  markScrollableTables(dialog);
 }
 
-function closeDialog() {
-  if (dialog.open) dialog.close();
-  dialog.replaceChildren();
-  returnToSale = false;
+function closeDialog({ saveDraft = true, removeContents = false } = {}) {
+  if (!dialog.open && !removeContents) return;
+  drafts.close(saveDraft);
+  dialog.close();
+  dialog.inert = true;
+  clearTimeout(dialogCleanup);
+  if (removeContents) dialog.replaceChildren();
+  else dialogCleanup = setTimeout(() => { if (!dialog.open) dialog.replaceChildren(); }, 145);
+  if (dialogTrigger?.isConnected) dialogTrigger.focus({ preventScroll: true });
+  dialogTrigger = undefined;
+  dialogTitle = undefined;
+  dialogContent = undefined;
+  dialogOptions = undefined;
+  dialogLayers.length = 0;
+}
+
+function dismissDialog() {
+  const parent = dialogLayers.pop();
+  if (!parent) {
+    closeDialog();
+    return;
+  }
+  const { title, content, options, action, top } = parent;
+  openDialog(title, content, { ...options, returnToPrevious: false });
+  dialog.scrollTop = top;
+  [...dialog.querySelectorAll('[data-action]')].find((button) => button.dataset.action === action)?.focus({ preventScroll: true });
 }
 
 function showSaleForm(id, customerId) {
   const sale = id ? session.getSale(id) : { customerId };
   if (id && !sale.editable) return;
-  openDialog(id ? '编辑销售订单' : '新建销售订单', saleForm(session.listCustomers(), session.role, sale));
+  openDialog(id ? '编辑销售订单' : '新建销售订单', saleForm(session.listCustomers(), session.role, sale), {
+    captureDraft: saleItems,
+    onDraftField(field) {
+      if (field.name === 'advanceBasis') updateAdvanceFields(field.form);
+    },
+    restoreDraft(form, items) {
+      form.querySelector('[data-sale-items]').innerHTML = items.map(saleItemRow).join('');
+      updateAdvanceFields(form);
+      updateItemSummary(form);
+    },
+  });
 }
 
-function showCustomerForm(id) {
+function showCustomerForm(id, options) {
   const customer = id ? session.listCustomers().find((item) => item.id === id) : undefined;
   if (id && !customer?.editable) return;
-  openDialog(id ? '编辑客户资料' : '新建客户', customerForm(customer));
+  openDialog(id ? '编辑客户资料' : '新建客户', customerForm(customer), options);
 }
 
 const documentTypes = {
@@ -205,7 +286,11 @@ function openReview(id) {
   const doc = type.read(id);
   if (!doc.reviewable) return;
   const content = doc.customerId ? reviewDialog(session, doc, nameForCustomer(doc.customerId)) : procurementReview(session, doc);
-  openDialog(type.title, content);
+  openDialog(type.title, content, {
+    restoreDraft(form) {
+      if (form.elements.reason.value) showRejectionField();
+    },
+  });
 }
 
 function showRejectionField() {
@@ -218,6 +303,7 @@ function showRejectionField() {
   const reason = field.querySelector('textarea');
   reason.required = true;
   reason.focus();
+  playMotion(field, 'insert');
 }
 
 function downloadAttachment({ id, index, record }) {
@@ -236,33 +322,46 @@ function downloadFile(file) {
   setTimeout(() => URL.revokeObjectURL(href), 1_000);
 }
 
-function finish(message, page, clearFilters) {
-  closeDialog();
-  if (clearFilters) delete filters[clearFilters];
-  if (page) history.pushState(null, '', '#/' + page);
-  render();
-  document.querySelector('main').focus();
+function showNotice(message) {
   const notice = app.querySelector('[data-notice]');
-  requestAnimationFrame(() => {
-    notice.textContent = message;
-    setTimeout(() => { notice.textContent = ''; }, 3_500);
-  });
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  playMotion(notice, 'feedback');
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 5_500);
+}
+
+function finish(message, page, clearFilters, { focusId, forceShell = false } = {}) {
+  const previousHash = location.hash;
+  const target = page ? '#/' + page : previousHash;
+  const context = captureContext(dialogTrigger ?? document.activeElement);
+  closeDialog({ saveDraft: false, removeContents: forceShell });
+  if (clearFilters) delete filters[clearFilters];
+  if (target !== previousHash) {
+    changeRoute(target, context, session.role);
+  }
+  render({ forceShell });
+  restoreContext(target === previousHash && !forceShell ? context : null, focusId && document.getElementById(focusId));
+  showNotice(message);
 }
 
 function finishReplacement(message) {
+  dataGeneration = crypto.randomUUID();
   settlement.reset();
-  shipping.resetAdjustmentForms();
+  drafts.clear();
   clearTimeout(filterTimer);
   filters = {};
-  finish(message, 'workbench');
+  history.replaceState(null, '', location.hash);
+  finish(message, 'workbench', undefined, { forceShell: true });
 }
 
 function saveCustomer(form, input) {
   const id = form.dataset.id;
   const savedId = id ? session.updateCustomer(id, input) : session.createCustomer(input);
-  if (returnToSale) {
-    returnToSale = false;
-    showSaleForm(null, savedId);
+  if (dialogOptions?.afterCustomerSave) {
+    const continueEditing = dialogOptions.afterCustomerSave;
+    drafts.close(false);
+    dialogLayers.pop();
+    continueEditing(savedId);
     return;
   }
   delete filters.customers;
@@ -333,11 +432,51 @@ function reviewDocument(id, intent, reason) {
 }
 
 const procurement = createPurchasingUi(session, { openDialog, finish });
-const shipping = createShippingUi(session, { dialog, openDialog, finish, downloadFile });
-const cash = createCashUi(session, { dialog, openDialog, finish });
+const shipping = createShippingUi(session, { openDialog, finish, downloadFile });
+const cash = createCashUi(session, { openDialog, finish });
 const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
 const demo = createDemoUi(session, { openDialog, downloadFile, finishReplacement });
 const documentForms = { ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
+
+function changeRoute(target, context, role, trigger, editor) {
+  const hash = location.hash;
+  const current = history.state ?? {};
+  const leaving = { ...current, context, reopenEditor: editor, generation: dataGeneration };
+  const next = { generation: dataGeneration };
+  if (trigger?.dataset.focusId === 'cash-movements') next.cashKind = trigger.dataset.kind ?? '';
+  if (trigger?.hasAttribute('data-return-context') && current.origin?.hash === target &&
+    current.origin.role === role && current.generation === dataGeneration) {
+    Object.assign(next, current.origin.state);
+  } else {
+    const label = editor ? '返回' + editor.title : sourceReturnLabel(hash, target);
+    if (hash.startsWith(target + '/') && trigger?.classList.contains('back-link') && current.origin?.hash === target) {
+      Object.assign(next, current.origin.state);
+    } else if (target.startsWith(hash + '/') || label) {
+      next.origin = { hash, label, role, state: leaving };
+    }
+  }
+  history.replaceState(leaving, '', hash);
+  history.pushState(next, '', target);
+}
+
+function restoreRoute(explicitFocus) {
+  const state = history.state;
+  const current = state?.generation === dataGeneration ? state : undefined;
+  const focus = restoreContext(current?.context, explicitFocus);
+  const editor = current?.reopenEditor;
+  if (editor?.role === session.role && focus instanceof HTMLButtonElement) {
+    history.replaceState({ ...current, reopenEditor: undefined }, '', location.hash);
+    focus.click();
+    if (!dialog.open) return;
+    const link = [...dialog.querySelectorAll('a[data-reopen-editor]')]
+      .find((candidate) => candidate.hash === editor.hash && candidate.textContent.trim() === editor.label);
+    for (let detail = link?.closest('details'); detail; detail = detail.parentElement?.closest('details')) {
+      detail.open = true;
+    }
+    link?.focus({ preventScroll: true });
+    dialog.scrollTop = editor.top;
+  }
+}
 
 const actions = {
   ...procurement.actions,
@@ -349,10 +488,32 @@ const actions = {
     session.reset();
     finishReplacement('演示已重置。');
   },
+  'discard-editor-draft'() {
+    const title = dialogTitle;
+    const content = dialogContent;
+    const options = dialogOptions;
+    drafts.close(false);
+    openDialog(title, content, { ...options, returnToPrevious: false });
+  },
+  'cash-movements'({ dataset }) {
+    history.replaceState({ ...history.state, cashKind: dataset.kind ?? '' }, '', location.hash);
+    const current = document.getElementById('cash-movements');
+    const view = document.createElement('template');
+    const activeFilters = filters.dashboard ?? {};
+    view.innerHTML = cashMovements(session, activeFilters, history.state.cashKind);
+    current.replaceWith(view.content.querySelector('#cash-movements'));
+    const movements = document.getElementById('cash-movements');
+    markScrollableTables(movements);
+    movements.focus();
+    movements.scrollIntoView({ block: 'start' });
+  },
   'new-customer': () => showCustomerForm(),
   'new-sale-customer'() {
-    returnToSale = true;
-    showCustomerForm();
+    showCustomerForm(undefined, {
+      returnToPrevious: true,
+      returnFocusAction: 'new-sale-customer',
+      afterCustomerSave: (id) => showSaleForm(null, id),
+    });
   },
   'edit-customer': (button) => showCustomerForm(button.dataset.id),
   'view-customer'(button) {
@@ -365,6 +526,7 @@ const actions = {
     const list = button.form.querySelector('[data-sale-items]');
     list.insertAdjacentHTML('beforeend', saleItemRow());
     list.lastElementChild.querySelector('input').focus();
+    playMotion(list.lastElementChild, 'insert');
   },
   'remove-sale-item'(button) {
     const form = button.form;
@@ -376,10 +538,11 @@ const actions = {
   },
   'review': (button) => openReview(button.dataset.id),
   'show-rejection': showRejectionField,
-  'close-dialog': closeDialog,
+  'close-dialog': dismissDialog,
   'download': (button) => downloadAttachment(button.dataset),
   'clear-filters'(button) {
     for (const control of button.form.querySelectorAll('input, select')) control.value = '';
+    if (button.form.dataset.form === 'filter-dashboard') history.replaceState({ ...history.state, cashKind: '' }, '', location.hash);
     applyFilters(button.form);
   },
 };
@@ -394,25 +557,46 @@ document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#/"]');
   if (link && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     event.preventDefault();
-    closeDialog();
-    if (link.hash !== location.hash) history.pushState(null, '', link.hash);
+    const wasOpen = dialog.open;
+    const context = captureContext(wasOpen ? dialogTrigger : link);
+    const editor = wasOpen && link.hasAttribute('data-reopen-editor') ? {
+      title: dialogTitle, hash: link.hash, label: link.textContent.trim(), top: dialog.scrollTop, role: session.role,
+    } : undefined;
+    const sameRoute = link.hash === location.hash;
+    closeDialog({ removeContents: !sameRoute });
+    if (!sameRoute) changeRoute(link.hash, context, session.role, link, editor);
+    else if (link.dataset.focusId === 'cash-movements') {
+      actions['cash-movements'](link);
+      return;
+    }
     render();
-    (document.getElementById(link.dataset.focusId) ?? document.querySelector('main')).focus();
+    const explicitFocus = link.dataset.focusId && document.getElementById(link.dataset.focusId);
+    if (sameRoute && link.closest('nav')) restoreContext();
+    else restoreRoute(explicitFocus);
+    playMotion(app.querySelector('#main-content h1'), 'content');
     return;
   }
 
   const button = event.target.closest('button[data-action]');
-  if (button) actions[button.dataset.action](button);
+  if (button && !button.closest('dialog:not([open])')) {
+    if (!dialog.open) dialogTrigger = button;
+    actions[button.dataset.action]?.(button);
+    if (!dialog.open) dialogTrigger = undefined;
+  }
 });
 
 document.addEventListener('change', (event) => {
   if (event.target.matches('[data-role]')) {
-    closeDialog();
-    shipping.resetAdjustmentForms();
+    closeDialog({ saveDraft: false, removeContents: true });
+    drafts.clear();
+    settlement.reset();
     session.setRole(event.target.value);
+    clearTimeout(filterTimer);
     filters = {};
-    render();
+    history.replaceState(null, '', location.hash);
+    render({ forceShell: true });
     document.querySelector('[data-role]').focus();
+    showNotice('当前身份已切换为' + event.target.selectedOptions[0].textContent + '。');
   }
   if (event.target.form?.matches('.filters') && event.target.matches('select, input[type="date"]')) {
     applyFilters(event.target.form);
@@ -432,14 +616,23 @@ document.addEventListener('change', (event) => {
   demo.change(event.target);
 });
 
-document.addEventListener('input', ({ target }) => {
-  if (target.matches('.filters input[type="search"]')) applyFilters(target.form, 180);
+document.addEventListener('input', ({ target, isComposing }) => {
+  if (target.matches('.filters input[type="search"]') && !isComposing) applyFilters(target.form, 140);
   if (target.form?.dataset.form === 'settlement-options') refreshFieldError(target);
+});
+
+document.addEventListener('compositionstart', ({ target }) => {
+  if (target.matches('.filters input[type="search"]')) clearTimeout(filterTimer);
+});
+
+document.addEventListener('compositionend', ({ target }) => {
+  if (target.matches('.filters input[type="search"]')) applyFilters(target.form, 140);
 });
 
 dialog.addEventListener('input', ({ target }) => {
   procurement.input(target);
   shipping.input(target);
+  cash.input?.(target);
   const form = target.form;
   if (form?.dataset.form === 'save-sale') {
     if (['amount', 'advanceRate', 'advanceAmount'].includes(target.name)) updateAdvanceFields(form);
@@ -454,19 +647,23 @@ dialog.addEventListener('input', ({ target }) => {
   refreshFieldError(target);
 });
 
-dialog.addEventListener('change', ({ target }) => refreshFieldError(target));
+dialog.addEventListener('change', ({ target }) => {
+  delete target.dataset.draftReselect;
+  refreshFieldError(target);
+});
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
+  if (form.closest('dialog:not([open])')) return;
   if (form.matches('.filters')) {
     applyFilters(form);
     return;
   }
 
   const message = form.querySelector('.form-error');
-  message.hidden = true;
+  if (message) message.hidden = true;
   if (!validateForm(form)) return;
   const data = new FormData(form);
   const intent = event.submitter?.value;
@@ -485,24 +682,19 @@ document.addEventListener('submit', (event) => {
         documentForms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
-    if (Object.hasOwn(cash.forms, form.dataset.form) || Object.hasOwn(settlement.forms, form.dataset.form)) {
-      cashFormError(form, error.message);
-    } else {
-      message.textContent = error.message;
-      message.hidden = false;
-    }
+    cashFormError(form, error.message);
   }
 });
 
 dialog.addEventListener('cancel', (event) => {
   event.preventDefault();
-  closeDialog();
+  dismissDialog();
 });
 
 window.addEventListener('hashchange', () => {
-  closeDialog();
+  closeDialog({ removeContents: true });
   render();
-  document.querySelector('main').focus();
+  restoreRoute();
 });
 
 render();

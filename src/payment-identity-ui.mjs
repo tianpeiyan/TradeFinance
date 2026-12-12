@@ -18,7 +18,7 @@ export function showPaymentConflicts(form, error) {
   if (!error.paymentMatches) return false;
   const fields = form.querySelector('[data-payment-conflicts]');
   fields.querySelector('[data-payment-matches]').innerHTML = error.paymentMatches.map(({ id, number, explanation }) =>
-    `<li><a href="#/payments/${e(id)}">查看并复用实付 ${e(number)}</a> ${e(explanation)}</li>`).join('');
+    `<li><a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a> ${e(explanation)}</li>`).join('');
   fields.hidden = false;
   form.dataset.reviewedPaymentFacts = factKey(new FormData(form));
   form.dataset.reviewedPaymentIds = error.paymentMatches.map(({ id }) => id).join(',');

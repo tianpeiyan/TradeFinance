@@ -4,7 +4,11 @@ const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => entities[char]);
 export const e = escapeHtml;
 export const text = (value) => e(value || '—');
-export const money = (amount, currency = 'CNY') => new Intl.NumberFormat('zh-CN', { style: 'currency', currency }).format(amount);
+const currencyFormats = new Map();
+export function money(amount, currency = 'CNY') {
+  if (!currencyFormats.has(currency)) currencyFormats.set(currency, new Intl.NumberFormat('zh-CN', { style: 'currency', currency }));
+  return currencyFormats.get(currency).format(amount);
+}
 export const dateTime = (value) => new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', hour12: false })
   .format(new Date(value));
 export const orderLink = (sale) => `<a class="record-link" href="#/sales/${sale.id}">${e(sale.number)}</a>`;
@@ -48,12 +52,12 @@ export function panel(title, subtitle, content, trailing = '') {
 
 export function table(headers, rows, emptyTitle, emptyDescription) {
   if (!rows.length) {
-    return `<div class="empty"><span class="empty-icon" aria-hidden="true">▤</span>
-      <p><strong>${emptyTitle}</strong></p><p>${emptyDescription}</p></div>`;
+    return `<div class="empty" data-result-count="0"><strong>${emptyTitle ?? '暂无记录'}</strong>${emptyDescription ? `<p>${emptyDescription}</p>` : ''}</div>`;
   }
 
-  return `<div class="table-wrap"><table>
-    <thead><tr>${headers.map((header) => `<th scope="col">${header}</th>`).join('')}</tr></thead>
+  const cells = rows[0].match(/<(?:td|th)\b[^>]*>/g) ?? [];
+  return `<div class="table-wrap" data-result-count="${rows.length}"><table>
+    <thead><tr>${headers.map((header, index) => `<th scope="col"${cells[index]?.includes('class="number"') ? ' class="number"' : ''}>${header}</th>`).join('')}</tr></thead>
     <tbody>${rows.join('')}</tbody>
   </table></div>`;
 }
@@ -64,7 +68,9 @@ export function metric(label, value, description, testId, style = '', legacyId) 
 }
 
 export function matches(query, ...fields) {
-  return fields.some((value) => value.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  if (!query) return true;
+  const needle = query.toLocaleLowerCase();
+  return fields.some((value) => String(value ?? '').toLocaleLowerCase().includes(needle));
 }
 
 export function dataList(items) {

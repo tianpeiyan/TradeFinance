@@ -40,7 +40,7 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
     try {
       await task(pane);
     } catch (error) {
-      if (pane.isConnected) {
+      if (pane.closest('dialog')?.open) {
         alert.textContent = error.userMessage ?? error.message;
         alert.hidden = false;
         alert.focus();
@@ -48,7 +48,7 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
     } finally {
       for (const control of controls) control.disabled = false;
       pane.removeAttribute('aria-busy');
-      if (pane.isConnected && alert.hidden) button.focus();
+      if (pane.closest('dialog')?.open && alert.hidden) button.focus();
     }
   }
 
@@ -87,7 +87,7 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
           } catch {
             throw new Error('导入失败，无法读取有效的 JSON 备份。');
           }
-          if (!pane.isConnected) return;
+          if (!pane.closest('dialog')?.open) return;
           try {
             await session.importDemoState(archive);
           } catch (error) {
