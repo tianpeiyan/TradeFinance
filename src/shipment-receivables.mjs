@@ -46,12 +46,18 @@ function overlaps(left, right) {
 }
 
 const adjustmentSnapshot = ({ reason, amountCents }) => ({ reason, amount: toAmount(amountCents) });
+const reviewAmounts = ({ currency, rateUnits, adjustments, amountCents, cnyCents }) =>
+  ({ currency, rateUnits, adjustments, amountCents, cnyCents });
+const reviewSnapshot = ({ currency, rateUnits, adjustments, amountCents, cnyCents }) => ({
+  currency, rate: rateNumber(rateUnits), adjustments: adjustments.map(adjustmentSnapshot),
+  amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents),
+});
 const copyAttachments = (input) => Array.from(input.attachments ?? []);
 const sourceSnapshot = ({ amountCents, ...source }) => ({ ...source, amount: toAmount(amountCents) });
 const sameSource = (before, after) => Boolean(before && after) && sourceKeys.every((key) => before[key] === after[key]) &&
   (before.version ?? 1) === (after.version ?? 1);
-const sourceToken = (sources) => JSON.stringify(sources.map(({ amountCents, ...source }) =>
-  ({ ...source, amountCents: amountCents.toString() })));
+const sourceToken = (sale, sources) => JSON.stringify([sale.id, sale.customerId, sources.map(({ amountCents, ...source }) =>
+  ({ ...source, amountCents: amountCents.toString() }))]);
 
 function bumpVersion(version) {
   const next = (version ?? 1) + 1;
@@ -157,12 +163,16 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     return doc.id;
   }
 
-  function updateShipment(id, { changes, reason, expectedVersion } = {}) {
+  function updateShipment(id, { changes, reason, expectedVersion, currencyReviewed } = {}) {
     const doc = requireActiveShipment(id, expectedVersion);
     const why = requiredText(reason, '请填写出运更正原因。');
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('请提供有效的出运更正内容。');
     if (Object.hasOwn(changes, 'attachments') && !Array.isArray(changes.attachments)) throw new Error('请提供有效的补充附件。');
     const before = shipmentValues(doc);
+    if (Object.hasOwn(changes, 'currency') && changes.currency !== before.currency &&
+        (currencyReviewed !== true || !changes.currency || !clean(changes.amount) || !clean(changes.rate))) {
+      throw new Error('出运币种已变更，请明确填写新币种的金额和汇率并核对。');
+    }
     const move = Object.hasOwn(changes, 'saleId') && changes.saleId !== before.saleId;
     const dependencies = actualReferences(id);
     if (move && dependencies.length) throw dependencyError('出运已有结汇引用，须保留原销售订单。', dependencies);
@@ -270,6 +280,18 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     };
   }
 
+  // A corrected shipment can also have an unsaved editor. Require a fresh
+  // review when referencing it for the first time or since the last snapshot.
+  function needsCurrencyReview(previous, amounts) {
+    if (previous && previous.currency !== amounts.currency) return true;
+    return amounts.sources.some((source) => {
+      if (source.type !== 'shipment') return false;
+      const reviewed = previous?.sources.find((old) => old.id === source.id);
+      return shipments.get(source.id).history?.some(({ before, after }) =>
+        after.sourceVersion > (reviewed?.version ?? 1) && before.currency !== after.currency);
+    });
+  }
+
   function saveReceivable(input, id) {
     const previous = id ? read(receivables, id, '结汇单') : null;
     if (previous && !canEdit(previous)) throw new Error('只有有权处理的结汇草稿可以编辑。');
@@ -284,13 +306,22 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     const date = checkedDate(input.date || today(), '结汇日期');
     const expectedReceiptDate = hasExpectedDate ? checkedDate(hasExpectedDate, '预计收款日期') : '';
     const amounts = calculateReceivable(input);
-    if (input.expectedSourceToken !== undefined && input.expectedSourceToken !== sourceToken(amounts.sources)) {
+    if (input.expectedSourceToken !== undefined && input.expectedSourceToken !== sourceToken(sale, amounts.sources)) {
       throw new Error('预览后来源已变化，请刷新来源预览并核对后保存。');
+    }
+    const reviewRequired = needsCurrencyReview(previous, amounts);
+    if (reviewRequired &&
+        (input.currencyReviewed !== true || !input.expectedSourceToken || (previous && input.expectedVersion === undefined) ||
+          !input.currency || !clean(input.rate) || !Array.isArray(input.adjustments))) {
+      throw new Error('来源币种已变更，请按最新预览重新核对结汇币种、汇率和全部调整。');
     }
     const sourceHistory = [...(previous?.sourceHistory ?? [])];
     if (previous && (previous.sources.length !== amounts.sources.length ||
       previous.sources.some((source, index) => !sameSource(source, amounts.sources[index])))) {
-      sourceHistory.push({ role: getRole(), date: new Date().toISOString(), before: previous.sources, after: amounts.sources });
+      sourceHistory.push({
+        role: getRole(), date: new Date().toISOString(), before: previous.sources, after: amounts.sources,
+        ...(reviewRequired ? { currencyReview: { before: reviewAmounts(previous), after: reviewAmounts(amounts) } } : {}),
+      });
     }
 
     const doc = {
@@ -331,8 +362,12 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
       ...fields, ...amountsSnapshot({ sources, sourceCents, adjustments, adjustedCents, amountCents, cnyCents, rateUnits }),
       ...receivableAdjustmentSnapshot({ amountCents, rateUnits, postConfirmationAdjustments }),
       version: doc.version ?? 1,
-      sourceHistory: (sourceHistory ?? []).map(({ before, after, ...event }) =>
-        ({ ...event, before: before.map(sourceSnapshot), after: after.map(sourceSnapshot) })),
+      sourceHistory: (sourceHistory ?? []).map(({ before, after, currencyReview, ...event }) => ({
+        ...event, before: before.map(sourceSnapshot), after: after.map(sourceSnapshot),
+        ...(currencyReview ? { currencyReview: {
+          before: reviewSnapshot(currencyReview.before), after: reviewSnapshot(currencyReview.after),
+        } } : {}),
+      })),
       sourceReviewNeeded: Boolean(sourceChanges.length), sourceChanges,
       attachments: copyAttachments(doc), shipmentIds: [...doc.shipmentIds],
       ...references(doc, doc.id), editable: canEdit(doc),
@@ -417,10 +452,12 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
       getReceivable: (id) => receivableSnapshot(read(receivables, id, '结汇单')),
       listReceivables: () => [...receivables.values()].filter(canRead).map(receivableSnapshot),
       previewReceivable(input, id) {
-        if (id) read(receivables, id, '结汇单');
+        const previous = id ? read(receivables, id, '结汇单') : null;
         const amounts = calculateReceivable(input);
         return {
-          ...amountsSnapshot(amounts), currency: amounts.currency, sourceToken: sourceToken(amounts.sources),
+          ...amountsSnapshot(amounts), currency: amounts.currency,
+          sourceToken: sourceToken(readSale(input.saleId), amounts.sources),
+          currencyReviewRequired: needsCurrencyReview(previous, amounts),
           ...references({ ...input, shipmentIds: input.shipmentIds ?? [] }, id),
         };
       },

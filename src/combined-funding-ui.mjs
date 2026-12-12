@@ -1,6 +1,7 @@
 import { centsInput } from './cash-fields.mjs';
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
+import { paymentLineOptions, paymentPreview, previewPaymentLines, setPaymentLines } from './payment-line-ui.mjs';
 import { readDraftFields } from './ui-drafts.mjs';
 import { playMotion } from './ui-motion.mjs';
 import { action, e, money, options, requiredLabel } from './view-components.mjs';
@@ -9,7 +10,7 @@ let nextFundingLabel = 0;
 
 function select(label, field, required = true) {
   const id = 'funding-field-' + ++nextFundingLabel;
-  return `<div class="field" data-funding-control><label for="${id}">${requiredLabel(label, required)}</label>
+  return `<div class="field${field === 'applicationLine' ? ' full-width' : ''}" data-funding-control><label for="${id}">${requiredLabel(label, required)}</label>
     <select id="${id}" data-funding-field="${field}"${required ? ' required' : ''}></select></div>`;
 }
 const amountInput = (label, field) =>
@@ -30,7 +31,7 @@ function fundingRow(kind) {
     <legend></legend><div class="form-grid">
       ${kind === 'payment' ? select('付款性质', 'type') : ''}
       ${select('销售订单', 'saleId')}${amountInput('分配金额', 'allocationAmount')}
-      ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) +
+      ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) + paymentPreview() +
         `<label class="full-width">${requiredLabel('关联说明')}<textarea data-funding-field="reason" rows="2" maxlength="500" required></textarea></label>` : ''}
     </div>
     ${kind === 'receipt' ? `<div data-funding-collections></div>${action('添加应收核销', 'add-funding-collection', null, 'quiet')}` : ''}
@@ -141,13 +142,11 @@ function paymentChoices(session, row, funds, data) {
   setAvailable(purchase, type.value === 'goods');
   let cleared = setChoices(purchase, choice('稍后补充采购合同', contracts.map((doc) => [doc.id, doc.number])),
     data.purchaseId ?? purchase.value);
-  const lines = funds.partyId && type.value ? session.listPaymentApplications().filter((doc) =>
-    doc.status === 'approved' && doc.payeeId === funds.partyId && doc.currency === funds.currency).flatMap((doc) => doc.lines
-    .filter((line) => line.type === type.value && (line.saleId ?? '') === saleId && line.remainingAmount > 0 &&
-      (!purchase.value || line.purchaseId === purchase.value))
-    .map((line) => [doc.id + '/' + line.id, doc.number + ' · ' + doc.purpose + ' · 可付 ' + money(line.remainingAmount, doc.currency)])) : [];
+  const lines = paymentLineOptions(session, {
+    payee: funds.partyId, currency: funds.currency, type: type.value, saleId, contracts, purchaseId: purchase.value,
+  });
   setAvailable(application, Boolean(type.value));
-  cleared = setChoices(application, choice('稍后补充付款申请', lines)) || cleared;
+  cleared = setPaymentLines(application, '稍后补充付款申请', lines) || cleared;
   return cleared;
 }
 
@@ -259,6 +258,7 @@ export function restoreFunding(form, draft, fill, session) {
     }
   }
   updateLegends(editor);
+  if (editor.dataset.fundingEditor === 'payment') previewPaymentLines(form);
   if (draft.cashOnly) toggleCashOnly(form, session);
   else updateTotals(form, editor, funds);
 }
@@ -294,6 +294,7 @@ export function refreshFunding(form, control, session) {
       notice.hidden = false;
     }
   }
+  if (editor.dataset.fundingEditor === 'payment') previewPaymentLines(form, control);
   updateTotals(form, editor, funds);
 }
 

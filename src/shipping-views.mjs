@@ -217,10 +217,15 @@ export function sourceReviewNotice(doc) {
 }
 
 function reviewedSourceHistory(doc) {
-  return `<ol class="history">${doc.sourceHistory.map(({ role, date, before, after }) => `<li>
+  function review(record) {
+    const rows = record.adjustments.map(({ amount, reason }) => `${nativeAmount(record, amount)}（${e(reason)}）`);
+    return `${e(record.currency)} · 汇率 ${e(record.rate)} · 应收 ${nativeAmount(record)} · 调整 ${rows.join('、') || '无'}`;
+  }
+  return `<ol class="history">${doc.sourceHistory.map(({ role, date, before, after, currencyReview }) => `<li>
       <strong>${e(roles[role])}</strong> <time datetime="${e(date)}">${dateTime(date)}</time>
       ${dataList([['重新核对前', before.map(sourceDescription).join('<br>')],
-    ['重新核对后', after.map(sourceDescription).join('<br>')]])}
+    ['重新核对后', after.map(sourceDescription).join('<br>')],
+    ...(currencyReview ? [['原币种核对', review(currencyReview.before)], ['新币种核对', review(currencyReview.after)]] : [])])}
     </li>`).join('')}</ol>`;
 }
 
@@ -278,6 +283,14 @@ function formActions(label) {
   </div>`;
 }
 
+function currencyReview(label) {
+  return `<div class="approval-note full-width" data-currency-review data-draft-row hidden>
+    <strong>币种已变更，请重新核对</strong>
+    <p data-currency-comparison></p>
+    <label class="check-label"><input type="checkbox" name="currencyReviewed" disabled required> ${label}</label>
+  </div>`;
+}
+
 export function shipmentForm(context, sale, doc) {
   if (!doc && !context.sales.size) return '<p class="muted">请先在销售管理建立销售订单。</p>';
   const currency = doc?.currency ?? sale?.currency ?? 'CNY';
@@ -293,6 +306,7 @@ export function shipmentForm(context, sale, doc) {
     ${input(requiredLabel('出运金额'), 'amount', doc?.amount, 'type="number" inputmode="decimal" min="0.01" step="0.01" required' + locked)}
     ${select(requiredLabel('币种'), 'currency', currencies.map((code) => [code, code]), currency, 'data-currency required' + locked)}
     ${input(requiredLabel('人民币汇率'), 'rate', doc?.rate ?? sale?.rate ?? 1, 'type="number" min="0.000001" step="0.000001" required' + (currency === 'CNY' ? ' readonly' : '') + locked)}
+    ${currencyReview('已核对新币种的出运金额及汇率')}
     ${textarea(requiredLabel('交付概述'), 'description', doc?.description, 'required')}
     ${attachmentsField([], doc ? '补充出运附件' : '出运附件')}
     <details class="d2-extra full-width"${doc?.sourceLocked ? ' open' : ''}><summary>运输及补充信息</summary><div class="form-grid">
@@ -371,6 +385,7 @@ export function receivableForm(context, doc = {}, locked = false) {
       </fieldset>
       <div class="d2-reference full-width"><div data-receivable-preview role="status"></div>
         ${doc.id ? action('刷新来源预览', 'refresh-receivable-preview') : ''}</div>
+      ${currencyReview('已核对新币种的来源金额、汇率和全部调整')}
       ${attachmentsField(doc.attachments, '结汇附件')}
       ${textarea('备注', 'notes', doc.notes)}
     </div>${formActions(doc.sourceReviewNeeded ? '保存核对结果' : '保存草稿')}

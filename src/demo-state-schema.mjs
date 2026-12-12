@@ -1,4 +1,5 @@
 import { checkedDate, currencies, decimalUnits, safeLimit } from './money.mjs';
+import { decodeAttachment } from './copy-business-data.mjs';
 
 export function invalid(path, message) {
   throw Object.assign(new Error('备份中的 ' + path + ' ' + message + '。'), {
@@ -110,18 +111,15 @@ const placeholder = record({ name: text, size: integer(), type: optional(text), 
 function attachment(value, path) {
   plainObject(value, path);
   if (!Object.hasOwn(value, 'encoding')) return placeholder(value, path);
-  const { name, type, lastModified, bytes } = fileFields(value, path);
-  let decoded;
+  const fields = fileFields(value, path);
+  if ((fields.name === null) !== (fields.lastModified === null)) invalid(path, '附件名称或时间无效');
+  let file;
   try {
-    decoded = atob(bytes);
-    if (btoa(decoded) !== bytes) invalid(path, '附件编码不完整');
+    file = decodeAttachment(fields);
   } catch {
     invalid(path, '附件内容无法解码');
   }
-  if ((name === null) !== (lastModified === null)) invalid(path, '附件名称或时间无效');
-  const buffer = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
-  const file = name === null ? new Blob([buffer], { type }) : new File([buffer], name, { type, lastModified });
-  if (file.type !== type) invalid(path, '附件 MIME 类型无效');
+  if (file.type !== fields.type) invalid(path, '附件 MIME 类型无效');
   return file;
 }
 
@@ -167,6 +165,8 @@ const sourceType = oneOf('sale', 'shipment');
 const receivableSources = array(record({
   id: nonempty, type: sourceType, number: nonempty, currency, date, rate, amountCents: units(1n), version: optional(count),
 }));
+const draftAdjustments = array(record({ reason: nonempty, amountCents: signedCents }));
+const reviewedAmounts = record({ ...cash, amountCents: cents, adjustments: draftAdjustments });
 const receivableAdjustment = record({
   id: nonempty, operationId: nonempty, amountCents: signedCents, reason: nonempty, attachments,
   role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
@@ -204,6 +204,11 @@ function settlementSource(value, path) {
   return row;
 }
 
+const incomeIdentity = {
+  identityVersion: optional(oneOf(1)), bankReference: optional(nonempty), submissionId: optional(nonempty),
+  distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedIncomeIds: array(nonempty) })),
+};
+
 export const tableSchemas = {
   customers: record({
     id: nonempty, name: nonempty, type: oneOf('customer', 'supplier', 'forwarder', 'other'), createdBy: role,
@@ -229,7 +234,7 @@ export const tableSchemas = {
     lines: array(record({ id: nonempty, type: paymentType, saleId: text, purchaseId: text, amountCents: units(1n) })),
   }),
   payments: record({
-    ...cashDoc, number: text, reference: text, feeCents: cents, feeCnyCents: cents,
+    ...cashDoc, identityVersion: optional(oneOf(1)), number: text, reference: text, feeCents: cents, feeCnyCents: cents,
     ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
     reason: optional(nonempty), notes: optional(text), applicationId: optional(nonempty),
     confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
@@ -244,24 +249,27 @@ export const tableSchemas = {
   receivables: record({
     ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
     sources: receivableSources,
-    sourceHistory: optional(array(record({ role, date: timestamp, before: receivableSources, after: receivableSources }))),
+    sourceHistory: optional(array(record({
+      role, date: timestamp, before: receivableSources, after: receivableSources,
+      currencyReview: optional(record({ before: reviewedAmounts, after: reviewedAmounts })),
+    }))),
     version: optional(count), postConfirmationAdjustments: optional(array(receivableAdjustment)),
     sourceCents: units(1n), adjustedCents: signedCents,
-    adjustments: array(record({ reason: nonempty, amountCents: signedCents })),
+    adjustments: draftAdjustments,
     ...texts('invoiceNumber', 'settlementMethod', 'notes'),
     expectedReceiptDate: (value, path) => value === '' ? value : date(value, path),
     status: oneOf('draft', 'confirmed'), confirmedBy: optional(role), confirmedAt: optional(timestamp),
   }),
   receipts: record({
     ...cashDoc, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
-    bankReference: optional(nonempty), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
+    ...incomeIdentity, submissionAllocations: optional(nonempty),
     claim: optional(record({ customerId: nonempty, reason: nonempty, role, date: timestamp })),
   }),
   collections: record({
     ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
     collectedBy: role, collectedAt: timestamp,
   }),
-  taxReceipts: record({ ...cashDoc, currency: oneOf('CNY'), saleId: nonempty, notes: text }),
+  taxReceipts: record({ ...cashDoc, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
   settlements: record({
     id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
     savedBy: role, savedAt: timestamp, sourceIds: array(nonempty), unresolved: array(settlementSource),

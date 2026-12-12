@@ -3,6 +3,8 @@ import { paymentStatuses, paymentTypes, unapprovedSaleMessage } from './purchase
 import { actualPaymentsTable, recordLink } from './cash-views.mjs';
 import { paymentIdentityFields } from './payment-identity-ui.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
+import { paymentLineLabel } from './payment-line-ui.mjs';
+import { decimalUnits } from './money.mjs';
 import {
   action, approvalForm, badge, contractAttachments, dataList, dateTime, e, filterActions, filterResults,
   heading, history, matches, money, options, orderLink, panel, rejectionNotice, requiredLabel, table, text,
@@ -252,6 +254,11 @@ export function purchaseForm(context, doc, sourceSale) {
       ${choose('定金约定方式', 'depositBasis', [['percent', '按比例'], ['amount', '按金额']], doc.depositBasis ?? 'percent')}
       ${numberInput('定金比例（%）', 'depositRate', doc.depositRate, 'min="0" max="100" step="0.01"' + (doc.depositBasis === 'amount' ? ' readonly' : ''))}
       ${numberInput('定金金额', 'depositAmount', doc.depositAmount, 'min="0" step="0.01"' + (doc.depositBasis === 'amount' ? '' : ' readonly'))}
+      <div class="approval-note full-width" data-currency-review hidden>
+        <p data-previous-amounts></p>
+        <p>金额未自动换算。请按新币种修改或确认沿用当前数字。</p>
+        <label class="check-label"><input type="checkbox" name="currencyReviewed" disabled>${requiredLabel('已核对采购币种、汇率、合同金额和定金')}</label>
+      </div>
       <div class="field full-width"><label for="purchase-description">${requiredLabel('采购内容')}</label>
         <textarea id="purchase-description" name="description" rows="2" required maxlength="500">${e(doc.description)}</textarea></div>
       ${attachmentField(doc, '合同附件', true)}
@@ -457,6 +464,12 @@ export function earlyPurchaseForm(doc, context) {
 export function actualPaymentForm(session, doc) {
   const context = purchasingContext(session);
   const risks = session.getPurchaseProjection(doc.id).filter((purchase) => purchase.overpayRisk);
+  const lines = doc.lines.flatMap((line, index) => {
+    if (!line.remainingAmount) return [];
+    const label = paymentLineLabel(doc, index, purchaseName(context, line.purchaseId), decimalUnits(line.remainingAmount, 2, '明细剩余'));
+    const order = line.saleId ? '销售订单 ' + saleName(context, line.saleId) : '无销售订单';
+    return [{ line, label: e(order + ' · ' + label) }];
+  });
   return `<form data-form="record-payment" data-id="${e(doc.id)}">
     <aside class="d2-reference">${dataList([
       ['付款申请编号', e(doc.number)], ['收款方', e(partyName(context, doc.payeeId))],
@@ -470,12 +483,16 @@ export function actualPaymentForm(session, doc) {
       ${textInput('付款账户', 'account', '', 'maxlength="150"')}
       ${textInput('付款流水号', 'reference', '', 'maxlength="80"')}
       <p class="muted full-width">请填写银行外部参考号和付款账户，方便跨申请核对。内部登记编号由系统生成。</p>
-      <fieldset class="sale-form-group full-width" data-manual-allocation data-draft-row hidden>
+      <div class="d2-reference full-width" data-approved-preview role="status">
+        ${lines.map(({ label }) => `<p>${label} <strong></strong></p>`).join('')}
+      </div>
+      <fieldset class="sale-form-group full-width" data-manual-allocation data-currency-code="${e(doc.currency)}" data-draft-row hidden>
         <legend>本次分配</legend>
         <p class="muted">金额按剩余明细顺序建议，可按实际归属调整。</p>
-        <div class="form-grid">${doc.lines.filter((line) => line.remainingAmount > 0).map((line) => `
-          <label>${e(lineTarget(line, context))}（剩余 ${documentMoney(doc, line.remainingAmount)}）
-            <input data-allocation="${e(line.id)}" type="number" inputmode="decimal" min="0" step="0.01" max="${line.remainingAmount}" disabled></label>`).join('')}</div>
+        <div class="form-grid">${lines.map(({ line, label }) => `
+          <div><label>${label}
+            <input data-allocation="${e(line.id)}" type="number" inputmode="decimal" min="0" step="0.01" max="${line.remainingAmount}" disabled></label>
+            <strong role="status"></strong></div>`).join('')}</div>
         <label class="check-label"><input type="checkbox" name="allocationConfirmed" disabled>${requiredLabel('确认本次分配')}</label>
       </fieldset>
       ${attachmentField({}, '付款凭证')}

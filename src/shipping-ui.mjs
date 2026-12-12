@@ -24,18 +24,71 @@ function receivableInput(form) {
   };
 }
 
-function pickedCurrency(form, context) {
+// Keep the denomination even while the source selector is temporarily
+// empty. Otherwise deselecting CNY and then selecting USD bypasses review.
+const moneyContext = new WeakMap();
+
+function compareMoney(form, previous, rows = []) {
+  const { currency, rate, amount } = previous;
+  const oldRows = rows.filter((row) => row.amount !== '').map((row) =>
+    `调整 ${currency} ${row.amount}（${row.reason || '未填原因'}）`);
+  const summary = [`原金额 ${currency} ${amount || '待定'}`, `汇率 ${rate || '未填'}`, ...oldRows].join('，');
+  const state = moneyContext.get(form);
+  state.comparisons = [...new Set([...(previous.comparisons ?? []), summary])];
+}
+
+function showCurrencyReview(form, required = false) {
+  const { comparisons = [] } = moneyContext.get(form);
+  const block = form.querySelector('[data-currency-review]');
+  const checkbox = form.elements.currencyReviewed;
+  checkbox.checked = false;
+  checkbox.disabled = block.hidden = !required && !comparisons.length;
+  block.querySelector('[data-currency-comparison]').textContent = comparisons.length
+    ? comparisons.join('。') + '。原金额仅供对照，未自动换算。'
+    : '出运曾更正币种，请按当前原币核对金额和调整。';
+}
+
+function trackShipment(form, draft) {
+  const { currency, rate, amount } = form.elements;
+  const previous = moneyContext.get(form);
+  const state = { currency: currency.value, rate: rate.value, amount: amount.value, comparisons: draft?.comparisons ?? previous?.comparisons };
+  moneyContext.set(form, state);
+  if (!draft && previous?.currency && previous.currency !== currency.value) {
+    // Keep the original correction basis even if the user cleared the amount
+    // or started typing the replacement before selecting its denomination.
+    if (form.dataset.id && !state.comparisons?.length) {
+      compareMoney(form, { currency: previous.currency, amount: amount.defaultValue, rate: rate.defaultValue });
+    }
+    if (previous.amount) compareMoney(form, { ...previous, comparisons: state.comparisons });
+    amount.value = state.amount = '';
+  }
+  showCurrencyReview(form);
+}
+
+function pickedCurrency(form, context, previous = moneyContext.get(form)) {
   const { saleId, sourceType, currency, rate } = form.elements;
   const first = selectedShipments(form)[0];
   const source = sourceType.value === 'shipment'
     ? context.shipments.find((shipment) => shipment.id === first)
     : context.sales.get(saleId.value);
-  const previous = currency.value;
   currency.value = source?.currency ?? '';
-  if (previous !== currency.value || !rate.value) rate.value = source?.rate ?? '';
   rate.disabled = !source;
   rate.readOnly = currency.value === 'CNY';
+  if (!source) {
+    moneyContext.set(form, previous);
+    rate.value = '';
+    return;
+  }
+  const changed = previous.currency && previous.currency !== source.currency;
+  const previousRateWasDefault = previous.sourceRate !== undefined && Number(previous.rate) === Number(previous.sourceRate);
+  rate.value = changed || previousRateWasDefault || !previous.currency ? source.rate : previous.rate;
   if (rate.readOnly) rate.value = '1';
+  moneyContext.set(form, { currency: currency.value, rate: rate.value, sourceRate: source.rate,
+    amount: source.amount, comparisons: previous.comparisons });
+  if (changed) {
+    compareMoney(form, previous, adjustments(form));
+    for (const field of form.querySelectorAll('[name="adjustmentAmount"]')) field.value = '';
+  }
 }
 
 function fileAttachments(form, data, previous) {
@@ -56,13 +109,19 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     const sale = context.sales.get(order) ?? (doc ? { id: order, number: '—' } : null);
     const title = doc ? (doc.sourceLocked ? '补充船务信息' : '更正出运') : '新增出运';
     openDialog(title, shipmentForm(context, sale, doc), {
-      restoreDraft(form) {
+      initialize(form) {
+        if (form) trackShipment(form);
+      },
+      captureDraft: (form) => moneyContext.get(form),
+      restoreDraft(form, draft) {
         updateCustomer(form, context.sales.get(form.elements.saleId.value));
+        trackShipment(form, draft);
       },
     });
   }
 
   function renderPreview(form) {
+    showCurrencyReview(form);
     const preview = form.querySelector('[data-receivable-preview]');
     const input = receivableInput(form);
     delete form.dataset.sourceToken;
@@ -73,6 +132,8 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     const complete = input.adjustments.filter(({ amount, reason }) => amount.trim() && reason.trim());
     try {
       const result = session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id);
+      if (result.currencyReviewRequired) showCurrencyReview(form, true);
+      moneyContext.get(form).amount = result.sourceAmount;
       preview.innerHTML = '<p class="muted">本次应收预览（未保存）</p>' + receivablePreview(result);
       form.dataset.sourceToken = result.sourceToken;
       if (complete.length !== input.adjustments.length) {
@@ -96,26 +157,42 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       });
     }
     const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
-    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)), {
+    const locked = Boolean(id || saleId || shipmentId);
+    openDialog(title, receivableForm(context, doc, locked), {
+      draftSelector: (form) => !locked && form.elements.saleId,
+      draftScope(form) {
+        const order = form.elements.saleId.value;
+        return [order, context.sales.get(order)?.customerId];
+      },
       initialize(form) {
         if (!form) return;
-        pickedCurrency(form, context);
+        if (!locked) {
+          const order = form.elements.saleId.value;
+          updateCustomer(form, context.sales.get(order));
+          form.querySelector('[data-shipment-picker]').hidden = true;
+          form.querySelector('[data-shipment-error]').hidden = true;
+          form.querySelector('[data-shipping-context]').hidden = true;
+          form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, order);
+          form.querySelector('[data-adjustments]').replaceChildren();
+        }
+        pickedCurrency(form, context, { currency: doc.currency, rate: doc.rate,
+          amount: doc.sourceAmount, sourceRate: doc.sources?.[0]?.rate });
         renderPreview(form);
       },
       captureDraft: (form) => ({
         shipments: selectedShipments(form), adjustments: adjustments(form),
-        currency: form.elements.currency.value, rate: form.elements.rate.value,
+        money: moneyContext.get(form), sourceToken: form.dataset.sourceToken,
       }),
       restoreDraft(form, draft, _fill, warn) {
-        const { saleId, sourceType, rate, currency } = form.elements;
+        const { saleId, sourceType } = form.elements;
         updateCustomer(form, context.sales.get(saleId.value));
         form.querySelector('[data-shipment-picker]').hidden = sourceType.value !== 'shipment';
         form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, saleId.value, draft.shipments);
         if (selectedShipments(form).length !== draft.shipments.length) warn('原出运选择已失效，请重新核对有效出运。');
         form.querySelector('[data-adjustments]').innerHTML = draft.adjustments.map(adjustmentRow).join('');
-        pickedCurrency(form, context);
-        if (!rate.disabled && !rate.readOnly && currency.value === draft.currency) rate.value = draft.rate;
+        pickedCurrency(form, context, draft.money);
         renderPreview(form);
+        if (draft.sourceToken && draft.sourceToken !== form.dataset.sourceToken) warn('应收来源已有变化，请核对最新预览。');
       },
     });
   }
@@ -157,6 +234,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         renderPreview(form);
       },
       'add-receivable-adjustment'(button) {
+        button.form.elements.currencyReviewed.checked = false;
         const list = button.form.querySelector('[data-adjustments]');
         list.insertAdjacentHTML('beforeend', adjustmentRow());
         list.lastElementChild.querySelector('input').focus();
@@ -179,6 +257,11 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     change(target) {
       adjustmentUi.change(target);
       const form = target.form;
+      if (form?.dataset.form === 'save-shipment' && target.name === 'currency') {
+        const previous = moneyContext.get(form);
+        if (previous.currency === target.value) form.elements.rate.value = previous.rate;
+        trackShipment(form);
+      }
       if (form?.dataset.form === 'save-shipment' && target.name === 'saleId') {
         const sale = target.value ? session.getSale(target.value) : null;
         updateCustomer(form, sale);
@@ -186,18 +269,14 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         form.elements.rate.value = sale?.rate ?? '1';
         form.elements.rate.readOnly = form.elements.currency.value === 'CNY';
         form.elements.paymentTerms.value = sale?.paymentTerms ?? '';
+        trackShipment(form);
         announceContext(form, sale ? '已带入新订单的客户、币种、汇率及付款方式，请核对出运资料。' : '请选择销售订单以带入客户和币种。');
       }
       if (form?.dataset.form !== 'save-receivable') return;
-      if (!['saleId', 'sourceType', 'shipmentIds'].includes(target.name)) return;
+      if (!['sourceType', 'shipmentIds'].includes(target.name)) return;
 
       const context = shippingContext(session);
-      if (target.name === 'saleId') {
-        const cleared = selectedShipments(form).length;
-        updateCustomer(form, context.sales.get(target.value));
-        form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, target.value);
-        announceContext(form, cleared ? '旧出运选择属于上一个销售订单，已清除。请重新选择当前订单的出运来源。' : '应收来源范围随所选订单更新。');
-      } else if (target.name === 'sourceType') {
+      if (target.name === 'sourceType') {
         announceContext(form, target.value === 'shipment' ? '应收按选中的有效出运计算，请核对批次。'
           : '应收按销售合同计算，此来源不计入单独勾选的出运批次。');
       }
@@ -210,7 +289,9 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     input(target) {
       adjustmentUi.input(target);
       const form = target.form;
+      if (form?.dataset.form === 'save-shipment' && ['amount', 'rate'].includes(target.name)) trackShipment(form);
       if (form?.dataset.form === 'save-receivable' && ['rate', 'adjustmentAmount', 'adjustmentReason'].includes(target.name)) {
+        if (target.name === 'rate') moneyContext.get(form).rate = target.value;
         renderPreview(form);
       }
     },
@@ -219,9 +300,10 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       ...adjustmentUi.forms,
       'save-shipment'(form, data) {
         if (form.dataset.id) {
-          const { reason, ...changes } = Object.fromEntries(data);
+          const { reason, currencyReviewed, ...changes } = Object.fromEntries(data);
           changes.attachments = [...form.elements.attachments.files];
-          const id = session.updateShipment(form.dataset.id, { changes, reason, expectedVersion: Number(form.dataset.version) });
+          const id = session.updateShipment(form.dataset.id, { changes, reason, expectedVersion: Number(form.dataset.version),
+            currencyReviewed: currencyReviewed === 'on' });
           finish('出运更正已保存。', 'shipping/' + id);
           return;
         }
@@ -238,6 +320,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         const previous = id ? session.getReceivable(id) : null;
         const input = {
           ...receivableInput(form), attachments: fileAttachments(form, data, previous),
+          currencyReviewed: data.get('currencyReviewed') === 'on',
           expectedVersion: id ? Number(form.dataset.version) : undefined, expectedSourceToken: form.dataset.sourceToken,
         };
         if (input.sourceType === 'shipment' && !input.shipmentIds.length) {

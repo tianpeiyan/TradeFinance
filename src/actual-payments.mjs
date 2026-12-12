@@ -1,7 +1,7 @@
 import { clean, decimalUnits, requiredText, sumCents, toAmount, withinRange } from './money.mjs';
 import {
-  active, activity, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields,
-  fundingRow, fundingRows, fundingSubmission, moneyFields,
+  active, activity, bankNumber, bankText, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields,
+  fundingRow, fundingRows, fundingSubmission, moneyFields, normalizeBankText,
 } from './cash-values.mjs';
 import { checkPaymentIdentity } from './payment-identity.mjs';
 
@@ -16,6 +16,28 @@ function exceptionalAllocationInput(input) {
   };
 }
 
+function validateApprovalTargets(application, requested) {
+  if (requested == null) return;
+  if (!Array.isArray(requested)) throw new Error('请填写有效的实付分配明细。');
+  for (const row of requested) {
+    const line = application.lines.find((item) => item.id === row?.lineId);
+    if (!line || ['type', 'purchaseId', 'saleId'].some((key) => row[key] != null && row[key] !== line[key]) ||
+        (row.applicationId != null && row.applicationId !== application.id)) {
+      throw new Error('付款申请明细与订单、采购合同或付款性质不符。');
+    }
+  }
+}
+
+function sameApprovalAllocations(record, requested) {
+  if (requested == null) return true;
+  // A later split never rewrites the original allocation rows.
+  const original = record.allocations.filter((share) => !share.splitFromId);
+  const remaining = new Map(original.map((share) => [share.lineId, share.amountCents]));
+  return requested.every((row) =>
+    remaining.get(row.lineId) === decimalUnits(row.amount, 2, '分配金额') && remaining.delete(row.lineId)
+  ) && remaining.size === 0;
+}
+
 function approvedPayments(record, application, lines, requested) {
   const available = lines.filter((line) => line.remaining > 0n);
   const remaining = sumCents(available, (line) => line.remaining);
@@ -26,7 +48,6 @@ function approvedPayments(record, application, lines, requested) {
     if (available.length > 1 && record.amountCents !== remaining) throw new Error('请确认每条付款明细的本次分配金额。');
     for (const line of available) byId.set(line.id, available.length === 1 ? record.amountCents : line.remaining);
   } else {
-    if (!Array.isArray(requested)) throw new Error('请填写有效的实付分配明细。');
     for (const item of requested) {
       const line = available.find(({ id }) => id === item.lineId);
       const amount = decimalUnits(item.amount, 2, '分配金额');
@@ -83,11 +104,11 @@ export function createActualPayments({
 
   function paymentFacts(input, currency, payeeId, payeeName, origin) {
     const fields = cashFields(input, '实付金额', '实际付款日期', currency);
-    const bankReference = clean(input.bankReference ?? input.reference ?? (origin === 'exceptional' ? input.number : ''));
+    const bankReference = bankText(input.bankReference ?? input.reference);
     const submissionId = clean(input.submissionId);
     return {
       ...fields, ...feeFields(input.fee, fields.rateUnits), payeeId, payeeName, origin, bankReference,
-      account: clean(input.account), ...(submissionId ? { submissionId } : {}),
+      account: bankText(input.account), identityVersion: 1, ...(submissionId ? { submissionId } : {}),
     };
   }
 
@@ -96,8 +117,8 @@ export function createActualPayments({
     const id = nextId('actual');
     let number = record.number || 'PAY-' + id;
     if (!record.number) {
-      const used = new Set(records().map((previous) => previous.number.toUpperCase()));
-      while (used.has(number.toUpperCase())) number = 'PAY-' + number;
+      const used = new Set(records().map((previous) => normalizeBankText(previous.number)));
+      while (used.has(normalizeBankText(number))) number = 'PAY-' + number;
     }
     const saved = { ...record, id, number, createdBy: getRole(), createdAt: new Date().toISOString() };
     saved.allocations = shares.map(({ edit, ...share }) => newShare(saved, share, edit));
@@ -113,8 +134,12 @@ export function createActualPayments({
       applicationId: application.id, notes: clean(input.notes),
     };
     if (record.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
+    validateApprovalTargets(application, input.allocations);
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
-    if (existingId) return existingId;
+    if (existingId) {
+      if (sameApprovalAllocations(read(existingId), input.allocations)) return existingId;
+      throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
+    }
     const shares = approvedPayments(record, application, lines, input.allocations);
     const byPurchase = Map.groupBy(shares.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [id, portions] of byPurchase) checkPurchaseRange(id, sumCents(portions, (item) => item.amountCents));
@@ -128,7 +153,7 @@ export function createActualPayments({
     if (payeeId && !payee) throw new Error('请选择有效的收款方。');
     const payeeName = requiredText(clean(input.payeeName) || payee?.name, '请填写收款方名称。');
     const reason = requiredText(input.reason, '请填写补录说明。');
-    const number = requiredText(input.number, '请填写付款流水号。');
+    const number = bankNumber(input.number, '付款流水号');
     const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
     const signature = record.submissionId ? fundingSubmission(requested) : '';
@@ -137,7 +162,7 @@ export function createActualPayments({
       if ((read(existingId).submissionAllocations ?? '') === signature) return existingId;
       throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
     }
-    cashNumber(number, records(), '内部登记编号');
+    cashNumber(number, records(), '内部登记编号', normalizeBankText);
     const shares = [];
     for (const [index, item] of requested.entries()) {
       fundingRow(['allocations', index], '实付分配第 ' + (index + 1) + ' 项', () => {
