@@ -1,0 +1,223 @@
+{
+  "B01_api_currency_only": {
+    "id": "shipment-3",
+    "createdBy": "owner",
+    "createdAt": "2026-12-12T12:12:26.882Z",
+    "saleId": "sale-2",
+    "customerId": "customer-1",
+    "number": "SHIP-A",
+    "currency": "USD",
+    "date": "2026-06-20",
+    "invoiceNumber": "",
+    "origin": "",
+    "destination": "",
+    "country": "",
+    "transport": "",
+    "tradeTerm": "",
+    "paymentTerms": "",
+    "packaging": "",
+    "notes": "",
+    "vessel": "",
+    "voyage": "",
+    "description": "合成出运",
+    "attachments": [],
+    "status": "active",
+    "version": 2,
+    "sourceVersion": 2,
+    "amount": 10000,
+    "cnyAmount": 10000,
+    "rate": 1,
+    "history": [
+      {
+        "role": "owner",
+        "date": "2026-12-12T12:12:26.884Z",
+        "reason": "测试遗漏新汇率",
+        "before": {
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "SHIP-A",
+          "currency": "CNY",
+          "date": "2026-06-20",
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "vessel": "",
+          "voyage": "",
+          "description": "合成出运",
+          "attachments": [],
+          "status": "active",
+          "version": 1,
+          "sourceVersion": 1,
+          "amount": 10000,
+          "cnyAmount": 10000,
+          "rate": 1
+        },
+        "after": {
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "number": "SHIP-A",
+          "currency": "USD",
+          "date": "2026-06-20",
+          "description": "合成出运",
+          "attachments": [],
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "vessel": "",
+          "voyage": "",
+          "status": "active",
+          "version": 2,
+          "sourceVersion": 2,
+          "amount": 10000,
+          "cnyAmount": 10000,
+          "rate": 1
+        }
+      }
+    ],
+    "editable": true,
+    "voidable": true,
+    "sourceLocked": false,
+    "orderLocked": true,
+    "confirmedReferences": [],
+    "draftReferences": [
+      {
+        "id": "receivable-4",
+        "number": "AR-A",
+        "needsReview": true
+      }
+    ],
+    "confirmedOverlap": false,
+    "references": [
+      {
+        "id": "receivable-4",
+        "number": "AR-A",
+        "status": "draft",
+        "currency": "CNY",
+        "amount": 9280
+      }
+    ]
+  },
+  "B01_confirmed_without_rechecked_rate_adjustments": {
+    "currency": "USD",
+    "id": "receivable-4",
+    "saleId": "sale-2",
+    "customerId": "customer-1",
+    "number": "AR-A",
+    "date": "2026-06-20",
+    "shipmentIds": [
+      "shipment-3"
+    ],
+    "sourceType": "shipment",
+    "attachments": [],
+    "invoiceNumber": "",
+    "expectedReceiptDate": "",
+    "settlementMethod": "",
+    "notes": "",
+    "status": "confirmed",
+    "createdBy": "owner",
+    "createdAt": "2026-12-12T12:12:26.883Z",
+    "version": 3,
+    "confirmedBy": "owner",
+    "confirmedAt": "2026-12-12T12:12:26.884Z",
+    "sources": [
+      {
+        "id": "shipment-3",
+        "type": "shipment",
+        "number": "SHIP-A",
+        "currency": "USD",
+        "date": "2026-06-20",
+        "rate": 1,
+        "version": 2,
+        "amount": 10000
+      }
+    ],
+    "sourceAmount": 10000,
+    "adjustments": [
+      {
+        "reason": "合成人民币折让",
+        "amount": -720
+      }
+    ],
+    "adjustedAmount": -720,
+    "amount": 9280,
+    "cnyAmount": 9280,
+    "rate": 1,
+    "originalAmount": 9280,
+    "postConfirmationAdjustmentTotal": 0,
+    "postConfirmationAdjustments": [],
+    "sourceHistory": [
+      {
+        "role": "owner",
+        "date": "2026-12-12T12:12:26.884Z",
+        "before": [
+          {
+            "id": "shipment-3",
+            "type": "shipment",
+            "number": "SHIP-A",
+            "currency": "CNY",
+            "date": "2026-06-20",
+            "rate": 1,
+            "version": 1,
+            "amount": 10000
+          }
+        ],
+        "after": [
+          {
+            "id": "shipment-3",
+            "type": "shipment",
+            "number": "SHIP-A",
+            "currency": "USD",
+            "date": "2026-06-20",
+            "rate": 1,
+            "version": 2,
+            "amount": 10000
+          }
+        ]
+      }
+    ],
+    "sourceReviewNeeded": false,
+    "sourceChanges": [],
+    "confirmedOverlap": false,
+    "references": [],
+    "editable": false,
+    "confirmable": false
+  },
+  "B02_existing_ar_order_guard": "编辑时请保留原销售订单关联。",
+  "B02_ar_preserved": {
+    "saleId": "sale-2",
+    "customerId": "customer-1"
+  },
+  "B03": {
+    "first": "receipt-3",
+    "second": "receipt-4",
+    "accounts": [
+      "6222 0000 1111 2222",
+      "6222000011112222"
+    ],
+    "cash": 5000,
+    "restored": true,
+    "restoredCash": 5000
+  },
+  "B03_trim_control": "该银行参考号已有到账水单 RCPT-2，请核对账户和流水，再复用已有款项。",
+  "B04": {
+    "before": 35000,
+    "after": 41000,
+    "taxBefore": "DEMO-D6-A-TAX",
+    "taxAfter": "ＤＥＭＯ－Ｄ６－Ａ－ＴＡＸ",
+    "actualTaxReceipts": 12000,
+    "restored": true,
+    "restoredResult": 41000
+  }
+}

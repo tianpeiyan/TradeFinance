@@ -1,0 +1,134 @@
+{
+  "commit": "5bb0a7d6790832a3c200801b2b911f9b2db1418a",
+  "facts": {
+    "receipts": 42600,
+    "payments": 90400,
+    "formalPayments": 27120,
+    "uncollectedPayments": 63280,
+    "settlementResult": 15480,
+    "cashDifference": -47800
+  },
+  "F01": {
+    "expectedReceiptDate": "2026-11-30",
+    "receivableBalance": {
+      "currency": "USD",
+      "receivableAmount": 20200,
+      "receivedAmount": 6000,
+      "outstandingAmount": 14200,
+      "receivedCnyAmount": 42600,
+      "receivableCnyAmount": 143420,
+      "exchangeDifferenceCny": 0,
+      "paymentCnyAmount": 27120
+    },
+    "workbenchText": "工作台 处理待办和变动，从近期订单继续办理。 新建销售订单 暂无待办 可查阅近期订单或建立新订单。 近期订单 按合同日期显示最近 5 笔。 查看全部订单 合同编号 客户 合同日期 提交人 合同金额 审批状态 AUDIT-SALE 审查客户 A 2026-11-01 老板 US$20,200.00 通过"
+  },
+  "F02": {
+    "eligibleCandidates": [
+      {
+        "amount": 63280,
+        "cnyAmount": 63280,
+        "currency": "CNY",
+        "rate": 1,
+        "fundAllocationId": "fund-7",
+        "sourceId": "actual-6",
+        "kind": "payment",
+        "number": "AUDIT-BANK-PAY",
+        "date": "2026-12-10",
+        "type": "goods",
+        "origin": "approved",
+        "purchaseId": "purchase-4",
+        "applicationId": "payment-5",
+        "lineId": "line-1",
+        "availableAmount": 63280,
+        "recommendedAmount": 63280,
+        "eligible": true,
+        "guidance": ""
+      }
+    ],
+    "workbenchSaysClear": true
+  },
+  "F03": {
+    "previewHasPhase": true,
+    "previewHasExcludedCosts": true,
+    "savedHasPhase": true,
+    "dashboardHasPhase": false,
+    "orderHasPhase": false,
+    "dashboardHasExcludedCosts": false,
+    "orderHasExcludedCosts": false
+  },
+  "F04": {
+    "savedDate": "2026-11-30",
+    "includedSources": [
+      {
+        "kind": "receipt",
+        "amount": 6000,
+        "cnyAmount": 42600,
+        "date": "2026-12-09"
+      },
+      {
+        "kind": "payment",
+        "amount": 27120,
+        "cnyAmount": 27120,
+        "date": "2026-12-10"
+      }
+    ],
+    "result": 15480
+  },
+  "F05": {
+    "orderText": "← 返回销售管理 订单详情 AUDIT-SALE 审查客户 A USD · 2026-11-01 通过 提取订单结算 确认应收 ¥143,420.00 按结汇确认汇率折算 · CNY 客户实收 ¥42,600.00 已分配至本订单 · CNY 当前收支差额 -¥47,800.00 订单全部实际收支 · CNY 新增采购 申请付款 新增出运 生成结汇 登记收款 关联已有水单 补录实际付款 关联已有实付 合同信息 合同与交付的业务依据。 客户合同号 — 业务员 老板 合同日期 2026-11-01 原币合同金额 US$20,200.00 人民币汇率 7.1 合同折合人民币 ¥143,420.00 付款约定 — 货物概述 — 预收款比例 — 约定预收款金额 — 合同附件 点击文件名下载保存的附件。 暂无附件。 关联出运单 查看分批交付与来源引用。 暂无出运单 可从销售订单登记出运，或调整查询条件。 关联结汇单 按确认状态查看订单应收。 结汇编号 销售订单 客户 结汇日期 来源 应收金额 确认状态 下一步 AUDIT-AR AUDIT-SALE 审查客户 A 2026-11-01 销售合同 US$20,200.00 已确认 核对收付款归集 关联采购合同 采购合同与货款进度。 采购合同编号 销售订单 供应商 签约日期 合同金额 已付货款 状态 AUDIT-PURCHASE AUDIT-SALE 审查供应商 2026-11-01 ¥90,400.00 ¥90,400.00 通过 订单付款明细 展示本订单的申请及实付分配。 付款申请编号 付款性质 采购合同 申请金额 已付金额 审批状态 AUDIT-APPLICATION 货款 AUDIT-PURCHASE ¥90,400.00 ¥90,400.00 通过 收支与归属 按订单当前关系计算，单位为 CNY。 有效合同金额 ¥143,420.00 累计出运 ¥0.00 采购应付 ¥90,400.00 实际付款 ¥90,400.00 已付货款 ¥90,400.00 已付直接费用 ¥0.00 实际退税 ¥0.00 客户收款待归集 ¥0.00 正式归集收款 ¥42,600.00 实付待归集 ¥63,280.00 正式归集实付 ¥27,120.00 本订单当前余额 按历史汇率折算。原币未收可在对应结汇单查看。 待核销应收折合人民币 ¥100,820.00 采购货款待付 ¥0.00 直接费用待付（含售后） ¥0.00 审批记录 查看提交和处理的历史记录。 待审批 老板 2026/12/12 21:12 通过 老板 2026/12/12 21:12 订单资金明细 订单归属金额包含已正式归集及待归集的部分。 原始记录 类型 实际日期 订单归属 CNY 正式归集 CNY 待归集 CNY 关联结汇 AUDIT-RECEIPT 客户到账 2026-12-09 ¥42,600.00 ¥42,600.00 ¥0.00 AUDIT-AR · US$6,000.00 PAY-actual-6 货款 AUDIT-PURCHASE AUDIT-APPLICATION · 合成货款 2026-12-10 ¥90,400.00 ¥27,120.00 ¥63,280.00 AUDIT-AR · ¥27,120.00 已保存结算 各版本为独立结果。 结算编号 版本 结算日期 核算结果 CNY 状态 AUDIT-SETTLEMENT 第 1 版 · 最新 2026-11-30 ¥15,480.00 已保存",
+    "allOrderFinancials": {
+      "effectiveContractAmount": 143420,
+      "shippedAmount": 0,
+      "receivableAmount": 143420,
+      "payableGoods": 90400,
+      "unpaidGoods": 0,
+      "pendingDirectPayments": 0,
+      "outstandingReceivablesCny": 100820,
+      "actualReceipts": 42600,
+      "actualTaxReceipts": 0,
+      "actualGoodsPayments": 90400,
+      "actualDirectExpenses": 0,
+      "actualPayments": 90400,
+      "formalReceipts": 42600,
+      "formalPayments": 27120,
+      "uncollectedReceipts": 0,
+      "uncollectedPayments": 63280,
+      "currentCashDifference": -47800
+    }
+  },
+  "F06": {
+    "theoretical": 10400,
+    "actual": 9500,
+    "estimatedDifference": 900,
+    "unresolved": [
+      {
+        "kind": "receivable",
+        "amount": 14200
+      },
+      {
+        "kind": "payment",
+        "amount": 63280,
+        "message": "仍有订单资金待正式归集。"
+      }
+    ],
+    "taxRecord": {
+      "date": "2026-12-11",
+      "currency": "CNY",
+      "attachments": [],
+      "saleId": "sale-3",
+      "number": "AUDIT-TAX",
+      "id": "tax-14",
+      "notes": "",
+      "createdBy": "owner",
+      "createdAt": "2026-12-12T12:12:26.907Z",
+      "amount": 9500,
+      "cnyAmount": 9500,
+      "rate": 1
+    }
+  },
+  "U04": {
+    "shipmentInvoice": "INV-SINGLE",
+    "receivableInvoiceField": "<input name=\"invoiceNumber\" value=\"\" maxlength=\"80\">",
+    "title": "生成结汇"
+  }
+}

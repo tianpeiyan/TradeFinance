@@ -1,0 +1,91 @@
+{
+  "commit": "5bb0a7d6790832a3c200801b2b911f9b2db1418a",
+  "B06": {
+    "contractAmount": 10000,
+    "paidAmount": 10400,
+    "contractUnpaid": 0,
+    "overpaidAmount": 400,
+    "occupiedAmount": 600,
+    "extraApplicationTotal": 1000,
+    "extraPaid": 400,
+    "extraRemaining": 600,
+    "unresolved": [],
+    "obligations": [
+      {
+        "kind": "receivable",
+        "sourceId": "receivable-4",
+        "number": "RISK-AR",
+        "currency": "CNY",
+        "amount": 0,
+        "cnyAmount": 0
+      },
+      {
+        "kind": "goods",
+        "sourceId": "purchase-8",
+        "number": "RISK-PC",
+        "currency": "CNY",
+        "amount": 0,
+        "cnyAmount": 0
+      }
+    ],
+    "uiEmptyMessage": "暂无未结事项"
+  },
+  "B07": {
+    "paymentManagement": "RISK-BASE 独立复核供应商 RISK-SALE 货款 ¥10,000.00 ¥10,000.00 ¥0.00 通过 已付 已归集",
+    "purchaseRelatedApplication": "RISK-BASE 独立复核供应商 RISK-SALE 货款 ¥10,000.00 ¥10,000.00 ¥0.00 通过 已付 待正式归集",
+    "actualUncollected": [
+      0
+    ]
+  },
+  "U06": {
+    "internalNumber": "PAY-actual-10",
+    "bankReference": "BANK-BASE-10000",
+    "orderLinkText": "PAY-actual-10",
+    "actualPaymentListText": "BANK-BASE-10000",
+    "dashboardMovementText": "BANK-BASE-10000"
+  },
+  "B05": {
+    "saleId": "sale-3",
+    "vendorId": "customer-2",
+    "applicationId": "payment-10",
+    "lines": [
+      {
+        "type": "goods",
+        "saleId": "sale-3",
+        "purchaseId": "purchase-8",
+        "id": "line-1",
+        "amount": 10000,
+        "paidAmount": 0,
+        "remainingAmount": 10000
+      },
+      {
+        "type": "goods",
+        "saleId": "sale-3",
+        "purchaseId": "purchase-9",
+        "id": "line-2",
+        "amount": 10000,
+        "paidAmount": 0,
+        "remainingAmount": 10000
+      }
+    ],
+    "note": "Live browser verification requested; application number, purpose and remaining are identical; purchase IDs differ."
+  },
+  "U01": {
+    "noSuppliersForm": "录入采购前，请先在销售管理建立订单，并在客户管理建立供应商。",
+    "inlineCreateActionPresent": false
+  },
+  "U02": {
+    "saleCurrency": "USD",
+    "purchaseCurrencyOptions": "<option value=\"CNY\">CNY</option><option value=\"USD\" selected>USD</option><option value=\"EUR\">EUR</option><option value=\"HKD\">HKD</option><option value=\"GBP\">GBP</option>",
+    "supplierPreferredCurrencyField": []
+  },
+  "U03": {
+    "paidContractUnpaid": 0,
+    "eligibleContractIds": [
+      "purchase-8"
+    ],
+    "selectedGoods": true,
+    "selectedPaidContract": true,
+    "selectedSupplier": true
+  }
+}

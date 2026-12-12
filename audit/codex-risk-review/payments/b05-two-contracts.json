@@ -1,0 +1,340 @@
+{
+  "kind": "trade-finance-demo",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-12T12:12:26.917Z",
+  "scenario": null,
+  "state": {
+    "nextId": 11,
+    "tables": {
+      "customers": [
+        {
+          "id": "customer-1",
+          "name": "独立复核客户",
+          "code": "",
+          "type": "customer",
+          "shortName": "",
+          "contact": "",
+          "bank": "",
+          "createdBy": "owner"
+        },
+        {
+          "id": "customer-2",
+          "name": "独立复核供应商",
+          "code": "",
+          "type": "supplier",
+          "shortName": "",
+          "contact": "",
+          "bank": "",
+          "createdBy": "owner"
+        }
+      ],
+      "sales": [
+        {
+          "customerId": "customer-1",
+          "number": "RISK-SALE",
+          "currency": "CNY",
+          "date": "2026-12-10",
+          "customerContractNumber": "",
+          "amount": 50000,
+          "rate": 1,
+          "cnyCents": "5000000",
+          "paymentTerms": "",
+          "description": "",
+          "attachments": [],
+          "advanceBasis": "percent",
+          "advanceRate": null,
+          "advanceAmount": null,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false,
+          "itemTotalReason": "",
+          "id": "sale-3",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "purchases": [
+        {
+          "number": "RISK-PC-A",
+          "saleId": "sale-3",
+          "supplierId": "customer-2",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "1000000",
+          "cnyCents": "1000000",
+          "date": "2026-12-10",
+          "description": "复核采购",
+          "depositBasis": "percent",
+          "depositRate": null,
+          "depositAmount": null,
+          "attachments": [
+            {
+              "encoding": "base64",
+              "type": "text/plain",
+              "name": "synthetic.txt",
+              "lastModified": 1797077546917,
+              "bytes": "c3ludGhldGljIGNvbnRyYWN0"
+            }
+          ],
+          "contact": "",
+          "email": "",
+          "deliveryPlace": "",
+          "deliveryDate": "",
+          "coordinator": "",
+          "notes": "",
+          "invoiceRequired": false,
+          "id": "purchase-8",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            }
+          ]
+        },
+        {
+          "number": "RISK-PC-B",
+          "saleId": "sale-3",
+          "supplierId": "customer-2",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "1000000",
+          "cnyCents": "1000000",
+          "date": "2026-12-10",
+          "description": "复核采购",
+          "depositBasis": "percent",
+          "depositRate": null,
+          "depositAmount": null,
+          "attachments": [
+            {
+              "encoding": "base64",
+              "type": "text/plain",
+              "name": "synthetic.txt",
+              "lastModified": 1797077546917,
+              "bytes": "c3ludGhldGljIGNvbnRyYWN0"
+            }
+          ],
+          "contact": "",
+          "email": "",
+          "deliveryPlace": "",
+          "deliveryDate": "",
+          "coordinator": "",
+          "notes": "",
+          "invoiceRequired": false,
+          "id": "purchase-9",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "applications": [
+        {
+          "number": "RISK-TWO-CONTRACTS",
+          "payeeId": "customer-2",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "purpose": "复核货款",
+          "lines": [
+            {
+              "type": "goods",
+              "saleId": "sale-3",
+              "purchaseId": "purchase-8",
+              "amountCents": "1000000",
+              "id": "line-1"
+            },
+            {
+              "type": "goods",
+              "saleId": "sale-3",
+              "purchaseId": "purchase-9",
+              "amountCents": "1000000",
+              "id": "line-2"
+            }
+          ],
+          "amountCents": "2000000",
+          "date": "2026-12-10",
+          "dueDate": "",
+          "payeeBank": "",
+          "payeeAccount": "",
+          "notes": "",
+          "attachments": [],
+          "id": "payment-10",
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            },
+            {
+              "status": "approved",
+              "role": "owner",
+              "date": "2026-12-12T12:12:26.917Z",
+              "reason": ""
+            }
+          ]
+        }
+      ],
+      "payments": [],
+      "shipments": [],
+      "receivables": [
+        {
+          "sources": [
+            {
+              "id": "sale-3",
+              "type": "sale",
+              "number": "RISK-SALE",
+              "currency": "CNY",
+              "date": "2026-12-10",
+              "rate": 1,
+              "amountCents": "5000000"
+            }
+          ],
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "sourceCents": "5000000",
+          "adjustments": [],
+          "adjustedCents": "0",
+          "amountCents": "5000000",
+          "cnyCents": "5000000",
+          "id": "receivable-4",
+          "saleId": "sale-3",
+          "customerId": "customer-1",
+          "number": "RISK-AR",
+          "date": "2026-12-10",
+          "shipmentIds": [],
+          "sourceType": "sale",
+          "attachments": [],
+          "invoiceNumber": "",
+          "expectedReceiptDate": "",
+          "settlementMethod": "",
+          "notes": "",
+          "status": "confirmed",
+          "createdBy": "owner",
+          "createdAt": "2026-12-12T12:12:26.917Z",
+          "version": 2,
+          "sourceHistory": [],
+          "confirmedBy": "owner",
+          "confirmedAt": "2026-12-12T12:12:26.917Z"
+        }
+      ],
+      "receipts": [
+        {
+          "date": "2026-12-10",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "5000000",
+          "cnyCents": "5000000",
+          "attachments": [],
+          "number": "RISK-RECEIPT",
+          "customerId": "customer-1",
+          "payerName": "独立复核客户",
+          "reason": "",
+          "account": "",
+          "allocations": [
+            {
+              "amountCents": "5000000",
+              "cnyCents": "5000000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "5000000"
+                }
+              ],
+              "id": "fund-6",
+              "saleId": "sale-3",
+              "customerId": "customer-1",
+              "kind": "receipt",
+              "status": "active",
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-12T12:12:26.917Z"
+                }
+              ],
+              "sourceId": "receipt-5"
+            }
+          ],
+          "createdBy": "owner",
+          "createdAt": "2026-12-12T12:12:26.917Z",
+          "id": "receipt-5"
+        }
+      ],
+      "collections": [
+        {
+          "amountCents": "5000000",
+          "cnyCents": "5000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "ranges": [
+            {
+              "start": "0",
+              "end": "5000000"
+            }
+          ],
+          "fundAllocationId": "fund-6",
+          "kind": "receipt",
+          "sourceId": "receipt-5",
+          "receivableId": "receivable-4",
+          "saleId": "sale-3",
+          "status": "active",
+          "id": "collection-7",
+          "collectedBy": "owner",
+          "collectedAt": "2026-12-12T12:12:26.917Z"
+        }
+      ],
+      "taxReceipts": [],
+      "settlements": [],
+      "orderRevisions": [
+        {
+          "id": "sale-3",
+          "revision": 8
+        }
+      ]
+    }
+  }
+}

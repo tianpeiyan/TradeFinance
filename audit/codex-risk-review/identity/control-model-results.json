@@ -1,0 +1,64 @@
+{
+  "type": "Minimal control model, not browser execution",
+  "baseline": "5bb0a7d6790832a3c200801b2b911f9b2db1418a",
+  "B01_fresh": {
+    "currency": "USD",
+    "rate": "7.2",
+    "adjustment": "-720"
+  },
+  "B01_after_real_draft_restore": {
+    "currency": "USD",
+    "rate": "1",
+    "adjustment": "-720",
+    "notes": "关窗后继续核对"
+  },
+  "B01_saved_confirmed": {
+    "currency": "USD",
+    "rate": 1,
+    "adjustments": [
+      {
+        "reason": "原人民币折让",
+        "amount": -720
+      }
+    ],
+    "cnyAmount": 9280,
+    "status": "confirmed"
+  },
+  "B01_correct_if_discount_remains_CNY720": 71280,
+  "B01_difference": 62000,
+  "B02_after_real_order_change": {
+    "saleId": "sale-4",
+    "customer": "合成客户 B",
+    "number": "A-ONLY-NUMBER",
+    "invoice": "A-ONLY-INVOICE",
+    "notes": "A客户说明",
+    "adjustments": [
+      {
+        "adjustmentAmount": "-500",
+        "adjustmentReason": "A客户折让协议"
+      }
+    ],
+    "attachments": [
+      "A-agreement.txt"
+    ]
+  },
+  "B02_saved": {
+    "id": "receivable-7",
+    "saleId": "sale-4",
+    "customerId": "customer-2",
+    "number": "A-ONLY-NUMBER",
+    "invoiceNumber": "A-ONLY-INVOICE",
+    "notes": "A客户说明",
+    "adjustments": [
+      {
+        "reason": "A客户折让协议",
+        "amount": -500
+      }
+    ],
+    "attachments": [
+      "A-agreement.txt"
+    ],
+    "attachmentText": "synthetic A agreement bytes",
+    "amount": 9500
+  }
+}
