@@ -195,6 +195,8 @@ test('R1 existing receipt reloads current unassigned funds, preserves the intend
     await nav(page, '收款管理');
     await button(main(page), '登记收款').click();
     await receipt(form, number, '250');
+    await field(form, '到账账户').fill('TEST-ACCOUNT-01');
+    await field(form, '银行外部参考号').fill(number === 'R1-BANK-1' ? 'TEST-REF-001' : 'TEST-REF-002');
     await button(form, '保存收款').click();
     await expect(form).toBeHidden();
   }
