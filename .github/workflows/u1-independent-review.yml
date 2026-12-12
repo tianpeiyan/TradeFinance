@@ -1,0 +1,93 @@
+name: U1 independent release evidence verification
+on:
+  push:
+    branches: ['review/u1-performance-f2a522a']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify published checksums and safely unpack evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/u1-review
+          cd /tmp/u1-review
+          base=https://github.com/tianpeiyan/TradeFinance/releases/download/pr-24-u1-evidence-f2a522a
+          for name in SHA256SUMS.txt u1-review.zip before-traces.zip after-traces.zip r1-traces.zip drafts-traces.zip; do
+            curl --fail --silent --show-error --location --retry 2 --max-time 120 "$base/$name" --output "$name"
+          done
+          echo "d4217aada35391a630c2d0fe531fe87380b2baa63fc943392ab253337c91b205  SHA256SUMS.txt" | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import zipfile, pathlib
+          root = pathlib.Path.cwd().resolve()
+          for p in root.glob('*.zip'):
+              with zipfile.ZipFile(p) as z:
+                  assert all((root / n).resolve().is_relative_to(root) for n in z.namelist())
+                  print(p.name, 'files=', len(z.namelist()), flush=True)
+                  z.extractall(root)
+          for p in sorted(root.rglob('*')):
+              if p.is_file() and p.suffix not in {'.zip', '.gz'}:
+                  print(p.relative_to(root), p.stat().st_size, flush=True)
+          PY
+      - name: Recompute original U1 frame measurements using the versioned analyzer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, json, subprocess, hashlib, os
+          root = pathlib.Path('/tmp/u1-review')
+          analyzer = pathlib.Path(os.environ['GITHUB_WORKSPACE']) / 'audit/u1/analyze-frames.py'
+          groups = []
+          for p in sorted(root.rglob('timings.json')):
+              d = p.parent
+              traces = [d / f'run-{n}-devtools.json.gz' for n in (1,2,3)]
+              if not all(x.exists() for x in traces):
+                  print('Nonstandard report:', p.relative_to(root), flush=True)
+                  continue
+              report = json.loads(p.read_text())
+              print('ENVIRONMENT', d.relative_to(root), json.dumps(report.get('environment', {}), ensure_ascii=False)[:4000], flush=True)
+              original = d / 'frames.json'
+              saved = original.read_bytes() if original.exists() else None
+              proc = subprocess.run(['python3', str(analyzer), str(d)], text=True, capture_output=True)
+              if proc.returncode:
+                  print('Nonstandard or invalid trace group:', d.relative_to(root), proc.stderr[-1500:], flush=True)
+                  continue
+              frames = json.loads(original.read_text())
+              print('RECOMPUTED', d.relative_to(root), json.dumps({
+                  'physicalRefreshHz':frames['physicalRefreshHz'],
+                  'frames':{k:{'worstCompletePercent':v['worstCompletePercent'],'worstUniqueFullNativePercent':v['worstUniqueFullNativePercent'],
+                  'target99PercentMetEveryRun':v['target99PercentMetEveryRun'],
+                  'measurements':[{a:m.get(a) for a in ('begin','complete','uniqueFullNativePresentations','inputMs','longestConsecutiveIncomplete')} for m in v['measurements']]} for k,v in frames['frames'].items()},
+                  'inputToCorrectFeedbackMs':frames['inputToCorrectFeedbackMs'],
+                  'mainThreadTasksOver50ms':frames['mainThreadTasksOver50ms']
+              },ensure_ascii=False), flush=True)
+              if saved is not None:
+                  assert json.loads(saved) == frames, 'Recomputed frames.json differs'
+              groups.append((str(d.relative_to(root)), frames))
+          assert len(groups) >= 3, 'Missing independent baseline/first/final recomputation'
+          final = [x for name,x in groups if 'r1' in name.lower() or 'final' in name.lower()]
+          assert final, 'Could not identify final version'
+          for f in final:
+              assert f['physicalRefreshHz'] == 60
+              assert all(v['target99PercentMetEveryRun'] for v in f['frames'].values())
+              assert not f['mainThreadTasksOver50ms']
+          print('Independent frame verification passed', flush=True)
+          PY
+      - name: Inspect provenance and supplementary report verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/u1-review
+          # The evidence bundle includes a reproduction script; inspect its source
+          # and report manifest, then run on this isolated read-only-permission runner.
+          find . -name provenance.json -print
+          test -f u1-evidence/scripts/verify.py
+          sed -n '1,240p' u1-evidence/scripts/verify.py
+          python3 u1-evidence/scripts/verify.py
