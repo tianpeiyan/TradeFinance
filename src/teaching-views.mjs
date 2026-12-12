@@ -1,4 +1,5 @@
 import { action, e, options, orderLink } from './view-components.mjs';
+import { fundLink } from './cash-views.mjs';
 
 const lessons = {
   A: {
@@ -93,7 +94,7 @@ function teachingLinks(session, { scenarioId }) {
     ['已确认结汇', session.listReceivables().filter((row) => row.status === 'confirmed' && related(row))
       .map(({ id, number }) => recordLink('receivables', id, number))],
     ['原始水单', session.listReceipts().filter(({ number }) => number.startsWith('DEMO-D6-' + (scenarioId === 'B' ? 'BC' : scenarioId) + '-RECEIPT'))
-      .map(({ id, number }) => recordLink('receipts', id, number))],
+      .map((doc) => fundLink('receipt', doc))],
     ['结算版本', sales.flatMap(({ id }) => session.listSettlements(id)).map(({ id, number }) => recordLink('settlement', id, number))],
   ];
   return groups.filter(([, links]) => links.length).map(([title, links]) =>

@@ -22,8 +22,9 @@ export function showPaymentConflicts(form, error) {
   const matches = fields.querySelector('[data-payment-matches]');
   matches.innerHTML = existingId
     ? `<li><a href="#/payments/${e(existingId)}" data-reopen-editor>查看已登记的原始资金</a></li>`
-    : error.paymentMatches.map(({ id, number, explanation }) =>
-      `<li><a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a> ${e(explanation)}
+    : error.paymentMatches.map(({ id, number, bankReference, explanation }) =>
+      `<li>登记号 · <a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a>
+        ${bankReference ? ' · 银行参考号 ' + e(bankReference) : ''} · ${e(explanation)}
         <label class="check-label"><input type="checkbox" name="reviewedPaymentIds" value="${e(id)}"
           ${checked.includes(id) ? 'checked' : ''}>已核实与 ${e(number)} 为不同真实交易</label></li>`).join('');
   fields.hidden = false;

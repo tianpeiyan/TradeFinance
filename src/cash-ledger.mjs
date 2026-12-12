@@ -2,10 +2,9 @@ import { checkIncomeIdentity, incomeBankFacts } from './income-identity.mjs';
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import {
   active, activity, bankNumber, cashBalance, cashFields, cashSlice, dateRange, fundingRow, fundingRows,
-  fundingSubmission, moneyFields,
+  fundingSubmission, fundIdentity, moneyFields,
 } from './cash-values.mjs';
 import { attachmentBytes, copyBusinessData } from './copy-business-data.mjs';
-import { paymentDisplayNumber } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
 import { createFinanceTasks } from './finance-tasks.mjs';
 
@@ -257,7 +256,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const record = sourceRecord(share);
     return {
       ...moneyFields({ ...share, ...amounts }), fundAllocationId: share.id, sourceId: share.sourceId, kind: share.kind,
-      number: share.kind === 'payment' ? paymentDisplayNumber(record) : record.number, date: record.date, type: share.type, origin: record.origin,
+      number: record.number || record.id, date: record.date, type: share.type, origin: record.origin,
       purchaseId: share.purchaseId, applicationId: share.applicationId, lineId: share.lineId,
     };
   }
@@ -423,8 +422,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       ...[...taxReceipts.values()].map((record) => ({ record, kind: 'tax', party: readSale(record.saleId).number })),
     ];
     return rows.filter(({ record }) => inPeriod(record)).map(({ record, kind, party }) => ({
-      ...moneyFields(record), kind, party, id: record.id,
-      number: kind === 'payment' ? paymentDisplayNumber(record) : record.number, date: record.date,
+      ...moneyFields(record), ...fundIdentity(record), kind, party, date: record.date,
       feeCnyAmount: toAmount(record.feeCnyCents ?? 0n),
     })).sort((a, b) => b.date.localeCompare(a.date));
   }
@@ -455,6 +453,15 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
         const saved = [...receipts.values(), ...taxReceipts.values(), ...actualPayments.records()]
           .filter((row) => row.submissionId === id).flatMap((row) => row.attachments);
         await Promise.all([...saved, ...attachments].filter((file) => file instanceof Blob).map(attachmentBytes));
+      },
+      // Older settlements sometimes stored a bank reference in "number".
+      // Read only immutable identifiers by ID, never re-extract historical amounts.
+      getFundIdentity(kind, id) {
+        requireOwner();
+        if (kind === 'receipt') return fundIdentity(read(receipts, id, '水单'));
+        if (kind === 'payment') return fundIdentity(actualPayments.read(id));
+        if (kind === 'tax') return fundIdentity(read(taxReceipts, id, '退税'));
+        throw new Error('请选择有效的资金类型。');
       },
       getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },
       listReceipts() { requireOwner(); return [...receipts.values()].map(fundSnapshot); },

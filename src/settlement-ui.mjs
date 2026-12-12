@@ -13,7 +13,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
   const reviews = new Map();
 
   function readOptions(form) {
-    const { taxDivisor, taxMultiplier } = form.elements;
+    const { taxDivisor, taxMultiplier, refundReview } = form.elements;
     const choices = [...form.querySelectorAll('[data-settlement-fund]')].map((row) => ({
       fundAllocationId: row.dataset.settlementFund, selected: row.querySelector('[name="include"]').checked,
       amount: row.querySelector('[name="includedAmount"]').value, reason: row.querySelector('[name="includedReason"]').value,
@@ -22,7 +22,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       amount: row.querySelector('[name="adjustmentAmount"]').value, reason: row.querySelector('[name="reason"]').value,
       attachments: [...row.querySelector('[type="file"]').files],
     }));
-    return { taxDivisor: taxDivisor.value, taxMultiplier: taxMultiplier.value, choices, adjustments };
+    return { taxDivisor: taxDivisor.value, taxMultiplier: taxMultiplier.value, refundReview: refundReview.value, choices, adjustments };
   }
 
   function stash() {
@@ -48,10 +48,10 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       cashFormError(form, '相关来源已有变化，请重新提取后再更新。');
       return;
     }
-    const { taxDivisor, taxMultiplier, choices, adjustments } = readOptions(form);
+    const { choices, ...options } = readOptions(form);
     const includedUncollected = choices.filter(({ selected }) => selected);
     try {
-      const preview = session.previewSettlement(saleId, { taxDivisor, taxMultiplier, includedUncollected, adjustments });
+      const preview = session.previewSettlement(saleId, { ...options, includedUncollected });
       working.preview = preview;
       const summary = document.querySelector('[data-settlement-summary]');
       summary.innerHTML = settlementSummary(preview, { finance: session.getOrderFinancials(saleId) });

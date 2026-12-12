@@ -148,9 +148,8 @@ export function createPurchasingUi(session, { openDialog, finish }) {
   function openPurchase({ id, saleId } = {}) {
     const doc = id ? session.getPurchase(id) : {};
     if (id && !doc.editable) return;
-    const context = purchasingContext(session);
     const sale = saleId ? session.getSale(saleId) : null;
-    openDialog(id ? '编辑采购合同' : '新增采购合同', purchaseForm(context, doc, sale), {
+    openDialog(id ? '编辑采购合同' : '新增采购合同', () => purchaseForm(purchasingContext(session), doc, sale), {
       initialize(form) {
         if (form) purchaseEditors.set(form, {
           currency: form.elements.currency.value, comparisons: [], token: doc.currencyToken,
@@ -173,7 +172,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
           editor.comparisons = saved.comparisons;
           showPurchaseReview(form, editor);
         }
-        const order = context.sales.get(form.elements.saleId.value);
+        const order = form.elements.saleId.value && session.getSale(form.elements.saleId.value);
         form.querySelector('[data-testid="purchase-upstream-status"]').innerHTML = purchaseSaleStatus(order?.status);
         updateDeposit(form);
       },

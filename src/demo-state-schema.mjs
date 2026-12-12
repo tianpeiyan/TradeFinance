@@ -275,7 +275,7 @@ export const tableSchemas = {
     id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
     savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
     options: record({
-      taxDivisor: rate, taxMultiplier: decimal({ places: 6 }),
+      taxDivisor: rate, taxMultiplier: decimal({ places: 6 }), refundReview: optional(nonempty),
       includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
       adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
     }),

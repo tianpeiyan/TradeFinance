@@ -354,6 +354,20 @@ export function adjustmentRow(item = {}) {
   </div>`;
 }
 
+export function invoiceReference(shipments) {
+  const numbers = [...new Set(shipments.map((item) => item.invoiceNumber || ''))];
+  const suggested = numbers.length === 1 ? numbers[0] : '';
+  const choices = numbers.filter(Boolean);
+  const sources = shipments.map((item) => e(item.number) + ' · ' + e(item.invoiceNumber || '未填发票号'));
+  const note = suggested ? '可引用出运发票号，保存前请核对。'
+    : !choices.length ? '出运未填写发票号，可手动填写。'
+      : '出运发票号不一致或不完整，请选择适用号码或手动填写。';
+  const buttons = choices.map((number) =>
+    `<button type="button" class="button secondary" data-action="use-invoice" value="${e(number)}">使用 ${e(number)}</button>`);
+  return { suggested, html: shipments.length
+    ? `<p>发票来源 · ${sources.join('、')}</p><p>${note}</p>${buttons.join(' ')}` : '' };
+}
+
 export function receivableForm(context, doc = {}, locked = false) {
   if (!context.sales.size) return '<p class="muted">请先在销售管理建立销售订单。</p>';
   const sale = context.sales.get(doc.saleId);
@@ -368,7 +382,8 @@ export function receivableForm(context, doc = {}, locked = false) {
       ${input(requiredLabel('结汇编号'), 'number', doc.number, 'required maxlength="80"')}
       ${input(requiredLabel('结汇日期'), 'date', doc.date ?? today(), 'type="date" required')}
       ${select(requiredLabel('来源方式'), 'sourceType', Object.entries(sourceTypes), sourceType, 'required')}
-      ${input('发票号码', 'invoiceNumber', doc.invoiceNumber, 'maxlength="80"')}
+      ${input('发票号码', 'invoiceNumber', doc.invoiceNumber, 'maxlength="80" aria-describedby="invoice-source"')}
+      <div class="d2-reference full-width" id="invoice-source" data-invoice-source aria-live="polite" hidden></div>
       <fieldset class="sale-form-group full-width" data-shipment-picker${sourceType === 'shipment' ? '' : ' hidden'}>
         <legend>${requiredLabel('出运来源')}</legend><div data-shipment-choices>${shipmentChoices(context, doc.saleId, doc.shipmentIds)}</div>
         <p class="field-error" data-shipment-error role="alert" tabindex="-1" hidden>请选择至少一份出运单。</p>
@@ -384,7 +399,7 @@ export function receivableForm(context, doc = {}, locked = false) {
         ${action('添加调整', 'add-receivable-adjustment')}
       </fieldset>
       <div class="d2-reference full-width"><div data-receivable-preview role="status"></div>
-        ${doc.id ? action('刷新来源预览', 'refresh-receivable-preview') : ''}</div>
+        ${action('刷新来源预览', 'refresh-receivable-preview')}</div>
       ${currencyReview('已核对新币种的来源金额、汇率和全部调整')}
       ${attachmentsField(doc.attachments, '结汇附件')}
       ${textarea('备注', 'notes', doc.notes)}

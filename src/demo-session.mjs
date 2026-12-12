@@ -124,7 +124,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     const code = clean(input.code);
     if (code && [...customers.values()].some((customer) =>
       customer.id !== id && customer.code.toUpperCase() === code.toUpperCase())) {
-      throw new Error('客户代码已存在。');
+      throw new Error(type === 'supplier' ? '供应商代码已存在，请核对往来资料。' : '客户代码已存在。');
     }
 
     const customerId = id ?? 'customer-' + nextId++;

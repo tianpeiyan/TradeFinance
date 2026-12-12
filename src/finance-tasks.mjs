@@ -1,6 +1,5 @@
 import { sumCents, toAmount, today } from './money.mjs';
 import { active, cashBalance } from './cash-values.mjs';
-import { paymentDisplayNumber } from './payment-identity.mjs';
 
 // All reads are live. A water slip that still needs a customer is only a clue,
 // even if somebody has provisionally selected an order for it.
@@ -52,7 +51,7 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
       if (!claim && !remaining) continue;
       unassigned.push({
         kind: receipt ? 'receipt' : 'payment', sourceId: record.id, status: claim ? 'claim' : 'allocate',
-        number: receipt ? record.number : paymentDisplayNumber(record), currency: record.currency,
+        number: record.number || record.id, currency: record.currency,
         party: receipt ? record.payerName : record.payeeName, customerId: record.customerId,
         amount: toAmount(record.amountCents), unallocatedAmount: toAmount(remaining),
       });

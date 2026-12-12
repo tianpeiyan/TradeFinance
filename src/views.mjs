@@ -180,6 +180,7 @@ export function dashboard(session, customerName, filters, cashKind = '') {
     <label>资金截止日期<input name="to" type="date" value="${e(filters.to)}"></label>
     <div class="field"><label for="dashboard-order-filter">订单视图</label><select id="dashboard-order-filter" name="saleId">${options([
       ['', '全部订单'], ...sales.map((sale) => [sale.id, sale.number])], filters.saleId)}</select></div>
+    <label>仅搜索资金明细<input name="query" type="search" value="${e(filters.query)}" placeholder="登记号 / 银行参考号"></label>
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
     ${filterActions()}</form>`;
   const period = filters.from || filters.to ? (filters.from || '不限起始日') + ' 至 ' + (filters.to || '不限截止日') : '全部资金日期';
@@ -256,14 +257,16 @@ export function customerDetails(customer) {
     (customer.editable ? `<div class="dialog-actions">${action('编辑资料', 'edit-customer', customer.id, 'primary')}</div>` : '');
 }
 
-export function customerForm(customer = {}) {
+export function customerForm(customer = {}, { fixedType = false } = {}) {
+  const types = Object.entries(customerTypes).filter(([key]) => !fixedType || key === customer.type);
+  const party = fixedType ? customerTypes[customer.type] : '客户';
   return `<form data-form="save-customer" data-id="${e(customer.id)}">
     <div class="form-grid">
-      <label>${requiredLabel('客户名称')}<input name="name" required maxlength="120" value="${e(customer.name)}" autofocus></label>
-      <label>客户简称<input name="shortName" maxlength="60" value="${e(customer.shortName)}"></label>
-      <label>客户代码<input name="code" maxlength="40" value="${e(customer.code)}"></label>
-      <div class="field"><label for="customer-type">${requiredLabel('客户类型')}</label>
-        <select id="customer-type" name="type" required>${options(Object.entries(customerTypes), customer.type ?? 'customer')}</select></div>
+      <label>${requiredLabel(party + '名称')}<input name="name" required maxlength="120" value="${e(customer.name)}" autofocus></label>
+      <label>${party}简称<input name="shortName" maxlength="60" value="${e(customer.shortName)}"></label>
+      <label>${party}代码<input name="code" maxlength="40" value="${e(customer.code)}"></label>
+      <div class="field"><label for="customer-type">${requiredLabel(fixedType ? '往来类型' : '客户类型')}</label>
+        <select id="customer-type" name="type" required>${options(types, customer.type ?? 'customer')}</select></div>
       <label>联系人<input name="contact" maxlength="80" value="${e(customer.contact)}"></label>
       <label class="full-width">开户行及账户<input name="bank" maxlength="150" value="${e(customer.bank)}"></label>
     </div>

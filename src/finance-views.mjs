@@ -40,13 +40,13 @@ export function financeTasks(session, sales, customerName) {
     else if (receipt) next = sales.some((sale) => sale.customerId === doc.customerId)
       ? action('分配订单', 'allocate-cash-receipt', doc.sourceId) : '<a href="#/sales">尚无该客户的订单</a>';
     else next = action('补充关联', 'allocate-actual-payment', doc.sourceId);
-    return `<tr><th scope="row">${sourceLink(doc)}</th><td>${e(doc.party)}</td>
+    return `<tr><th scope="row">${sourceLink(session, doc)}</th><td>${e(doc.party)}</td>
       <td>${claim ? '待认领' : '待分配'} · ${receipt ? '客户收款' : '实际付款'}</td>
       <td class="number">${e(doc.currency)} ${amount.format(doc.amount)}</td>
       <td class="number">${e(doc.currency)} ${amount.format(doc.unallocatedAmount)}</td><td>${next}</td></tr>`;
   });
   const portions = collections.map((task) => `<tr data-collection-task="${e(task.fundAllocationId)}">
-    <th scope="row">${sourceLink(task)}<small class="cash-cell-note">${task.kind === 'receipt' ? '客户收款' : paymentTypes[task.type]}${task.partial ? ' · 部分归集' : ''}</small></th>
+    <th scope="row">${sourceLink(session, task)}<small class="cash-cell-note">${task.kind === 'receipt' ? '客户收款' : paymentTypes[task.type]}${task.partial ? ' · 部分归集' : ''}</small></th>
     <td>${order(task.saleId)}</td><td class="number">${e(task.currency)} ${amount.format(task.amount)}</td>
     <td>${task.targets.length ? '可正式归集' : '待核对'}</td><td>${targetsFor(task)}</td></tr>`);
   return (pending.length ? panel('应收核对', `按预计收款日排序 · ${businessDate}。未核销不等于客户未付款。`,
@@ -67,7 +67,7 @@ export function orderReceivables(session, saleId) {
   const details = balances.map((row) => {
     const sources = [
       ...row.receivables.map((item) => recordLink('receivables', item.id, item.number)),
-      ...row.receipts.map((item) => sourceLink(item) + (item.unclaimed ? '（待认领，未计入）' : '')),
+      ...row.receipts.map((item) => sourceLink(session, item) + (item.unclaimed ? '（待认领，未计入）' : '')),
     ].join('、');
     return `<details class="task-targets"><summary>${e(row.currency)} 结汇单与待核销水单</summary>${sources}</details>`;
   }).join('');

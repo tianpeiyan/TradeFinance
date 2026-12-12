@@ -1,5 +1,5 @@
 import {
-  adjustmentRow, confirmReceivableForm, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
+  adjustmentRow, confirmReceivableForm, invoiceReference, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
   sourceReviewNotice, voidShipmentForm,
 } from './shipping-views.mjs';
 import { createReceivableAdjustmentUi } from './receivable-adjustment-ui.mjs';
@@ -7,6 +7,20 @@ import { playMotion } from './ui-motion.mjs';
 
 function selectedShipments(form) {
   return Array.from(form.querySelectorAll('[name="shipmentIds"]:checked'), (field) => field.value);
+}
+
+function refreshInvoice(form, context) {
+  const { sourceType, invoiceNumber, saleId } = form.elements;
+  const ids = new Set(sourceType.value === 'shipment' ? selectedShipments(form) : []);
+  const shipments = context.shipments.filter((item) => item.saleId === saleId.value && item.status === 'active' && ids.has(item.id));
+  const { suggested, html } = invoiceReference(shipments);
+  // A deliberate edit (including clearing the field) belongs to this order.
+  const manual = invoiceNumber.hasAttribute('data-manual-invoice');
+  if (!manual) invoiceNumber.value = suggested;
+  const note = form.querySelector('[data-invoice-source]');
+  note.hidden = !html;
+  note.innerHTML = html + (manual && shipments.length && invoiceNumber.value !== suggested
+    ? '<p>已保留本单填写的发票号，请与当前来源核对。</p>' : '');
 }
 
 function adjustments(form) {
@@ -153,7 +167,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       if (shipment.status !== 'active') return;
       Object.assign(doc, {
         saleId: shipment.saleId, shipmentIds: [shipment.id], sourceType: 'shipment',
-        currency: shipment.currency, rate: shipment.rate,
+        currency: shipment.currency, rate: shipment.rate, invoiceNumber: shipment.invoiceNumber,
       });
     }
     const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
@@ -177,10 +191,13 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         }
         pickedCurrency(form, context, { currency: doc.currency, rate: doc.rate,
           amount: doc.sourceAmount, sourceRate: doc.sources?.[0]?.rate });
+        form.elements.invoiceNumber.toggleAttribute('data-manual-invoice', Boolean(id && (doc.invoiceNumber || doc.sourceType === 'shipment')));
+        refreshInvoice(form, context);
         renderPreview(form);
       },
       captureDraft: (form) => ({
         shipments: selectedShipments(form), adjustments: adjustments(form),
+        manualInvoice: form.elements.invoiceNumber.hasAttribute('data-manual-invoice'),
         money: moneyContext.get(form), sourceToken: form.dataset.sourceToken,
       }),
       restoreDraft(form, draft, _fill, warn) {
@@ -190,6 +207,8 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, saleId.value, draft.shipments);
         if (selectedShipments(form).length !== draft.shipments.length) warn('原出运选择已失效，请重新核对有效出运。');
         form.querySelector('[data-adjustments]').innerHTML = draft.adjustments.map(adjustmentRow).join('');
+        form.elements.invoiceNumber.toggleAttribute('data-manual-invoice', draft.manualInvoice);
+        refreshInvoice(form, context);
         pickedCurrency(form, context, draft.money);
         renderPreview(form);
         if (draft.sourceToken && draft.sourceToken !== form.dataset.sourceToken) warn('应收来源已有变化，请核对最新预览。');
@@ -222,14 +241,23 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       'receivable-from-sale': (button) => showReceivable({ saleId: button.dataset.id }),
       'receivable-from-shipment': (button) => showReceivable({ shipmentId: button.dataset.id }),
       'edit-receivable': (button) => showReceivable({ id: button.dataset.id }),
+      'use-invoice'(button) {
+        const input = button.form.elements.invoiceNumber;
+        input.value = button.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      },
       'refresh-receivable-preview'(button) {
         const form = button.form;
         const context = shippingContext(session);
         form.querySelector('[data-shipment-choices]').innerHTML =
           shipmentChoices(context, form.elements.saleId.value, selectedShipments(form));
-        const doc = session.getReceivable(form.dataset.id);
-        form.querySelector('[data-source-review]').innerHTML = sourceReviewNotice(doc);
-        form.querySelector('[type="submit"]').textContent = doc.sourceReviewNeeded ? '保存核对结果' : '保存草稿';
+        if (form.dataset.id) {
+          const doc = session.getReceivable(form.dataset.id);
+          form.querySelector('[data-source-review]').innerHTML = sourceReviewNotice(doc);
+          form.querySelector('[type="submit"]').textContent = doc.sourceReviewNeeded ? '保存核对结果' : '保存草稿';
+        }
+        refreshInvoice(form, context);
         pickedCurrency(form, context);
         renderPreview(form);
       },
@@ -282,6 +310,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       }
       form.querySelector('[data-shipment-picker]').hidden = form.elements.sourceType.value !== 'shipment';
       form.querySelector('[data-shipment-error]').hidden = true;
+      refreshInvoice(form, context);
       pickedCurrency(form, context);
       renderPreview(form);
     },
@@ -289,6 +318,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     input(target) {
       adjustmentUi.input(target);
       const form = target.form;
+      if (form?.dataset.form === 'save-receivable' && target.name === 'invoiceNumber') target.dataset.manualInvoice = '';
       if (form?.dataset.form === 'save-shipment' && ['amount', 'rate'].includes(target.name)) trackShipment(form);
       if (form?.dataset.form === 'save-receivable' && ['rate', 'adjustmentAmount', 'adjustmentReason'].includes(target.name)) {
         if (target.name === 'rate') moneyContext.get(form).rate = target.value;
