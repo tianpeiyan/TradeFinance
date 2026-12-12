@@ -388,6 +388,11 @@ label.check-label { display: flex; align-items: center; gap: 6px; padding-block:
 }
 .cash-record-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .cash-cell-note { display: block; margin-top: 4px; color: var(--muted); white-space: normal; }
+.settlement-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.settlement-scope small { color: var(--muted); font-size: 13px; }
+.panel-body > .settlement-scope { padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+td .settlement-scope { min-width: 15em; max-width: 23em; gap: 4px 10px; margin-top: 5px; font-size: 13px; }
+td .settlement-scope > span:not(.badge) { white-space: nowrap; }
 .cash-drill {
   padding: 0;
   border: 0;
@@ -412,6 +417,9 @@ label.check-label { display: flex; align-items: center; gap: 6px; padding-block:
 
 .workbench-tasks { display: grid; gap: 16px; margin-bottom: 22px; }
 .workbench-tasks > .d2-section, .workbench-tasks > .document-section { margin: 0; }
+.task-targets summary { cursor: pointer; color: var(--primary); }
+.task-targets .button { display: block; margin-top: 6px; }
+.workbench-tasks .cash-cell-note { max-width: 24em; overflow-wrap: anywhere; }
 .task-clear { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 14px 19px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .task-clear p { color: var(--muted); }
 .task-links { list-style: none; margin: 0; padding: 12px 20px; }

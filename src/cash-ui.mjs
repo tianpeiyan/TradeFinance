@@ -210,8 +210,8 @@ function collectionForm(session, receivable, candidates, balance) {
   if (!rows.length) return '<p class="muted">没有同订单待归集资金。可先分配客户水单或登记实际付款。</p>';
   const grid = table(['原始流水', '原币待归集', '纳入', '本次归集金额'], rows);
   return cashForm('cash-collections', receivable.id, '确认归集',
-    `<p class="d2-reference">${e(receivable.number)} · 客户原币未收 ${native(balance, balance.outstandingAmount)}<br>
-    请逐项勾选并核对金额。付款成本不冲减客户未收。</p>${grid}`);
+    `<p class="d2-reference">${e(receivable.number)} · 原币未核销 ${e(balance.currency)} ${native(balance, balance.outstandingAmount)}<br>
+    请逐项勾选并核对金额。付款成本不冲减客户应收。</p>${grid}`);
 }
 
 function reversalForm(id, label, sourceId, description) {
@@ -389,8 +389,10 @@ export function createCashUi(session, { openDialog, finish }) {
         form.querySelector('[data-action="add-payment-split-row"]').focus();
       },
       'review-cash-collections'({ dataset }) {
+        const candidates = session.getCollectionCandidates(dataset.id);
+        const offered = dataset.share ? candidates.filter((item) => item.fundAllocationId === dataset.share && item.eligible) : candidates;
         openDialog('核对归集', collectionForm(session, session.getReceivable(dataset.id),
-          session.getCollectionCandidates(dataset.id), session.getReceivableFinancials(dataset.id)), {
+          offered, session.getReceivableFinancials(dataset.id)), {
           captureDraft: (form) => new Map([...form.querySelectorAll('[name="selection"]:checked')]
             .map((control) => [control.value, readDraftFields(control.closest('tr'))])),
           restoreDraft(form, selected, fill, warn) {

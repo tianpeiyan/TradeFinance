@@ -2,6 +2,7 @@ import { completeBankId, bankReferenceOf } from './cash-values.mjs';
 import { roles } from './demo-session.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
+import { collectionLabels } from './actual-payments.mjs';
 import {
   action, badge, contractAttachments, dataList, dateTime, e, filterActions, filterResults, heading, matches,
   metric, money, options, orderLink, panel, table, text,
@@ -14,11 +15,24 @@ export const recordLink = (page, id, number) =>
   `<a class="record-link" href="#/${page}/${e(id)}">${e(number || id)}</a>`;
 
 const moneyRoutes = { receipt: 'receipts', payment: 'payments', tax: 'settlement', receivable: 'receivables',
-  goods: 'purchasing', direct: 'payments', sale: 'sales' };
+  goods: 'purchasing', authorization: 'payments', direct: 'payments', sale: 'sales' };
 export const sourceLink = ({ kind, sourceId, number }) => sourceId ? recordLink(moneyRoutes[kind], sourceId, number) : '—';
 export const settlementLink = (version) => recordLink('settlement', version.id, version.number);
 export const settlementStatus = (version) => version.status === 'stale'
   ? '<span class="badge pending">待更新</span>' : '<span class="badge approved">已保存</span>';
+
+export function settlementDisclosure(doc) {
+  const { provisional, excludedPayments, excludedReceipts, firstDate, lastDate } = doc.scope;
+  const range = !firstDate ? '无纳入资金' : firstDate === lastDate ? firstDate : firstDate + ' 至 ' + lastDate;
+  const state = provisional ? '阶段性核算' : doc.extractedAt ? '本版无未结事项' : '旧版未记录完整提示';
+  return `<div class="settlement-scope" data-settlement-scope>
+    <span class="badge ${provisional ? 'pending' : 'draft'}">${state}</span>
+    ${provisional || doc.status === 'stale' ? '<a href="#/workbench">查看当前待办</a>' : ''}
+    <span>已付未纳入 <strong>${money(excludedPayments)}</strong></span>
+    <span>实收未纳入 <strong>${money(excludedReceipts)}</strong></span>
+    <small>纳入资金日期 · ${e(range)}</small>
+  </div>`;
+}
 const reversalText = ({ reason, role, date }) => `<span class="reason">${e(reason)}</span>
   <small class="muted">${roles[role]} · ${dateTime(date)}</small>`;
 
@@ -154,7 +168,8 @@ export function actualPaymentsTable(records) {
     <td>${e(doc.payeeName)}</td><td>${e(doc.date)}</td>
     <td class="number">${native(doc)}</td><td class="number">${money(doc.cnyAmount)}</td>
     <td class="number">${money(doc.feeCnyAmount)}</td><td class="number">${money(doc.unallocatedCnyAmount)}</td>
-    <td>${paymentNeedsLinks(doc) ? '<span class="badge pending">待补充关联</span>' : doc.origin === 'exceptional' ? '补录实付' : '按申请实付'}</td></tr>`);
+    <td>${paymentNeedsLinks(doc) ? '<span class="badge pending">待补充关联</span>' : doc.origin === 'exceptional' ? '补录实付' : '按申请实付'}
+      <small class="cash-cell-note">${collectionLabels[doc.collectionStatus]}</small></td></tr>`);
   return table(['付款流水号', '收款方', '实际付款日期', '实付原币', '人民币本金', '手续费 CNY', '待分配 CNY', '登记状态'],
     rows, '暂无符合条件的实际付款', '已批准申请的实付与手续不足的补录实付均在此查询。');
 }
@@ -226,7 +241,7 @@ export function receivableCash(session, doc) {
       <td>${item.status === 'active' ? action('撤销归集', 'reverse-cash-collection', item.id, 'danger') : '—'}</td></tr>`;
   });
   return `<div class="metrics cash-metrics">
-    ${metric('原币未收', native(balance, balance.outstandingAmount), '已核销 ' + native(balance, balance.receivedAmount), 'receivable-outstanding-amount', 'featured-metric')}
+    ${metric('原币未核销应收', native(balance, balance.outstandingAmount), '已核销 ' + native(balance, balance.receivedAmount) + ' · 请先核对已有到账', 'receivable-outstanding-amount', 'featured-metric')}
     ${metric('正式收款', money(balance.receivedCnyAmount), '历史到账折算 · CNY', 'cash-formal-receipts')}
     ${metric('人民币折算差异', money(balance.exchangeDifferenceCny), '仅比较已核销部分的两种历史折算')}
     ${metric('正式付款', money(balance.paymentCnyAmount), '订单成本归属 · CNY', 'cash-formal-payments')}
@@ -243,10 +258,11 @@ export function receivableCash(session, doc) {
 export function settlementsTable(versions, latestByOrder = false) {
   const latest = new Map();
   for (const version of versions) latest.set(version.saleId, Math.max(version.version, latest.get(version.saleId) ?? 0));
-  return table(['结算编号', '版本', '结算日期', '核算结果 CNY', '状态'], [...versions].reverse().map((version) => `
+  return table(['结算编号', '版本', '结算日期（记录日期）', '核算结果 CNY', '保存时的纳入范围'], [...versions].reverse().map((version) => `
     <tr><th scope="row">${settlementLink(version)}</th><td>第 ${version.version} 版
-      ${latestByOrder && latest.get(version.saleId) === version.version ? ' · 最新' : ''}</td><td>${e(version.date)}</td>
-      <td class="number">${money(version.result)}</td><td>${settlementStatus(version)}</td></tr>`),
+      ${latestByOrder && latest.get(version.saleId) === version.version ? ' · 最新' : ''}<br>${settlementStatus(version)}</td>
+      <td>${e(version.date)}<small class="cash-cell-note">保存于 ${dateTime(version.savedAt)}</small></td>
+      <td class="number">${money(version.result)}</td><td>${settlementDisclosure(version)}</td></tr>`),
   '暂无已保存结算', '提取订单数据后，可保存阶段性核算结果。');
 }
 

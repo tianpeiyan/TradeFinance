@@ -16,8 +16,37 @@ function totalAmount(cents) {
   return toAmount(cents);
 }
 
+// Formal collections and explicitly included portions are separate slices.
+// Always use the saved CNY cents of those slices (including any rounding).
+function scopeOf(doc) {
+  const cents = (amount) => decimalUnits(amount, 2, '来源金额', { allowZero: true });
+  const remaining = (kind, total) => cents(total) - sumCents(
+    doc.includedSources.filter((item) => item.kind === kind), (item) => cents(item.cnyAmount));
+  const excludedPayments = remaining('payment', doc.uncollectedPayments);
+  const excludedReceipts = remaining('receipt', doc.uncollectedReceipts);
+  const dates = [...doc.formalSources, ...doc.includedSources, ...doc.taxSources].map((item) => item.date).sort();
+  return {
+    excludedPayments: toAmount(excludedPayments), excludedReceipts: toAmount(excludedReceipts),
+    cashDifference: toAmount(cents(doc.receipts) + excludedReceipts + cents(doc.actualRefund)
+      - cents(doc.goodsPayments) - cents(doc.directExpenses) - excludedPayments),
+    firstDate: dates[0] ?? null, lastDate: dates.at(-1) ?? null,
+    provisional: doc.unresolved.length > 0,
+  };
+}
+
+function balanceSource(item) {
+  const { kind, sourceId, number, currency, amountCents, cnyCents, lineId, purpose } = item;
+  return {
+    kind, sourceId, number, currency, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), lineId, purpose,
+    rate: rateNumber(item.rateUnits),
+    ...(kind === 'goods' ? { overpaidAmount: toAmount(item.excess) } : {}),
+    ...(item.purchaseId ? { purchaseId: item.purchaseId, purchaseNumber: item.purchaseNumber } : {}),
+  };
+}
+
 export function createSettlements({ tables, getRole, requireOwner, readSale, nextId, sourceRevision }, ledger, purchasing, shipping) {
   const { settlements: versions } = tables;
+  const extractions = new WeakMap();
 
   function draft(saleId, input) {
     const sale = readSale(saleId);
@@ -65,10 +94,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const taxSources = order.taxes.map((item) => ({
       ...moneyFields(item), kind: 'tax', sourceId: item.id, date: item.date, number: item.number,
     }));
-    const obligations = [...ledger.outstandingReceivables(saleId), ...purchasing.orderObligations(saleId)]
-      .map(({ kind, sourceId, number, currency, amountCents, cnyCents, lineId, purpose }) => ({
-        kind, sourceId, number, currency, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), lineId, purpose,
-      }));
+    const obligations = [...ledger.outstandingReceivables(saleId), ...purchasing.orderObligations(saleId)].map(balanceSource);
 
     const unresolved = [...obligations.filter((item) => item.amount > 0), ...shipping.coverageIssues(saleId)];
     if (sale.status !== 'approved') unresolved.push({ kind: 'sale', sourceId: saleId, number: sale.number, message: '销售订单待通过审批。' });
@@ -109,16 +135,25 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
 
   function previewSettlement(saleId, options = {}) {
     requireOwner();
-    return draft(saleId, options);
+    const preview = draft(saleId, options);
+    // Editing inclusion choices only recalculates the same extraction.
+    const order = readSale(saleId);
+    const last = extractions.get(order);
+    const extractedAt = !options.refreshSources && last?.revision === preview.sourceRevision
+      ? last.extractedAt : new Date().toISOString();
+    extractions.set(order, { revision: preview.sourceRevision, extractedAt });
+    return { ...preview, extractedAt, scope: scopeOf(preview) };
   }
 
   function snapshot(saved) {
     // Older archives did not record outstanding delivery coverage or revise
     // the order when a shipment or receivable draft was added.
-    const current = saved.sourceRevision === sourceRevision(saved.saleId) &&
+    const missingApproval = !saved.extractedAt && purchasing.orderObligations(saved.saleId)
+      .some((item) => item.kind === 'authorization' && item.amountCents > 0n);
+    const current = !missingApproval && saved.sourceRevision === sourceRevision(saved.saleId) &&
       !shipping.coverageIssues(saved.saleId).some(({ kind, sourceId }) =>
         !saved.unresolved.some((source) => source.kind === kind && source.sourceId === sourceId));
-    return copyBusinessData({ ...saved, status: current ? 'saved' : 'stale' });
+    return copyBusinessData({ ...saved, scope: scopeOf(saved), status: current ? 'saved' : 'stale' });
   }
 
   function saveSettlement(saleId, input) {
@@ -129,7 +164,11 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const preview = draft(saleId, input);
     const id = nextId('settlement');
     const version = [...versions.values()].filter((item) => item.saleId === saleId).length + 1;
-    versions.set(id, { ...preview, id, number, date, version, savedBy: getRole(), savedAt: new Date().toISOString() });
+    const last = extractions.get(readSale(saleId));
+    const savedAt = new Date().toISOString();
+    const extractedAt = last?.revision === preview.sourceRevision ? last.extractedAt : savedAt;
+    versions.set(id, { ...preview, id, number, date, version, savedBy: getRole(), extractedAt, savedAt });
+    extractions.delete(readSale(saleId));
     return id;
   }
 
