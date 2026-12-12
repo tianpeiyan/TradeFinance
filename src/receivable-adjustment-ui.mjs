@@ -27,16 +27,16 @@ export function confirmedAdjustmentHistory(doc, owner) {
     '暂无确认后应收调整', '已确认金额为当前有效应收。');
 }
 
-function adjustmentForm(doc, previous, draft) {
+function adjustmentForm(doc, previous) {
   const subtitle = previous
     ? `<p class="d2-reference full-width">反向更正 ${e(previous.id)} · 原调整 ${money(previous.amount, doc.currency)}</p>`
     : `<p class="d2-reference full-width">调整币种 ${e(doc.currency)} · 确认汇率 ${e(doc.rate)}</p>`;
   const hidden = `<input type="hidden" name="expectedVersion" value="${doc.version}">
-    <input type="hidden" name="operationId" value="${e(draft.operationId)}">
+    <input type="hidden" name="operationId" value="${newOperationId()}">
     <input type="hidden" name="reversesAdjustmentId" value="${e(previous?.id)}">`;
   return cashForm(formName, doc.id, '确认调整', `<div class="form-grid">${subtitle}${hidden}
-    ${inputField('调整金额', 'amount', draft.amount, 'type="number" step="0.01" inputmode="decimal"' + (previous ? ' readonly' : ' autofocus'), true)}
-    ${reasonField('调整原因', draft.reason)}
+    ${inputField('调整金额', 'amount', previous ? -previous.amount : '', 'type="number" step="0.01" inputmode="decimal"' + (previous ? ' readonly' : ' autofocus'), true)}
+    ${reasonField('调整原因')}
     ${fileField('调整凭证')}
     <div class="d2-reference full-width" data-adjustment-preview aria-live="polite"></div>
   </div>`);
@@ -50,13 +50,10 @@ function inputFor(form) {
   };
 }
 
-export function createReceivableAdjustmentUi(session, { dialog, openDialog, finish, downloadFile }) {
-  const drafts = new Map();
-
+export function createReceivableAdjustmentUi(session, { openDialog, finish, downloadFile }) {
   function renderPreview(form) {
     const preview = form.querySelector('[data-adjustment-preview]');
     const input = inputFor(form);
-    if (drafts.has(form.dataset.id)) drafts.set(form.dataset.id, input);
     if (!clean(input.amount)) {
       preview.textContent = '输入调整金额可预览有效应收及未收余额。';
       return;
@@ -71,7 +68,6 @@ export function createReceivableAdjustmentUi(session, { dialog, openDialog, fini
         ['调整后未收', blocked ? '—' : display(view.outstandingAmount)],
       ]);
       if (blocked) {
-        drafts.set(form.dataset.id, input);
         preview.insertAdjacentHTML('beforeend', `<p class="risk" role="alert" tabindex="-1" data-adjustment-blocked>调整后应收
           ${display(view.effectiveAmount)} 低于已核销 ${display(view.receivedAmount)}，须先处理超出的 ${display(-view.outstandingAmount)}。</p>
           <p>请先撤销相关归集，完成应收调整后重新核销。
@@ -87,29 +83,18 @@ export function createReceivableAdjustmentUi(session, { dialog, openDialog, fini
     if (session.role !== 'owner' || doc.status !== 'confirmed') return;
     const previous = doc.postConfirmationAdjustments.find(({ id }) => id === target);
     if (target && (!previous || doc.postConfirmationAdjustments.some((entry) => entry.reversesAdjustmentId === target))) return;
-    const pending = drafts.get(id);
-    const draft = pending?.reversesAdjustmentId === (target ?? '') ? pending : {
-      operationId: newOperationId(), amount: previous ? -previous.amount : '', reason: '', attachments: [],
-    };
-    openDialog(previous ? '反向更正应收' : '调整应收', adjustmentForm(doc, previous, draft));
-    const form = dialog.querySelector(`[data-form="${formName}"]`);
-    if (draft.attachments.length) {
-      const files = new DataTransfer();
-      for (const file of draft.attachments) files.items.add(file);
-      form.elements.attachments.files = files.files;
-    }
-    renderPreview(form);
+    openDialog(previous ? '反向更正应收' : '调整应收', adjustmentForm(doc, previous), {
+      initialize: renderPreview, restoreDraft: renderPreview,
+    });
   }
 
   function input(target) {
     const form = target.form;
     if (form?.dataset.form !== formName) return;
     if (target.name === 'amount') renderPreview(form);
-    else if (drafts.has(form.dataset.id)) drafts.set(form.dataset.id, inputFor(form));
   }
 
   return {
-    reset() { drafts.clear(); },
     input,
     change: input,
     actions: {
@@ -128,14 +113,12 @@ export function createReceivableAdjustmentUi(session, { dialog, openDialog, fini
         try {
           session.appendReceivableAdjustment(id, input);
         } catch (error) {
-          drafts.set(id, input);
           renderPreview(form);
           const blocked = form.querySelector('[data-adjustment-blocked]');
           if (blocked) blocked.focus();
           else cashFormError(form, error.message);
           return;
         }
-        drafts.delete(id);
         finish('应收调整已登记。', 'receivables/' + id);
       },
     },

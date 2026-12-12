@@ -283,23 +283,23 @@ export function paymentLineForm(context, payment, index, line = {}, lockedPurcha
   const sales = [...context.sales.values()].filter((sale) => !sourceSaleId || sale.id === sourceSaleId);
   const typeOptions = Object.entries(paymentTypes).filter(([key]) => !sourceSaleId || key !== 'indirect');
   const label = index === 0 ? '申请金额' : '申请金额 ' + (index + 1);
-  return `<fieldset class="sale-form-group payment-line" data-payment-line data-sale-scope="${e(sourceSaleId)}">
+  return `<fieldset class="sale-form-group payment-line" data-payment-line data-draft-row data-sale-scope="${e(sourceSaleId)}">
     <legend>付款明细</legend>
     ${lockedPurchase ? `<input type="hidden" data-line-type value="goods">
       <input type="hidden" data-line-purchase value="${e(lockedPurchase.id)}">
       <div class="read-field"><span>付款性质</span><strong>货款</strong></div>` : `
       <div class="field"><label for="ptype-${index}">${requiredLabel('付款性质')}</label>
-        <select id="ptype-${index}" data-line-type required>${options(typeOptions, type)}</select></div>
+        <select id="ptype-${index}" data-line-type data-draft-field="type" required>${options(typeOptions, type)}</select></div>
       <div class="field" data-goods-field${type === 'goods' ? '' : ' hidden'}>
         <label for="pcontract-${index}">${requiredLabel('采购合同', type === 'goods')}</label>
-        <select id="pcontract-${index}" data-line-purchase${type === 'goods' ? ' required' : ' disabled'}>
+        <select id="pcontract-${index}" data-line-purchase data-draft-field="purchase" ${type === 'goods' ? 'required' : 'disabled'}>
           ${options([['', '请选择采购合同'], ...available.map((doc) => [doc.id, doc.number])], line.purchaseId)}</select></div>
       <div class="field" data-direct-field${type === 'direct' ? '' : ' hidden'}>
         <label for="porder-${index}">${requiredLabel('关联销售订单', type === 'direct')}</label>
-        <select id="porder-${index}" data-line-sale${type === 'direct' ? ' required' : ' disabled'}>
+        <select id="porder-${index}" data-line-sale data-draft-field="sale" ${type === 'direct' ? 'required' : 'disabled'}>
           ${options([['', '请选择销售订单'], ...sales.map((sale) => [sale.id, sale.number])], line.saleId ?? sourceSaleId)}</select></div>`}
     ${lockedPurchase ? '' : '<p data-payment-line-scope class="muted full-width" role="status">' + paymentScopeText(type) + '</p>'}
-    <label>${requiredLabel(label)}<input type="number" inputmode="decimal" data-line-amount min="0.01" step="0.01" required value="${e(line.amount)}"></label>
+    <label>${requiredLabel(label)}<input type="number" inputmode="decimal" data-line-amount data-draft-field="amount" min="0.01" step="0.01" required value="${e(line.amount)}"></label>
     ${index > 0 ? action('移除明细', 'remove-payment-line', null, 'quiet') : ''}
   </fieldset>`;
 }
@@ -470,7 +470,7 @@ export function actualPaymentForm(session, doc) {
       ${textInput('付款账户', 'account', '', 'maxlength="150"')}
       ${textInput('付款流水号', 'reference', '', 'maxlength="80"')}
       <p class="muted full-width">请填写银行外部参考号和付款账户，方便跨申请核对。内部登记编号由系统生成。</p>
-      <fieldset class="sale-form-group full-width" data-manual-allocation hidden>
+      <fieldset class="sale-form-group full-width" data-manual-allocation data-draft-row hidden>
         <legend>本次分配</legend>
         <p class="muted">金额按剩余明细顺序建议，可按实际归属调整。</p>
         <div class="form-grid">${doc.lines.filter((line) => line.remainingAmount > 0).map((line) => `

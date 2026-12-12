@@ -324,7 +324,7 @@ export function voidShipmentForm(doc) {
 export function shipmentChoices(context, saleId, selected = []) {
   const rows = context.shipments.filter((doc) => doc.saleId === saleId && doc.status === 'active');
   if (!rows.length) return '<p class="muted">此订单暂无可引用的有效出运单。可改用销售合同，或先登记出运。</p>';
-  return `<ul class="source-choices">${rows.map((doc) => `<li>
+  return `<ul class="source-choices" data-draft-row>${rows.map((doc) => `<li>
     <label class="check-label"><input type="checkbox" name="shipmentIds" value="${e(doc.id)}"${selected.includes(doc.id) ? ' checked' : ''}>
       <span><strong>${e(doc.number)}</strong> · ${nativeAmount(doc)} · ${e(doc.date)}
         ${doc.confirmedOverlap ? '<span class="reason">已有结汇覆盖</span>' : ''}</span>
@@ -333,7 +333,7 @@ export function shipmentChoices(context, saleId, selected = []) {
 }
 
 export function adjustmentRow(item = {}) {
-  return `<div class="receivable-adjustment" data-testid="receivable-adjustment-row">
+  return `<div class="receivable-adjustment" data-draft-row data-testid="receivable-adjustment-row">
     ${input(requiredLabel('调整金额'), 'adjustmentAmount', item.amount, 'type="number" inputmode="decimal" step="0.01" required')}
     ${input(requiredLabel('调整原因'), 'adjustmentReason', item.reason, 'required maxlength="300"')}
     ${action('移除调整', 'remove-receivable-adjustment', null, 'quiet')}

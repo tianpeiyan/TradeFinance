@@ -270,9 +270,9 @@ export function customerForm(customer = {}) {
 }
 
 export function saleItemRow(item = {}) {
-  const populated = Boolean(item.name);
+  const populated = [item.name, item.quantity, item.amount].some((value) => String(value ?? '').trim());
   const required = populated ? ' required' : '';
-  return `<div class="sale-item-row" data-testid="sale-item-row" data-sale-item>
+  return `<div class="sale-item-row" data-testid="sale-item-row" data-sale-item data-draft-row>
     <label>${requiredLabel('商品名称', populated)}<input name="itemName" maxlength="120" value="${e(item.name)}"${required}></label>
     <label>${requiredLabel('数量', populated)}<input name="itemQuantity" type="number" inputmode="decimal" step="0.000001" min="0.000001" value="${e(item.quantity)}"${required}></label>
     <label>${requiredLabel('金额', populated)}<input name="itemAmount" type="number" inputmode="decimal" step="0.01" min="0" value="${e(item.amount)}"${required}></label>

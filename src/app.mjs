@@ -206,7 +206,7 @@ function openDialog(title, content, options = {}) {
     <button type="button" data-action="close-dialog" class="icon-button" aria-label="关闭窗口">×</button>
   </header><div class="dialog-body">${content}</div>`;
   options.initialize?.(dialog.querySelector('form[data-form]'));
-  drafts.restore(dialogTrigger?.dataset);
+  drafts.restore(dialogTrigger?.dataset, options);
   dialog.inert = false;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -246,7 +246,17 @@ function dismissDialog() {
 function showSaleForm(id, customerId) {
   const sale = id ? session.getSale(id) : { customerId };
   if (id && !sale.editable) return;
-  openDialog(id ? '编辑销售订单' : '新建销售订单', saleForm(session.listCustomers(), session.role, sale));
+  openDialog(id ? '编辑销售订单' : '新建销售订单', saleForm(session.listCustomers(), session.role, sale), {
+    captureDraft: saleItems,
+    onDraftField(field) {
+      if (field.name === 'advanceBasis') updateAdvanceFields(field.form);
+    },
+    restoreDraft(form, items) {
+      form.querySelector('[data-sale-items]').innerHTML = items.map(saleItemRow).join('');
+      updateAdvanceFields(form);
+      updateItemSummary(form);
+    },
+  });
 }
 
 function showCustomerForm(id, options) {
@@ -276,7 +286,11 @@ function openReview(id) {
   const doc = type.read(id);
   if (!doc.reviewable) return;
   const content = doc.customerId ? reviewDialog(session, doc, nameForCustomer(doc.customerId)) : procurementReview(session, doc);
-  openDialog(type.title, content);
+  openDialog(type.title, content, {
+    restoreDraft(form) {
+      if (form.elements.reason.value) showRejectionField();
+    },
+  });
 }
 
 function showRejectionField() {
@@ -333,7 +347,6 @@ function finish(message, page, clearFilters, { focusId, forceShell = false } = {
 function finishReplacement(message) {
   dataGeneration = crypto.randomUUID();
   settlement.reset();
-  shipping.resetAdjustmentForms();
   drafts.clear();
   clearTimeout(filterTimer);
   filters = {};
@@ -419,8 +432,8 @@ function reviewDocument(id, intent, reason) {
 }
 
 const procurement = createPurchasingUi(session, { openDialog, finish });
-const shipping = createShippingUi(session, { dialog, openDialog, finish, downloadFile });
-const cash = createCashUi(session, { dialog, openDialog, finish });
+const shipping = createShippingUi(session, { openDialog, finish, downloadFile });
+const cash = createCashUi(session, { openDialog, finish });
 const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
 const demo = createDemoUi(session, { openDialog, downloadFile, finishReplacement });
 const documentForms = { ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
@@ -576,7 +589,6 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('[data-role]')) {
     closeDialog({ saveDraft: false, removeContents: true });
     drafts.clear();
-    shipping.resetAdjustmentForms();
     settlement.reset();
     session.setRole(event.target.value);
     clearTimeout(filterTimer);
@@ -635,7 +647,10 @@ dialog.addEventListener('input', ({ target }) => {
   refreshFieldError(target);
 });
 
-dialog.addEventListener('change', ({ target }) => refreshFieldError(target));
+dialog.addEventListener('change', ({ target }) => {
+  delete target.dataset.draftReselect;
+  refreshFieldError(target);
+});
 
 document.addEventListener('submit', (event) => {
   const form = event.target;

@@ -7,6 +7,9 @@ function fieldName(field) {
 
 function validationMessage(field) {
   if (!field.willValidate) return '';
+  if (field.hasAttribute('data-draft-reselect')) {
+    return '原关联已失效，请重新选择' + (fieldName(field) || '此项') + '。';
+  }
   const validity = field.validity;
   const missing = validity.valueMissing || (field.required && !field.value.trim());
   if (!missing && validity.valid) return '';

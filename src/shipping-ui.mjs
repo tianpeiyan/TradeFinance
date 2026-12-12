@@ -46,8 +46,8 @@ function fileAttachments(form, data, previous) {
   ];
 }
 
-export function createShippingUi(session, { dialog, openDialog, finish, downloadFile }) {
-  const adjustmentUi = createReceivableAdjustmentUi(session, { dialog, openDialog, finish, downloadFile });
+export function createShippingUi(session, { openDialog, finish, downloadFile }) {
+  const adjustmentUi = createReceivableAdjustmentUi(session, { openDialog, finish, downloadFile });
   function showShipment({ saleId, id } = {}) {
     const context = shippingContext(session);
     const doc = id ? session.getShipment(id) : null;
@@ -55,7 +55,11 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
     const order = doc?.saleId ?? saleId;
     const sale = context.sales.get(order) ?? (doc ? { id: order, number: '—' } : null);
     const title = doc ? (doc.sourceLocked ? '补充船务信息' : '更正出运') : '新增出运';
-    openDialog(title, shipmentForm(context, sale, doc));
+    openDialog(title, shipmentForm(context, sale, doc), {
+      restoreDraft(form) {
+        updateCustomer(form, context.sales.get(form.elements.saleId.value));
+      },
+    });
   }
 
   function renderPreview(form) {
@@ -92,12 +96,28 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
       });
     }
     const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
-    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)));
-    const form = dialog.querySelector('[data-form="save-receivable"]');
-    if (form) {
-      pickedCurrency(form, context);
-      renderPreview(form);
-    }
+    openDialog(title, receivableForm(context, doc, Boolean(id || saleId || shipmentId)), {
+      initialize(form) {
+        if (!form) return;
+        pickedCurrency(form, context);
+        renderPreview(form);
+      },
+      captureDraft: (form) => ({
+        shipments: selectedShipments(form), adjustments: adjustments(form),
+        currency: form.elements.currency.value, rate: form.elements.rate.value,
+      }),
+      restoreDraft(form, draft, _fill, warn) {
+        const { saleId, sourceType, rate, currency } = form.elements;
+        updateCustomer(form, context.sales.get(saleId.value));
+        form.querySelector('[data-shipment-picker]').hidden = sourceType.value !== 'shipment';
+        form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, saleId.value, draft.shipments);
+        if (selectedShipments(form).length !== draft.shipments.length) warn('原出运选择已失效，请重新核对有效出运。');
+        form.querySelector('[data-adjustments]').innerHTML = draft.adjustments.map(adjustmentRow).join('');
+        pickedCurrency(form, context);
+        if (!rate.disabled && !rate.readOnly && currency.value === draft.currency) rate.value = draft.rate;
+        renderPreview(form);
+      },
+    });
   }
 
   function updateCustomer(form, sale) {
@@ -112,7 +132,6 @@ export function createShippingUi(session, { dialog, openDialog, finish, download
   }
 
   return {
-    resetAdjustmentForms: adjustmentUi.reset,
     actions: {
       ...adjustmentUi.actions,
       'new-shipment': () => showShipment(),
