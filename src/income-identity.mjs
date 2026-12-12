@@ -1,4 +1,5 @@
 import { clean, toAmount } from './money.mjs';
+import { sameAttachments } from './copy-business-data.mjs';
 import { active, activity, bankMatch, bankText, normalizeAccount, normalizeBankText, reviewedAll } from './cash-values.mjs';
 
 export function incomeBankFacts(input) {
@@ -20,9 +21,7 @@ function sameSubmission(row, proposed, input) {
       .every((key) => row[key] === proposed[key]) &&
     normalizeAccount(row.account) === normalizeAccount(proposed.account) &&
     normalizeBankText(row.bankReference) === normalizeBankText(proposed.bankReference) &&
-    row.attachments.length === proposed.attachments.length &&
-    row.attachments.every((file, i) => ['name', 'type', 'size', 'lastModified']
-      .every((field) => file[field] === proposed.attachments[i][field]));
+    sameAttachments(row.attachments, proposed.attachments);
 }
 
 function conflict(message, records, allowReview = false) {

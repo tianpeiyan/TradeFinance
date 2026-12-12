@@ -327,3 +327,40 @@ test('S1-07: all seven teaching stages retain cash, settlement history and origi
     }
   }
 });
+
+test('S1-03/04/07: a retry cannot replace evidence with different bytes under identical metadata', async () => {
+  const file = (bytes) => new File([bytes], 'slip.txt', { type: 'text/plain', lastModified: 123 });
+  for (const [command, kind] of [['recordTaxReceipt', 'tax'], ['createReceipt', 'receipt'], ['recordExceptionalPayment', 'payment']]) {
+    const world = setup();
+    const input = { ...world[kind], submissionId: 'S1-' + kind, attachments: [file('aaa')] };
+    const original = world.s[command](input);
+    assert.equal(world.s[command](input), original);
+    const changed = { ...input, attachments: [file('bbb')] };
+    assert.throws(() => world.s[command](changed), /提交身份/);
+    for (const session of [world.s, ...await recover(world.s)]) {
+      assert.equal(session[command](input), original);
+      await session.prepareSubmissionAttachments(changed);
+      await blocked(session, () => session[command](changed), /提交身份/);
+      const reselected = { ...input, attachments: [file('aaa')] };
+      await session.prepareSubmissionAttachments(reselected);
+      assert.equal(session[command](reselected), original);
+      if (kind === 'payment') await blocked(session, () => session[command]({ ...input, reason: '新的补录说明' }), /提交身份/);
+    }
+  }
+});
+
+test('S1-03/07: an old exceptional payment can be retried without inventing a new bank reference', async () => {
+  const { s, payment } = setup();
+  const input = { ...payment, bankReference: undefined, submissionId: 'S1-LEGACY-PAYMENT' };
+  const id = s.recordExceptionalPayment(input);
+  const backup = await s.exportDemoState();
+  const [row] = backup.state.tables.payments;
+  delete row.identityVersion;
+  row.bankReference = row.number;
+  for (const session of await recover(s, backup)) {
+    assert.equal(session.recordExceptionalPayment(input), id);
+    await blocked(session, () => session.recordExceptionalPayment({ ...input, bankReference: 'OTHER' }), /提交身份/);
+    assert.equal(session.getFinancials().actualPayments, 2500);
+    assert.deepEqual(await state(session), backup.state);
+  }
+});

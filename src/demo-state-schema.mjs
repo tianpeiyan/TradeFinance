@@ -1,4 +1,5 @@
 import { checkedDate, currencies, decimalUnits, safeLimit } from './money.mjs';
+import { decodeAttachment } from './copy-business-data.mjs';
 
 export function invalid(path, message) {
   throw Object.assign(new Error('备份中的 ' + path + ' ' + message + '。'), {
@@ -110,18 +111,15 @@ const placeholder = record({ name: text, size: integer(), type: optional(text), 
 function attachment(value, path) {
   plainObject(value, path);
   if (!Object.hasOwn(value, 'encoding')) return placeholder(value, path);
-  const { name, type, lastModified, bytes } = fileFields(value, path);
-  let decoded;
+  const fields = fileFields(value, path);
+  if ((fields.name === null) !== (fields.lastModified === null)) invalid(path, '附件名称或时间无效');
+  let file;
   try {
-    decoded = atob(bytes);
-    if (btoa(decoded) !== bytes) invalid(path, '附件编码不完整');
+    file = decodeAttachment(fields);
   } catch {
     invalid(path, '附件内容无法解码');
   }
-  if ((name === null) !== (lastModified === null)) invalid(path, '附件名称或时间无效');
-  const buffer = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
-  const file = name === null ? new Blob([buffer], { type }) : new File([buffer], name, { type, lastModified });
-  if (file.type !== type) invalid(path, '附件 MIME 类型无效');
+  if (file.type !== fields.type) invalid(path, '附件 MIME 类型无效');
   return file;
 }
 

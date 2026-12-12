@@ -4,7 +4,7 @@ import {
   active, activity, bankNumber, cashBalance, cashFields, cashSlice, dateRange, fundingRow, fundingRows,
   fundingSubmission, moneyFields,
 } from './cash-values.mjs';
-import { copyBusinessData } from './copy-business-data.mjs';
+import { attachmentBytes, copyBusinessData } from './copy-business-data.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
 
@@ -443,6 +443,15 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       createReceipt, claimReceipt, allocateReceipt, reverseReceiptAllocation, confirmCollections, reverseCollection, recordTaxReceipt,
     },
     operations: {
+      // A caller retrying with freshly selected files can read them before
+      // the synchronous command. A retry with the original File needs no I/O.
+      async prepareSubmissionAttachments({ submissionId, attachments = [] }) {
+        requireOwner();
+        const id = requiredText(submissionId, '请提供提交身份。');
+        const saved = [...receipts.values(), ...taxReceipts.values(), ...actualPayments.records()]
+          .filter((row) => row.submissionId === id).flatMap((row) => row.attachments);
+        await Promise.all([...saved, ...attachments].filter((file) => file instanceof Blob).map(attachmentBytes));
+      },
       getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },
       listReceipts() { requireOwner(); return [...receipts.values()].map(fundSnapshot); },
       getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id)); },

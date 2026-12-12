@@ -1,4 +1,5 @@
 import { clean, requiredText } from './money.mjs';
+import { sameAttachments } from './copy-business-data.mjs';
 import { activity, bankMatch, bankReferenceOf, normalizeAccount, normalizeBankText as normalized, reviewedAll } from './cash-values.mjs';
 
 export const paymentDisplayNumber = (record) =>
@@ -43,10 +44,16 @@ export function paymentConflicts(records, proposed) {
 export function checkPaymentIdentity(records, proposed, input, getRole) {
   const known = proposed.submissionId && records.find((record) => record.submissionId === proposed.submissionId);
   if (known) {
+    // Before S1 an omitted reference on exceptional payments defaulted to
+    // the internal number. Accept such retries without changing the archive.
+    const legacyDefault = !known.identityVersion && known.origin === 'exceptional' &&
+      input.bankReference == null && input.reference == null && known.bankReference === known.number;
     const same = known.origin === proposed.origin && known.applicationId === proposed.applicationId &&
       (known.origin !== 'exceptional' || known.number === proposed.number) &&
+      known.reason === proposed.reason && known.notes === proposed.notes &&
+      sameAttachments(known.attachments, proposed.attachments) &&
       normalizeAccount(known.account) === normalizeAccount(proposed.account) &&
-      normalized(known.bankReference) === normalized(proposed.bankReference) &&
+      (legacyDefault || normalized(known.bankReference) === normalized(proposed.bankReference)) &&
       !factDifferences(known, proposed).length && known.feeCents === proposed.feeCents && known.rateUnits === proposed.rateUnits;
     const review = known.distinctTransaction;
     if (same && (!review || (input.confirmDistinct === true && clean(input.distinctReason) === review.reason &&

@@ -1,4 +1,5 @@
 import { checkDemoLinks } from './demo-state-links.mjs';
+import { attachmentBytes } from './copy-business-data.mjs';
 import { array, integer, invalid, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
 import { teachingSelection } from './teaching-scenarios.mjs';
 
@@ -18,14 +19,9 @@ const readTables = record(Object.fromEntries(tableNames.map((name) => [name, arr
 const readState = record({ nextId: integer(1), tables: readTables });
 
 async function encodeFile(file) {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const chunks = [];
-  for (let start = 0; start < data.length; start += 8192) {
-    chunks.push(String.fromCharCode(...data.subarray(start, start + 8192)));
-  }
   return {
     encoding: 'base64', type: file.type, name: file.name ?? null, lastModified: file.lastModified ?? null,
-    bytes: btoa(chunks.join('')),
+    bytes: await attachmentBytes(file),
   };
 }
 
