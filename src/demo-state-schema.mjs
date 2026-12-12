@@ -172,7 +172,8 @@ const receivableAdjustment = record({
   role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
 });
 const readSettlementSource = record({
-  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
+  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
+  purchaseNumber: optional(nonempty), overpaidAmount: optional(amount),
   ...Object.fromEntries([
     'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
     'receivableNumber', 'number', 'purpose', 'reason', 'message',
@@ -272,7 +273,7 @@ export const tableSchemas = {
   taxReceipts: record({ ...cashDoc, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
   settlements: record({
     id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
-    savedBy: role, savedAt: timestamp, sourceIds: array(nonempty), unresolved: array(settlementSource),
+    savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
     options: record({
       taxDivisor: rate, taxMultiplier: decimal({ places: 6 }),
       includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),

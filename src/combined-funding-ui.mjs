@@ -47,7 +47,7 @@ export function fundingSection(kind, source = {}, { existing = false } = {}) {
   return `<section class="funding-section" data-funding-editor="${kind}" data-sale-id="${e(sale?.id)}"
     data-purchase-id="${e(purchase?.id)}" data-receivable-id="${e(receivable?.id)}"${existing ? ' data-existing-funding' : ''}>
     <h3>${headings[kind]}</h3><p class="muted">${help}</p>
-    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 客户原币未收 ${money(source.outstanding, receivable.currency)}</p>` : ''}
+    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 按核销口径，客户原币未收 ${money(source.outstanding, receivable.currency)}。登记前请先核对已有到账，避免重复登记。</p>` : ''}
     ${!existing ? '<p class="muted">用途尚未确认时，可留空并仅保存原始资金。</p>' : ''}
     <p class="approval-note" data-funding-notice role="status" hidden></p>
     <fieldset class="funding-editor-fields" data-funding-fields>
@@ -115,7 +115,7 @@ function receiptChoices(session, row, funds, data) {
     doc.currency === funds.currency && doc.customerId === funds.partyId).flatMap((doc) => {
     const balance = session.getReceivableFinancials(doc.id);
     if (!balance.outstandingAmount) return [];
-    return [[doc.id, doc.number + ' · 原币未收 ' + money(balance.outstandingAmount, doc.currency)]];
+    return [[doc.id, doc.number + ' · 原币未核销 ' + money(balance.outstandingAmount, doc.currency)]];
   });
   const add = row.querySelector('[data-action="add-funding-collection"]');
   add.disabled = !dueChoices.length;

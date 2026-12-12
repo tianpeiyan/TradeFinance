@@ -34,7 +34,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
   function extract(saleId, notify) {
     stash();
     const previous = reviews.get(saleId);
-    const preview = session.previewSettlement(saleId);
+    const preview = session.previewSettlement(saleId, { refreshSources: true });
     reviews.set(saleId, { preview, draft: previous?.draft });
     finish(notify, 'settlement/' + saleId, undefined, { focusId: 'settlement-current-sources' });
   }
@@ -115,7 +115,8 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
         openDialog('保存结算', cashForm('save-settlement', button.dataset.id, '保存结算',
           `<p class="d2-reference">本次核算 ${money(preview.result)}${preview.unresolved.length ? ' · 有未结事项，保存阶段性结果' : ''}</p>` +
           grid(inputField('结算编号', 'number', '', 'maxlength="80" autofocus', true) +
-            inputField('结算日期', 'date', today(), 'type="date"', true))));
+            inputField('结算日期', 'date', today(), 'type="date" aria-describedby="record-date-note"', true) +
+            '<p class="approval-note full-width" id="record-date-note">结算日期仅为记录日期，不截断纳入资金范围。请按提取的实际收付款日期核对。</p>')));
       },
       'add-settlement-adjustment'(button) {
         const items = button.form.querySelector('[data-settlement-adjustments]');

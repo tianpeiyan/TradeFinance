@@ -283,6 +283,18 @@ function checkSettlements(tables, allRecords, funds) {
       ...row.taxSources, ...row.obligations, ...row.unresolved]) {
       if (source.kind === 'shipment') reference(tables.shipments, source.sourceId, row.id + '.unresolved');
       if (source.kind === 'receivable-draft') reference(tables.receivables, source.sourceId, row.id + '.unresolved');
+      if (source.kind === 'authorization' || (source.kind === 'direct' && row.extractedAt)) {
+        const app = reference(tables.applications, source.sourceId, row.id + '.obligations');
+        const line = app.lines.find((entry) => entry.id === source.lineId);
+        const purchase = tables.purchases.get(line?.purchaseId);
+        assert(app.status === 'approved' && line?.saleId === row.saleId && app.number === source.number &&
+          app.currency === source.currency && app.purpose === source.purpose && centsOf(source.amount) <= line.amountCents &&
+          source.rate === Number(app.rateUnits) / Number(rateScale) &&
+          centsOf(source.cnyAmount) === toCnyCents(centsOf(source.amount), app.rateUnits) &&
+          (source.kind === 'direct' ? line.type === 'direct' && !source.purchaseId :
+            line.type === 'goods' && purchase && purchase.id === source.purchaseId && purchase.number === source.purchaseNumber),
+        row.id + '.obligations', '与批准明细、订单、采购或历史汇率不符');
+      }
       for (const key of ['sourceId', 'fundAllocationId', 'collectionId', 'receivableId', 'purchaseId', 'applicationId']) {
         if (!source[key]) continue;
         const linked = reference(allRecords, source[key], row.id + '.' + key);

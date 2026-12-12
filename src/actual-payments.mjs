@@ -6,6 +6,10 @@ import {
 import { checkPaymentIdentity } from './payment-identity.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
+export const collectionLabels = Object.freeze({
+  awaitingPayment: '待实付', uncollected: '待正式归集', partial: '部分归集',
+  collected: '已归集', notApplicable: '不适用', unassigned: '待分配', restricted: '仅老板可核对',
+});
 
 function exceptionalAllocationInput(input) {
   return {
@@ -79,6 +83,21 @@ export function createActualPayments({
   const records = () => [...payments.values()];
   const allAllocations = () => records().flatMap((record) => record.allocations);
   const allocations = () => allAllocations().filter(active);
+
+  // Collection follows the active order portions, independently of the
+  // remaining authorization. Company expenses never enter this denominator.
+  function collectionStatus(shares) {
+    const current = shares.filter(active);
+    if (!current.length) return 'unassigned';
+    const orders = current.filter((share) => share.saleId);
+    if (!orders.length) return 'notApplicable';
+    if (getRole() !== 'owner') return 'restricted';
+    const ids = new Set(orders.map(({ id }) => id));
+    const collected = sumCents([...collections.values()].filter((item) => active(item) && ids.has(item.fundAllocationId)),
+      (item) => item.amountCents);
+    if (!collected) return 'uncollected';
+    return collected === sumCents(orders, (item) => item.amountCents) ? 'collected' : 'partial';
+  }
 
   function read(id) {
     const payment = payments.get(id);
@@ -331,7 +350,7 @@ export function createActualPayments({
   }
 
   return {
-    read, records, allocations, allAllocations, addApprovedPayment, applicationRecords,
+    read, records, allocations, allAllocations, addApprovedPayment, applicationRecords, collectionStatus,
     usesParty: (id) => records().some((record) => record.payeeId === id || record.confirmedPayeeId === id),
     mutations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation, splitPaymentAllocation },
   };

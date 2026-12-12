@@ -76,6 +76,11 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     return actualPayments.allocations().some((item) => item.purchaseId === id);
   }
 
+  function touchApplication(...documents) {
+    const orderIds = documents.flatMap((doc) => doc?.lines.map((line) => line.saleId) ?? []);
+    for (const saleId of new Set(orderIds.filter(Boolean))) touchOrder(saleId);
+  }
+
   function save(documents, input, id, ready, fields) {
     const previous = id ? read(documents, id, '单据') : undefined;
     if (previous && !canEdit(previous)) throw new Error('仅申请人可以编辑草稿或已驳回单据。');
@@ -86,6 +91,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     };
     if (ready) submit(doc);
     documents.set(doc.id, doc);
+    if (documents === applications) touchApplication(previous, doc);
     if (documents === purchases && linkedPurchase(doc.id)) touchOrder(doc.saleId);
     return doc.id;
   }
@@ -129,6 +135,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
   function reject(documents, id, reason) {
     const doc = pendingDocument(documents, id);
     transition(doc, 'rejected', requiredText(reason, '请填写驳回原因。'));
+    if (documents === applications) touchApplication(doc);
     if (documents === purchases && linkedPurchase(id)) touchOrder(doc.saleId);
   }
 
@@ -137,7 +144,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const sale = readSale(input.saleId);
     if (getCustomer(input.supplierId)?.type !== 'supplier') throw new Error('请选择供应商。');
     const previous = purchases.get(id);
-    const currency = input.currency ?? previous?.currency ?? sale.currency;
+    const currency = input.currency ?? previous?.currency ?? 'CNY';
     if (previous && actualPayments.allAllocations().some((item) => item.purchaseId === id) &&
       (previous.saleId !== sale.id || previous.supplierId !== input.supplierId || previous.currency !== currency)) {
       throw new Error('采购合同已有实际付款关联，请保留原销售订单、供应商及币种。');
@@ -208,21 +215,23 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
   function purchaseAmounts(purchase, exceptId) {
     let requested = 0n;
     let occupied = 0n;
+    let authorized = 0n;
     for (const application of applications.values()) {
       if (application.id === exceptId || !['pending', 'approved'].includes(application.status)) continue;
       for (const line of balances(application)) {
         if (line.purchaseId !== purchase.id) continue;
         requested += line.amountCents;
         occupied += line.remaining;
+        if (application.status === 'approved') authorized += line.remaining;
       }
     }
     const paid = sumCents(actualPayments.allocations().filter((item) => item.purchaseId === purchase.id), (item) => item.amountCents);
-    return { requested, occupied, paid };
+    return { requested, occupied, paid, authorized };
   }
 
   function purchaseSnapshot(purchase) {
     const { amountCents, cnyCents, rateUnits, approvalException, ...fields } = purchase;
-    const { requested, occupied, paid } = purchaseAmounts(purchase);
+    const { requested, occupied, paid, authorized } = purchaseAmounts(purchase);
     return {
       ...fields, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits),
       saleStatus: readSale(purchase.saleId).status, currencyToken: purchaseCurrencyToken(purchase),
@@ -231,6 +240,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
       editable: canEdit(purchase), reviewable: reviewable(purchase),
       payableAmount: purchase.status === 'approved' ? toAmount(amountCents) : 0,
       requestedAmount: toAmount(requested), occupiedAmount: toAmount(occupied), paidAmount: toAmount(paid),
+      approvedRemainingAmount: toAmount(authorized),
       unpaidAmount: purchase.status === 'approved' ? toAmount(unpaidBalance(amountCents, paid)) : 0,
       overpaidAmount: toAmount(unpaidBalance(paid, amountCents)), overpayRisk: paid + occupied > amountCents,
     };
@@ -240,15 +250,20 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const { amountCents, rateUnits, ...fields } = application;
     const lineBalances = balances(application);
     const paid = sumCents(lineBalances, (line) => line.paid);
+    const shares = actualPayments.allocations().filter((item) => item.applicationId === application.id && item.saleId);
+    const collectionStatus = (lines, portions) => lines.every((line) => line.type === 'indirect')
+      ? 'notApplicable' : portions.length ? actualPayments.collectionStatus(portions) : 'awaitingPayment';
     return {
       ...fields, amount: toAmount(amountCents), rate: rateNumber(rateUnits),
       paidAmount: toAmount(paid), remainingAmount: toAmount(amountCents - paid),
+      collectionStatus: collectionStatus(lineBalances, shares),
       paymentStatus: paid === 0n ? 'unpaid' : paid === amountCents ? 'paid' : 'partial',
       editable: canEdit(application), reviewable: reviewable(application),
       history: copyHistory(application), attachments: [...application.attachments],
       cnyAmount: toAmount(toCnyCents(amountCents, rateUnits)),
       lines: lineBalances.map(({ amountCents, paid, remaining, ...line }) => ({
         ...line, amount: toAmount(amountCents), paidAmount: toAmount(paid), remainingAmount: toAmount(remaining),
+        collectionStatus: collectionStatus([line], shares.filter((item) => item.lineId === line.id)),
       })),
       records: actualPayments.applicationRecords(application.id),
     };
@@ -283,19 +298,23 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
       purchase.status === 'approved' && (!saleId || purchase.saleId === saleId)).map((purchase) => {
       const paid = purchaseAmounts(purchase).paid;
       const amountCents = unpaidBalance(purchase.amountCents, paid);
+      const excess = unpaidBalance(paid, purchase.amountCents);
       return {
         kind: 'goods', sourceId: purchase.id, number: purchase.number, saleId: purchase.saleId,
+        excess, excessCny: toCnyCents(excess, purchase.rateUnits),
         currency: purchase.currency, rateUnits: purchase.rateUnits,
         amountCents, cnyCents: toCnyCents(amountCents, purchase.rateUnits),
       };
     });
-    const direct = [...applications.values()].filter((application) => application.status === 'approved').flatMap((application) =>
-      balances(application).filter((line) => line.type === 'direct' && (!saleId || line.saleId === saleId)).map((line) => ({
-        kind: 'direct', sourceId: application.id, number: application.number, lineId: line.id, saleId: line.saleId,
+    const approvals = [...applications.values()].filter((application) => application.status === 'approved').flatMap((application) =>
+      balances(application).filter((line) => line.saleId && (!saleId || line.saleId === saleId)).map((line) => ({
+        kind: line.type === 'goods' ? 'authorization' : 'direct',
+        sourceId: application.id, number: application.number, lineId: line.id, saleId: line.saleId,
+        ...(line.purchaseId ? { purchaseId: line.purchaseId, purchaseNumber: purchases.get(line.purchaseId).number } : {}),
         purpose: application.purpose, currency: application.currency, rateUnits: application.rateUnits,
         amountCents: line.remaining, cnyCents: toCnyCents(line.remaining, application.rateUnits),
       })));
-    return [...goods, ...direct];
+    return [...goods, ...approvals];
   }
 
   return {
@@ -321,15 +340,22 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
       rejectPurchase: (id, reason) => reject(purchases, id, reason),
       createPaymentApplication: (input, { submit = false } = {}) => save(applications, input, undefined, submit, paymentFields),
       updatePaymentApplication: (id, input, { submit = false } = {}) => save(applications, input, id, submit, paymentFields),
-      submitPaymentApplication: (id) => submit(read(applications, id, '付款申请')),
+      submitPaymentApplication(id) {
+        const application = read(applications, id, '付款申请');
+        submit(application);
+        touchApplication(application);
+      },
       approvePaymentApplication(id) {
         const application = pendingDocument(applications, id);
-        const pending = orderObligations().filter((item) => item.kind === 'direct');
-        const added = sumCents(application.lines.filter((line) => line.type === 'direct'),
-          (line) => toCnyCents(line.amountCents, application.rateUnits));
-        withinRange(sumCents(pending, (item) => item.cnyCents) + added, '直接费用待付合计超出可统计范围。');
+        const pending = orderObligations();
+        for (const [type, kind, label] of [['direct', 'direct', '直接费用待付'], ['goods', 'authorization', '货款批准未执行']]) {
+          const added = sumCents(application.lines.filter((line) => line.type === type),
+            (line) => toCnyCents(line.amountCents, application.rateUnits));
+          const current = sumCents(pending.filter((item) => item.kind === kind), (item) => item.cnyCents);
+          withinRange(current + added, label + '合计超出可统计范围。');
+        }
         transition(application, 'approved');
-        for (const saleId of new Set(application.lines.map((line) => line.saleId).filter(Boolean))) touchOrder(saleId);
+        touchApplication(application);
       },
       rejectPaymentApplication: (id, reason) => reject(applications, id, reason),
       recordPayment,

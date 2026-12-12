@@ -221,6 +221,8 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     return {
       payableGoods: toAmount(purchasing.approvedPurchases(saleId)),
       unpaidGoods: toAmount(sumCents(documents.filter((item) => item.kind === 'goods'), (item) => item.cnyCents)),
+      overpaidGoods: toAmount(sumCents(documents.filter((item) => item.kind === 'goods'), (item) => item.excessCny)),
+      pendingGoodsPayments: toAmount(sumCents(documents.filter((item) => item.kind === 'authorization'), (item) => item.cnyCents)),
       pendingDirectPayments: toAmount(sumCents(documents.filter((item) => item.kind === 'direct'), (item) => item.cnyCents)),
       outstandingReceivablesCny: toAmount(sumCents(cash.outstandingReceivables(saleId), (item) => item.cnyCents)),
     };

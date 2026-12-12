@@ -5,8 +5,9 @@ import {
 } from './view-components.mjs';
 import { linkedPurchasing, workbenchPurchasing } from './purchasing-views.mjs';
 import { linkedShipping, workbenchShipping } from './shipping-views.mjs';
-import { cashMovements, cashSection, orderCashDetails, settlementLink, settlementStatus } from './cash-views.mjs';
+import { cashMovements, cashSection, orderCashDetails, settlementDisclosure, settlementLink, settlementStatus } from './cash-views.mjs';
 import { demoControls } from './demo-ui.mjs';
+import { financeTasks, orderReceivables } from './finance-views.mjs';
 
 export { escapeHtml, money } from './view-components.mjs';
 
@@ -128,7 +129,8 @@ export function workbench(session, customerName) {
     `<ul class="task-links">${changedOrders.map((sale) => `<li>${orderLink(sale)} <span>${e(customerName(sale.customerId))}</span>
       ${settlementLink(changes.get(sale.id))}</li>`).join('')}</ul>`) : '';
   const tasks = (pending.length ? panel('销售审批待办', '核对合同金额与附件后处理。',
-    pendingTable, `<span class="count">${pending.length} 笔待处理</span>`) : '') + purchasing + shipping + followUps;
+    pendingTable, `<span class="count">${pending.length} 笔待处理</span>`) : '') +
+    purchasing + financeTasks(session, sales, customerName) + shipping + followUps;
   const recent = sales.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   return heading('工作台', '处理待办和变动，从近期订单继续办理。', action('新建销售订单', 'new-sale', null, 'primary')) +
     `<div class="workbench-tasks">${tasks || '<div class="task-clear"><strong>暂无待办</strong><p>可查阅近期订单或建立新订单。</p></div>'}</div>` +
@@ -170,7 +172,8 @@ export function dashboard(session, customerName, filters, cashKind = '') {
       <td class="number">${money(finance.actualReceipts)}</td><td class="number">${money(finance.actualPayments)}</td>
       <td class="number">${money(finance.currentCashDifference)}</td>
       <td>${latest ? '<strong class="number">' + money(latest.result) + '</strong> ' + settlementStatus(latest) +
-        '<small class="cash-cell-note">' + settlementLink(latest) + '</small>' : '—'}</td></tr>`;
+        '<small class="cash-cell-note">' + settlementLink(latest) + ' · 第 ' + latest.version + ' 版</small>' +
+        '<small class="cash-cell-note">记录日期 ' + e(latest.date) + '</small>' + settlementDisclosure(latest) : '—'}</td></tr>`;
   });
   const dateFilters = `<form class="filters dashboard-filters" data-form="filter-dashboard">
     <label>资金起始日期<input name="from" type="date" value="${e(filters.from)}"></label>
@@ -194,7 +197,8 @@ export function dashboard(session, customerName, filters, cashKind = '') {
     </div>` + cashMovements(session, filters, cashKind) +
     cashSection(panel('当前待处理余额', '全量当前余额，以现有资金及业务关系计算。', `<div class="panel-body">${dataList([
       ['水单尚未分配', money(totals.unallocatedReceipts)], ['实付尚未分配', money(totals.unallocatedPayments)],
-      ['确认应收待核销（按结汇汇率折算）', money(totals.outstandingReceivablesCny)], ['已批准采购货款待付', money(totals.unpaidGoods)],
+      ['确认应收待核销（按结汇汇率折算）', money(totals.outstandingReceivablesCny)], ['采购合同未付', money(totals.unpaidGoods)],
+      ['货款批准未执行（不与合同未付相加）', money(totals.pendingGoodsPayments)], ['超合同已付（合同汇率）', money(totals.overpaidGoods)],
       ['已批准直接费用待付', money(totals.pendingDirectPayments)], ['有效采购合同', money(totals.payableGoods)],
     ])}</div>`)) +
     panel('订单全生命周期', '点击合同进入订单明细。当前收支差额、保存的结算版本各自列示。', table(
@@ -405,6 +409,7 @@ export function orderDetails(session, sale, customerName) {
       ${action(nextLabel, next, sale.id, 'primary')}
     </header>` + summary +
     `<div class="order-actions" aria-label="订单办理">${remaining.map(([label, key]) => action(label, key, sale.id, 'quiet')).join('')}</div>` +
+    (finance ? orderReceivables(session, sale.id) : '') +
     `<div class="order-sections"><div class="order-business">` +
     panel('合同信息', '合同与交付的业务依据。', `<div class="panel-body">${contractDetails(sale, customerName, false)}</div>`) +
     (sale.items.length ? panel('商品明细', '金额按合同币种列示。', saleItemDetails(sale)) : '') +
@@ -421,9 +426,10 @@ export function orderDetails(session, sale, customerName) {
         ['客户收款待归集', `<span data-testid="receipt-uncollected-amount" class="number">${money(finance.uncollectedReceipts)}</span>`],
         ['正式归集收款', money(finance.formalReceipts)],
         ['实付待归集', money(finance.uncollectedPayments)], ['正式归集实付', money(finance.formalPayments)],
-      ])}</div>`) + panel('本订单当前余额', '按历史汇率折算。原币未收可在对应结汇单查看。', `<div class="panel-body">${dataList([
+      ])}</div>`) + panel('本订单当前余额', '按各单据历史汇率折算。批准额度不与合同未付相加。', `<div class="panel-body">${dataList([
         ['待核销应收折合人民币', money(finance.outstandingReceivablesCny)],
-        ['采购货款待付', money(finance.unpaidGoods)], ['直接费用待付（含售后）', money(finance.pendingDirectPayments)],
+        ['采购合同未付', money(finance.unpaidGoods)], ['超合同已付（合同汇率）', money(finance.overpaidGoods)],
+        ['货款批准未执行', money(finance.pendingGoodsPayments)], ['直接费用批准未执行（含售后）', money(finance.pendingDirectPayments)],
       ])}</div>`) : '') +
     panel('审批记录', '查看提交和处理的历史记录。', `<div class="panel-body">${history(sale)}</div>`) +
     `</div></div>` + (finance ? orderCashDetails(session, sale.id) : '');

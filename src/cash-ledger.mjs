@@ -7,6 +7,7 @@ import {
 import { attachmentBytes, copyBusinessData } from './copy-business-data.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
+import { createFinanceTasks } from './finance-tasks.mjs';
 
 const cnyTotal = (items) => sumCents(items, (item) => item.cnyCents);
 const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type === type));
@@ -32,6 +33,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const available = active(share) ? cashBalance(share, current) : { amountCents: 0n, cnyCents: 0n };
     return {
       ...moneyFields(share), id, kind, sourceId, saleId, type, purchaseId, applicationId, lineId, payeeId, status,
+      ...(kind === 'payment' && active(share) ? { collectionStatus: actualPayments.collectionStatus([share]) } : {}),
       ...(share.customerId ? { customerId: share.customerId } : {}),
       ...(share.splitFromId ? { splitFromId: share.splitFromId } : {}),
       collectedAmount: toAmount(sumCents(current, (item) => item.amountCents)),
@@ -57,7 +59,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const { feeCents, feeCnyCents, ...fields } = record;
     return {
       ...fundSnapshot(fields), fee: toAmount(feeCents), feeCnyAmount: toAmount(feeCnyCents),
-      cashPayment: toAmount(record.cnyCents + feeCnyCents),
+      cashPayment: toAmount(record.cnyCents + feeCnyCents), collectionStatus: actualPayments.collectionStatus(record.allocations),
     };
   }
 
@@ -443,6 +445,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       createReceipt, claimReceipt, allocateReceipt, reverseReceiptAllocation, confirmCollections, reverseCollection, recordTaxReceipt,
     },
     operations: {
+      ...createFinanceTasks({ tables, requireOwner, readSale, shipping, receivableBalance,
+        fundAllocations, sourceLine, activeCollectionsFor, getCollectionCandidates }),
       // A caller retrying with freshly selected files can read them before
       // the synchronous command. A retry with the original File needs no I/O.
       async prepareSubmissionAttachments({ submissionId, attachments = [] }) {
