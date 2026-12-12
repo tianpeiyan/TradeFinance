@@ -1,0 +1,108 @@
+name: S3 independent delivery verification
+on:
+  push:
+    branches: ['review/s3-delivery-2026408']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify reviewed tree and install
+        run: |
+          git diff --exit-code 2026408b3250f22c56c8de36a552226357fcfbeb HEAD -- src acceptance package.json package-lock.json
+          npm ci
+      - name: Independent integer-cent checks and teaching state recovery
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {allocationSuggestion, collectionSuggestion} from './src/receipt-suggestions.mjs';
+          import {createSession} from './src/demo-acceptance-adapter.mjs';
+          let seed=17392, checks=0;
+          function n(max) { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed % max; }
+          const cents=x=>Math.round(Number(x||0)*100);
+          const sum=xs=>xs.reduce((a,b)=>a+b,0);
+          for(let k=0;k<3000;k++){
+            const available=n(1000000);
+            const limits=Array.from({length:4},()=>n(500000));
+            const rows=Array.from({length:1+n(5)},()=>({amount:n(300000)/100,collections:Array.from({length:1+n(5)},()=>({receivableId:String(n(4)),amount:n(100000)/100}))}));
+            for(const row of rows){
+              const expected=Math.max(0,available-sum(rows.map(x=>cents(x.amount)))+cents(row.amount));
+              const got=allocationSuggestion(available/100,rows,row);
+              assert.equal(cents(got),expected); checks++;
+              const old=row.amount; row.amount=got;
+              assert.equal(cents(allocationSuggestion(available/100,rows,row)),expected); checks++;
+              row.amount=old;
+              for(const entry of row.collections){
+                const totalRow=sum(row.collections.map(x=>cents(x.amount)));
+                const totalTarget=sum(rows.flatMap(x=>x.collections).filter(x=>x.receivableId===entry.receivableId).map(x=>cents(x.amount)));
+                const limit=limits[Number(entry.receivableId)];
+                const expected=Math.max(0,Math.min(cents(row.amount)-totalRow+cents(entry.amount),limit-totalTarget+cents(entry.amount)));
+                const suggested=collectionSuggestion(limit/100,rows,row,entry);
+                assert.equal(cents(suggested),expected); checks++;
+                const old=entry.amount; entry.amount=suggested;
+                assert.equal(cents(collectionSuggestion(limit/100,rows,row,entry)),expected); checks++;
+                entry.amount=old;
+              }
+            }
+          }
+          console.log('Independent integer-cent comparisons:',checks);
+          for(const [scenarioId,stage,received,paid,tax,results] of [
+            ['A','prepayment',30000,30000,0,[]],
+            ['A','receivable_ready',30000,30000,0,[]],
+            ['A','settled',98000,69000,6000,[35000]],
+            ['A','stale',98000,71000,6000,[35000]],
+            ['A','updated',98000,71000,6000,[35000,33000]],
+            ['B','ready',100000,51000,0,[]],
+            ['FX','settled',68200,0,0,[]],
+          ]){
+            const s=createSession();
+            const {settlementIds}=await s.loadTeachingScenario({scenarioId,stage});
+            const backup=await s.exportDemoState();
+            const r=createSession(); assert.equal((await r.importDemoState(backup)).restored,true);
+            const raw=JSON.stringify(backup);
+            const startup=createSession({storage:{getItem:()=>raw,setItem(){}}});
+            assert.equal(startup.demoSaveStatus.phase,'saved');
+            for(const v of [s,r,startup]){
+              const f=v.getFinancials();
+              assert.deepEqual([f.actualReceipts,f.actualPayments,f.actualTaxReceipts],[received,paid,tax]);
+              assert.deepEqual(settlementIds.map(id=>v.getSettlement(id).result),results);
+              assert.deepEqual((await v.exportDemoState()).state,backup.state);
+            }
+            console.log('PASS teaching',scenarioId,stage,received,paid,tax,JSON.stringify(results));
+          }
+          JS
+      - name: Run original S3 integration tests
+        run: node --test acceptance/integration/s3-registration.test.mjs
+      - name: Install browser
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Rerun S3 browser journeys
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs s3-registration.spec.cjs
+      - name: Archive small review evidence
+        if: always()
+        run: |
+          mkdir -p review-evidence
+          python3 - <<'PY'
+          import pathlib, shutil
+          for p in pathlib.Path('test-results').rglob('*'):
+              if p.is_file() and p.suffix in {'.png','.json'} and p.name != '.last-run.json':
+                  d=pathlib.Path('review-evidence')/p.relative_to('test-results')
+                  d.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,d)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s3-review-evidence
+          path: review-evidence/
+          retention-days: 7
+          if-no-files-found: warn
