@@ -602,7 +602,7 @@ document.addEventListener('change', (event) => {
     applyFilters(event.target.form);
     return;
   }
-  if (event.target.matches('[data-currency]')) {
+  if (event.target.matches('[data-currency]') && event.target.form.dataset.form !== 'save-purchase') {
     const rate = event.target.form.elements.rate;
     rate.readOnly = event.target.value === 'CNY';
     rate.value = rate.readOnly ? '1' : '';

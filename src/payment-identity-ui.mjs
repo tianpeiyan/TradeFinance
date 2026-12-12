@@ -9,24 +9,29 @@ export function paymentIdentityFields() {
     <fieldset class="sale-form-group full-width" data-payment-conflicts hidden>
       <legend>核对已有付款</legend>
       <ul data-payment-matches></ul>
-      <label class="check-label"><input type="checkbox" name="confirmDistinct" disabled>已核实为不同真实交易</label>
       <label>不同交易核实依据<textarea name="distinctReason" rows="2" maxlength="500" disabled></textarea></label>
     </fieldset>`;
 }
 
 export function showPaymentConflicts(form, error) {
-  if (!error.paymentMatches) return false;
+  const existingId = error.existingPaymentId ?? error.existingNumberId;
+  if (!error.paymentMatches && !existingId) return false;
   const fields = form.querySelector('[data-payment-conflicts]');
-  fields.querySelector('[data-payment-matches]').innerHTML = error.paymentMatches.map(({ id, number, explanation }) =>
-    `<li><a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a> ${e(explanation)}</li>`).join('');
+  const key = factKey(new FormData(form));
+  const checked = form.dataset.reviewedPaymentFacts === key ? new FormData(form).getAll('reviewedPaymentIds') : [];
+  const matches = fields.querySelector('[data-payment-matches]');
+  matches.innerHTML = existingId
+    ? `<li><a href="#/payments/${e(existingId)}" data-reopen-editor>查看已登记的原始资金</a></li>`
+    : error.paymentMatches.map(({ id, number, explanation }) =>
+      `<li><a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a> ${e(explanation)}
+        <label class="check-label"><input type="checkbox" name="reviewedPaymentIds" value="${e(id)}"
+          ${checked.includes(id) ? 'checked' : ''}>已核实与 ${e(number)} 为不同真实交易</label></li>`).join('');
   fields.hidden = false;
-  form.dataset.reviewedPaymentFacts = factKey(new FormData(form));
-  form.dataset.reviewedPaymentIds = error.paymentMatches.map(({ id }) => id).join(',');
-  form.elements.confirmDistinct.checked = false;
-  form.elements.confirmDistinct.disabled = false;
-  form.elements.distinctReason.disabled = false;
+  form.dataset.reviewedPaymentFacts = key;
+  form.elements.distinctReason.disabled = Boolean(existingId);
+  form.elements.distinctReason.closest('label').hidden = Boolean(existingId);
   const alert = form.querySelector('.form-error');
-  alert.textContent = '请核对已有记录。登记不同真实交易时请确认并提供依据。';
+  alert.textContent = existingId ? error.message : '请逐项核对已有记录。登记不同真实交易时请确认并提供依据。';
   alert.hidden = false;
   fields.querySelector('a').focus();
   return true;
@@ -34,7 +39,7 @@ export function showPaymentConflicts(form, error) {
 
 export function paymentReviewInput(form, data) {
   return {
-    confirmDistinct: data.has('confirmDistinct') && form.dataset.reviewedPaymentFacts === factKey(data),
-    reviewedPaymentIds: form.dataset.reviewedPaymentIds?.split(','),
+    confirmDistinct: data.has('reviewedPaymentIds') && form.dataset.reviewedPaymentFacts === factKey(data),
+    reviewedPaymentIds: data.getAll('reviewedPaymentIds'),
   };
 }

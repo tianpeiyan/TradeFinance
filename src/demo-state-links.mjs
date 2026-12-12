@@ -1,7 +1,6 @@
 import { decimalUnits, rateScale, roundRatio, safeLimit, sumCents, toCnyCents } from './money.mjs';
-import { normalizeBankText } from './cash-values.mjs';
+import { bankMatch, bankReferenceOf, normalizeBankText, reviewedAll } from './cash-values.mjs';
 import { invalid } from './demo-state-schema.mjs';
-import { paymentConflicts } from './payment-identity.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
 
 const active = (row) => row.status === 'active';
@@ -145,10 +144,19 @@ function checkReceivable(row, tables) {
   for (const [index, entry] of sourceHistory.entries()) {
     const path = row.id + '.sourceHistory[' + index + ']';
     assert(entry.role === 'owner' || entry.role === row.createdBy, path, '结汇来源复核人无权维护该草稿');
-    for (const snapshots of [entry.before, entry.after]) {
+    for (const side of ['before', 'after']) {
+      const snapshots = entry[side];
       assert(snapshots.length > 0, path, '结汇来源历史为空');
       unique(snapshots.map((source) => source.id), path);
       for (const source of snapshots) checkReceivableSource(row, source, tables, path, false);
+      const review = entry.currencyReview?.[side];
+      if (review) {
+        money(review, path + '.currencyReview.' + side);
+        assert(snapshots.every((source) => source.currency === review.currency) &&
+          review.adjustments.every((item) => item.amountCents !== 0n) &&
+          sumCents(snapshots, (source) => source.amountCents) + sumCents(review.adjustments, (item) => item.amountCents) === review.amountCents,
+        path, '换币核对金额与来源或调整不符');
+      }
     }
     if (index > 0) assert(sameSources(sourceHistory[index - 1].after, entry.before), path, '结汇来源历史前后不连续');
   }
@@ -209,48 +217,56 @@ function checkPaymentSplits(row) {
     row.id + '.allocations', '已拆分份额缺少后续分配');
 }
 
-function checkPaymentIdentities(payments) {
-  const rows = [...payments.values()].sort((a, b) => Number(a.id.slice(7)) - Number(b.id.slice(7)));
-  const byNumber = Map.groupBy(rows.filter((row) => row.number), (row) => row.number.toUpperCase());
-  unique(rows.map((row) => row.submissionId).filter(Boolean), '付款提交身份');
-  for (const [index, row] of rows.entries()) {
-    assert(!row.submissionAllocations || (row.submissionId && row.origin === 'exceptional'),
-      row.id + '.submissionAllocations', '组合补录缺少提交身份');
-    if (row.bankReference === undefined) {
-      assert(!row.submissionId && !row.distinctTransaction, row.id + '.bankReference', '付款识别资料不完整');
-      continue;
-    }
-    assert(row.number && byNumber.get(row.number.toUpperCase()).length === 1, row.id + '.number', '内部登记编号重复或缺失');
-    const earlier = rows.slice(0, index);
-    const related = row.distinctTransaction?.relatedPaymentIds ?? [];
-    if (row.distinctTransaction) {
-      unique(related, row.id + '.distinctTransaction');
-      assert(row.distinctTransaction.role === 'owner' && related.length &&
-        related.every((id) => earlier.some((record) => record.id === id)),
-      row.id + '.distinctTransaction', '核实依据缺少原实付流水');
-    }
-    // A later manual payee identification can change how an old unknown bank
-    // fact compares. Recheck matches whose payee was known at registration.
-    if (row.payeeId && row.account && row.bankReference) {
-      const stable = earlier.filter((record) => record.payeeId && record.account && (record.bankReference ?? record.reference));
-      const matches = paymentConflicts(stable, row);
-      assert(matches.every(({ id }) => related.includes(id)),
-        row.id + '.distinctTransaction', '同账户银行流水缺少不同交易的确认依据');
-    }
-  }
-}
-
-function checkReceiptIdentities(receipts) {
-  const rows = [...receipts.values()];
-  unique(rows.map((row) => row.submissionId).filter(Boolean), '收款提交身份');
+// Rebuild the candidate set as it was at registration, irrespective of table
+// order in the archive. IDs use the same increasing counter across cash types.
+function checkBankIdentities(records, outgoing) {
+  const sequence = (row) => Number(row.id.split('-')[1]);
+  const rows = records.sort((a, b) => sequence(a) - sequence(b));
+  const previous = new Set();
+  const index = new Map();
+  unique(rows.map((row) => row.submissionId).filter(Boolean), outgoing ? '付款提交身份' : '到账提交身份');
   for (const row of rows) {
-    assert(!row.submissionAllocations || row.submissionId, row.id + '.submissionAllocations', '组合收款缺少提交身份');
-  }
-  const byReference = Map.groupBy(rows.filter((row) => row.bankReference), (row) => normalizeBankText(row.bankReference));
-  for (const similar of byReference.values()) {
-    const accounts = similar.map((row) => normalizeBankText(row.account));
-    assert(similar.length === 1 || accounts.every(Boolean), similar[0].id + '.bankReference', '重复银行参考号缺少到账账户');
-    unique(accounts, '同一到账账户的银行参考号');
+    assert(!row.submissionAllocations || (row.submissionId && (!outgoing || row.origin === 'exceptional')),
+      row.id + '.submissionAllocations', '组合登记缺少提交身份');
+    if (outgoing && row.bankReference === undefined) {
+      assert(!row.identityVersion && !row.submissionId && !row.distinctTransaction,
+        row.id + '.bankReference', '付款识别资料不完整');
+    }
+    if (outgoing && row.bankReference !== undefined) {
+      assert(row.number.trim(), row.id + '.number', '内部登记编号缺失');
+    }
+    const ref = normalizeBankText(bankReferenceOf(row));
+    const keys = [row.date + '/' + row.currency + '/' + row.amountCents];
+    if (ref) keys.push('ref/' + ref);
+    const candidates = new Set();
+    for (const key of keys) {
+      if (!index.has(key)) index.set(key, []);
+      const bucket = index.get(key);
+      for (const other of bucket) candidates.add(other);
+      bucket.push(row);
+    }
+    const review = row.distinctTransaction;
+    const related = (outgoing ? review?.relatedPaymentIds : review?.relatedIncomeIds) ?? [];
+    if (review) {
+      unique(related, row.id + '.distinctTransaction');
+      assert(review.role === 'owner' && related.length && related.every((id) => previous.has(id)),
+        row.id + '.distinctTransaction', '核实依据缺少原资金流水');
+    }
+    const matches = [];
+    for (const other of candidates) {
+      const match = bankMatch(other, row);
+      if (match === 'same') {
+        assert(outgoing && related.includes(other.id), row.id + '.bankReference',
+          '同账户银行流水重复或缺少核实依据（' + other.number + '、' + row.number + '）');
+      }
+      if (match) matches.push(other.id);
+    }
+    // Pre-S1 records never collected evidence for incomplete incoming IDs.
+    // Keep their original cash and mark them for review in the UI.
+    if (row.identityVersion || (!outgoing && review)) {
+      assert(reviewedAll(related, matches), row.id + '.distinctTransaction', '疑似重复资金与逐项核实依据不符');
+    }
+    previous.add(row.id);
   }
 }
 
@@ -324,13 +340,15 @@ export function checkDemoLinks(tables, nextId) {
   for (const [table, prefix] of Object.entries(prefixes)) {
     for (const row of tables[table].values()) register(row, prefix);
   }
-  for (const table of [sales, purchases, applications, shipments, receivables, receipts, taxReceipts, settlements]) {
+  for (const table of [sales, purchases, applications, shipments, receivables, settlements]) {
     unique([...table.values()].map((row) => row.number.toUpperCase()), '单据编号');
   }
   unique([...customers.values()].map((row) => row.code.toUpperCase()).filter(Boolean), '客户代码');
-  unique([...payments.values()].filter((row) => row.origin === 'exceptional').map((row) => row.number.toUpperCase()), '补录付款流水号');
-  checkPaymentIdentities(payments);
-  checkReceiptIdentities(receipts);
+  for (const table of [receipts, taxReceipts, payments]) {
+    unique([...table.values()].filter((row) => row.number).map((row) => normalizeBankText(row.number)), '资金内部登记编号');
+  }
+  checkBankIdentities([...payments.values()], true);
+  checkBankIdentities([...receipts.values(), ...taxReceipts.values()], false);
   assert(orderRevisions.size === sales.size, 'orderRevisions', '订单来源版本数量不符');
   for (const row of sales.values()) {
     reference(orderRevisions, row.id, row.id + '.sourceRevision');

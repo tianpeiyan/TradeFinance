@@ -1,6 +1,6 @@
 import { roles } from './demo-session.mjs';
 import { centsInput, inputField, reasonField } from './cash-fields.mjs';
-import { cashBody, cashSection, native, recordLink, settlementStatus, settlementsTable, sourceLink } from './cash-views.mjs';
+import { bankStatus, cashBody, cashSection, incomeDetails, native, recordLink, settlementStatus, settlementsTable, sourceLink } from './cash-views.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import { action, contractAttachments, dataList, dateTime, e, heading, metric, money, orderLink, panel, table } from './view-components.mjs';
 
@@ -138,7 +138,7 @@ export function settlementReview(session, sale, { preview, lastTaxId, draft }) {
     ${action('登记实际退税', 'new-tax-receipt', sale.id)}
     <button type="button" class="button primary" data-action="review-save-settlement" data-id="${e(sale.id)}"${stale ? ' disabled' : ''}>保存结算</button>
   </div>`) + `<p class="cash-record-context">销售订单 ${orderLink(sale)}</p>` +
-    (stale ? `<p class="approval-note" role="status">${lastTax ? '已登记实际退税 ' + recordLink('settlement', lastTax.id, lastTax.number) + '。' : '相关来源已有变化。'}尚未保存的输入仍保留，请重新提取后核对并保存。</p>` : '') +
+    (stale ? `<p class="approval-note" role="status">${lastTax ? '已登记实际退税 ' + recordLink('settlement', lastTax.id, lastTax.number) + '。' + bankStatus(lastTax) : '相关来源已有变化。'}尚未保存的输入仍保留，请重新提取后核对并保存。</p>` : '') +
     (lostChoice ? '<p class="approval-note" role="status">部分原选份额已不再待归集。请核对新提取的纳入范围。</p>' : '') +
     `<div id="settlement-current-sources" tabindex="-1" data-settlement-summary>${settlementSummary(preview, { finance, stale })}</div>
     ${optionsForm(session, preview, draft, stale)}
@@ -178,7 +178,7 @@ export function taxReceiptDetails(session, doc) {
   const sale = session.getSale(doc.saleId);
   return back + heading('实际退税详情', doc.number, action('提取订单结算', 'refresh-settlement', sale.id, 'primary')) +
     panel('原始到账', '实际退税按到账日期计入公司资金。', cashBody(dataList([
-      ['退税流水号', e(doc.number)], ['销售订单', orderLink(sale)], ['实际到账日期', e(doc.date)], ['到账金额', native(doc)],
+      ...incomeDetails(session, doc), ['退税流水号', e(doc.number)], ['销售订单', orderLink(sale)], ['实际到账日期', e(doc.date)], ['到账金额', native(doc)],
       ['登记人', roles[doc.createdBy]], ['登记时间', dateTime(doc.createdAt)], ['备注', e(doc.notes || '—')],
     ]) + contractAttachments(doc)));
 }

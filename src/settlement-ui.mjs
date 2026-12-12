@@ -1,3 +1,4 @@
+import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './income-identity-ui.mjs';
 import { today } from './demo-session.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, selectField } from './cash-fields.mjs';
 import { setFieldRequired, validateForm } from './form-validation.mjs';
@@ -104,7 +105,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
             inputField('退税流水号', 'number', '', 'maxlength="80" autofocus', true) +
             inputField('到账金额', 'amount', '', centsInput, true) +
             inputField('实际到账日期', 'date', today(), 'type="date"', true) +
-            inputField('备注', 'notes', '', 'maxlength="500"') + fileField('退税到账凭证'),
+            incomeIdentityFields() + inputField('备注', 'notes', '', 'maxlength="500"') + fileField('退税到账凭证'),
           )));
       },
       'review-save-settlement'(button) {
@@ -136,12 +137,19 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     forms: {
       'extract-settlement'(_form, data) { extract(data.get('saleId'), '已提取当前订单来源。'); },
       'settlement-options'(form) { updatePreview(form); },
-      'new-tax-receipt'({ dataset }, data) {
+      'new-tax-receipt'(form, data) {
+        const { dataset } = form;
         const working = reviews.get(dataset.id);
-        const id = session.recordTaxReceipt({
-          ...Object.fromEntries(data), saleId: dataset.id, currency: 'CNY', rate: 1,
-          attachments: data.getAll('attachments').filter((file) => file.name),
-        });
+        let id;
+        try {
+          id = session.recordTaxReceipt({
+            ...Object.fromEntries(data), ...incomeReviewInput(form, data), saleId: dataset.id, currency: 'CNY', rate: 1,
+            attachments: data.getAll('attachments').filter((file) => file.name),
+          });
+        } catch (error) {
+          if (showIncomeConflicts(form, error)) return;
+          throw error;
+        }
         if (working) working.lastTaxId = id;
         finish('实际退税已登记。原核算输入已保留，请重新提取核对来源。', 'settlement/' + dataset.id);
       },

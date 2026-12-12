@@ -1,3 +1,4 @@
+import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './income-identity-ui.mjs';
 import { currencies, today } from './demo-session.mjs';
 import { setFieldRequired } from './form-validation.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
@@ -8,6 +9,7 @@ import {
 import { readDraftFields } from './ui-drafts.mjs';
 import { paymentIdentityFields, paymentReviewInput, showPaymentConflicts } from './payment-identity-ui.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
+import { paymentLineOptions, paymentPreview, previewPaymentLines, setPaymentLines } from './payment-line-ui.mjs';
 import { e, options, table } from './view-components.mjs';
 
 const grid = (html) => `<div class="form-grid">${html}</div>`;
@@ -28,22 +30,19 @@ const sourceFields = (source) => {
   const [page, focusId] = sourceReturn(source);
   return page ? `<input type="hidden" name="returnPage" value="${e(page)}"><input type="hidden" name="returnFocus" value="${e(focusId)}">` : '';
 };
-const submissionKey = () => crypto.randomUUID();
 const originalLink = (page, id, label) => `<a class="record-link" href="#/${page}/${e(id)}" data-reopen-editor>${e(label)}</a>`;
 
 function receiptForm(parties, source) {
   const { receivable, sale } = source;
   const doc = receivable ?? sale;
-  return cashForm('cash-receipt', sourceId(source), '保存收款', sourceFields(source) +
-    `<input type="hidden" name="submissionId" value="${e(submissionKey())}">` + grid(
+  return cashForm('cash-receipt', sourceId(source), '保存收款', sourceFields(source) + grid(
     inputField('水单编号', 'number', '', 'maxlength="80" autofocus', true) +
     selectField('客户', 'customerId', partyOptions(parties, '尚未确认客户'), sale?.customerId) +
     inputField('付款人名称', 'payerName', '', 'maxlength="120" placeholder="可填写银行回单上的付款人"', !sale) +
     reasonField('未确认原因', '', true, 'class="full-width" data-unknown-party') +
     inputField('到账金额', 'amount', '', centsInput, true) +
     inputField('实际到账日期', 'date', today(), 'type="date"', true) +
-    currencyFields(doc?.currency, doc?.rate) + inputField('到账账户', 'account', '', 'maxlength="150"') +
-    inputField('银行外部参考号', 'bankReference', '', 'maxlength="150"') + fileField('水单附件'),
+    currencyFields(doc?.currency, doc?.rate) + incomeIdentityFields() + fileField('水单附件'),
   ) + fundingSection('receipt', source));
 }
 
@@ -115,8 +114,9 @@ function associationForm(session, record, share) {
       (knownPayee ? '' : selectField('核实往来对象', 'payeeId',
         partyOptions(session.listCustomers(), '暂不补充往来对象'), '')) +
       selectField('采购合同', 'purchaseId', [], share?.purchaseId, false, '', 'data-association-purchase') +
-      selectField('付款申请明细', 'applicationLine', [], '', false, '', 'data-association-application') +
       (share ? '' : inputField('分配金额', 'amount', '', centsInput + ` max="${record.unallocatedAmount}"`, true)) +
+      selectField('付款申请明细', 'applicationLine', [], '', false, '', 'data-association-application') +
+      paymentPreview(share?.amount) +
       reasonField('关联说明'),
     ));
 }
@@ -146,12 +146,11 @@ function refreshAssociation(form, session) {
     share?.purchaseId || purchaseId.value);
   purchaseId.closest('[data-association-purchase]').hidden = !goods;
   purchaseId.disabled = !goods || Boolean(share?.purchaseId);
-  const lines = payee && type.value ? session.listPaymentApplications().filter((doc) =>
-    doc.status === 'approved' && doc.payeeId === payee && doc.currency === record.currency).flatMap((doc) => doc.lines
-    .filter((line) => line.type === type.value && line.saleId === sale && line.remainingAmount > 0 &&
-      (!purchaseId.value || line.purchaseId === purchaseId.value) && (!share || line.remainingAmount >= share.amount))
-    .map((line) => [doc.id + '/' + line.id, doc.number + ' · ' + doc.purpose + ' · 可付 ' + native(doc, line.remainingAmount)])) : [];
-  setChoices(applicationLine, choose('稍后补充付款申请', lines), applicationLine.value);
+  const lines = paymentLineOptions(session, {
+    payee, currency: record.currency, type: type.value, saleId: sale, contracts, purchaseId: purchaseId.value, minimum: share?.amount,
+  });
+  setPaymentLines(applicationLine, '稍后补充付款申请', lines);
+  applicationLine.closest('[data-association-application]').classList.add('full-width');
   const notice = form.querySelector('[data-association-scope]');
   notice.textContent = (previousPurchase && !purchaseId.value) || (previousLine && !applicationLine.value)
     ? '旧采购合同或付款申请已不符合当前往来对象、订单或付款性质，请重新核对关联。'
@@ -164,23 +163,21 @@ function splitChoices(session, record, share, requestedPayee) {
   const payee = record.payeeId || record.confirmedPayeeId || requestedPayee;
   const purchases = share.type === 'goods' ? session.listPurchases().filter((doc) =>
     doc.saleId === share.saleId && doc.supplierId === payee && doc.currency === record.currency) : [];
-  const lines = session.listPaymentApplications().filter((doc) =>
-    doc.status === 'approved' && doc.payeeId === payee && doc.currency === record.currency).flatMap((doc) => doc.lines
-    .filter((line) => line.saleId === share.saleId && line.type === share.type &&
-      (line.remainingAmount > 0 || (doc.id === share.applicationId && line.id === share.lineId)))
-    .map((line) => [doc.id + '/' + line.id, doc.number + ' · ' + (purchases.find(({ id }) => id === line.purchaseId)?.number || doc.purpose)]));
   return {
-    lines: choose('暂不关联申请', lines),
+    lines: paymentLineOptions(session, {
+      payee, currency: record.currency, type: share.type, saleId: share.saleId, contracts: purchases, release: share,
+    }),
     purchases: choose('按申请明细或沿用原采购', purchases.map((doc) => [doc.id, doc.number])),
   };
 }
 
 function splitRow(share, choices) {
   return `<div data-split-row data-draft-row class="form-grid">
-    <label>付款申请明细<select name="applicationLine">${options(choices.lines, '')}</select></label>
+    <label class="full-width">付款申请明细<select name="applicationLine"><option value="">暂不关联申请</option>${choices.lines}</select></label>
     ${share.type === 'goods' ? `<label>采购合同<select name="purchaseId">${options(choices.purchases, '')}</select></label>` : ''}
     ${inputField('分配金额', 'amount', '', centsInput + ` max="${share.amount}"`, true)}
     <div><button type="button" class="button quiet" data-action="remove-payment-split-row">移除份额</button></div>
+    ${paymentPreview()}
   </div>`;
 }
 
@@ -195,7 +192,7 @@ function splitPaymentForm(session, record, share) {
   const choices = splitChoices(session, record, share);
   const knownPayee = record.payeeId || record.confirmedPayeeId;
   return cashForm('split-payment-allocation', record.id, '确认拆分', `
-    <p class="d2-reference">现有份额 ${native(share)}。新份额合计须与现有份额一致，保留原付款及修改依据。</p>
+    <p class="d2-reference">现有份额 ${native(share)}。新份额合计须与现有份额一致，保留原付款及修改依据。可付额包含本次释放的原份额，同明细合并预览余额。</p>
     <input type="hidden" name="shareId" value="${e(share.id)}">
     ${knownPayee ? '' : selectField('核实往来对象', 'payeeId', partyOptions(session.listCustomers(), '暂不补充往来对象'), '')}
     <div data-split-rows>${splitRow(share, choices)}${splitRow(share, choices)}</div>
@@ -321,7 +318,7 @@ export function createCashUi(session, { openDialog, finish }) {
       for (const row of form.querySelectorAll('[data-split-row]')) {
         const application = row.querySelector('[name="applicationLine"]');
         const purchase = row.querySelector('[name="purchaseId"]');
-        setChoices(application, choices.lines, application.value);
+        setPaymentLines(application, '暂不关联申请', choices.lines);
         if (purchase) setChoices(purchase, choices.purchases, purchase.value);
       }
     }
@@ -330,6 +327,7 @@ export function createCashUi(session, { openDialog, finish }) {
       amount.readOnly = !control.checked;
       setFieldRequired(amount, control.checked);
     }
+    if (['actual-payment-association', 'split-payment-allocation'].includes(form?.dataset.form)) previewPaymentLines(form, control);
     if (form) refreshFunding(form, control, session);
   }
 
@@ -338,6 +336,7 @@ export function createCashUi(session, { openDialog, finish }) {
     input(control) {
       if (control.form && (control.name === 'amount' || control.hasAttribute('data-funding-field'))) {
         refreshFunding(control.form, control, session);
+        if (control.name === 'amount') previewPaymentLines(control.form);
       }
     },
     actions: {
@@ -370,6 +369,7 @@ export function createCashUi(session, { openDialog, finish }) {
             const list = form.querySelector('[data-split-rows]');
             list.innerHTML = rows.map(() => splitRow(share, choices)).join('');
             [...list.children].forEach((row, i) => fill(row, rows[i]));
+            previewPaymentLines(form);
           },
         });
       },
@@ -385,6 +385,7 @@ export function createCashUi(session, { openDialog, finish }) {
         const form = button.form;
         if (form.querySelectorAll('[data-split-row]').length <= 1) return;
         button.closest('[data-split-row]').remove();
+        previewPaymentLines(form);
         form.querySelector('[data-action="add-payment-split-row"]').focus();
       },
       'review-cash-collections'({ dataset }) {
@@ -421,8 +422,9 @@ export function createCashUi(session, { openDialog, finish }) {
         const allocations = fundingInput(form);
         let id;
         try {
-          id = session.createReceipt({ ...formatInput(data), allocations });
+          id = session.createReceipt({ ...formatInput(data), ...incomeReviewInput(form, data), allocations });
         } catch (error) {
+          if (showIncomeConflicts(form, error)) return;
           showFundingError(form, error);
           return;
         }

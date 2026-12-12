@@ -6,7 +6,29 @@ import { copyBusinessData } from './copy-business-data.mjs';
 
 export const copyAttachments = (record) => copyBusinessData(Array.from(record.attachments ?? []));
 export const rateNumber = (units) => Number(units) / Number(rateScale);
-export const normalizeBankText = (value) => clean(value).normalize('NFKC').toUpperCase();
+// Keep the original bank text on the voucher. Only comparison keys are folded.
+export const bankText = (value) => normalizeBankText(value) ? String(value) : '';
+export const normalizeBankText = (value) => String(value ?? '').normalize('NFKC')
+  .replace(/^[\s\p{White_Space}]+|[\s\p{White_Space}]+$/gu, '').toUpperCase();
+export const normalizeAccount = (value) => normalizeBankText(value).replace(/[\s\p{White_Space}]/gu, '');
+export const bankReferenceOf = (row) => row.bankReference ?? (row.origin === 'approved' ? row.reference : '');
+export const completeBankId = (row) => Boolean(normalizeAccount(row.account) && normalizeBankText(bankReferenceOf(row)));
+
+export function bankMatch(first, second) {
+  const a = normalizeAccount(first.account);
+  const b = normalizeAccount(second.account);
+  const x = normalizeBankText(bankReferenceOf(first));
+  const y = normalizeBankText(bankReferenceOf(second));
+  if ((a && b && a !== b) || (x && y && x !== y)) return '';
+  if (a && b && x && y) return 'same';
+  if ((x && y) || (first.date === second.date && first.currency === second.currency &&
+      first.amountCents === second.amountCents)) return 'possible';
+  return '';
+}
+
+export function reviewedAll(reviewed, ids) {
+  return Array.isArray(reviewed) && reviewed.length === ids.length && ids.every((id) => reviewed.includes(id));
+}
 
 export function fundingRow(fieldPath, label, apply) {
   try {
@@ -31,10 +53,16 @@ export function fundingSubmission(rows) {
   return rows.length ? JSON.stringify(rows, (_key, value) => typeof value === 'bigint' ? value.toString() : value) : '';
 }
 
-export function cashNumber(input, records, label) {
+export function bankNumber(input, label) {
+  if (!normalizeBankText(input)) throw new Error('请填写' + label + '。');
+  return String(input);
+}
+
+export function cashNumber(input, records, label, key = (value) => value.toUpperCase()) {
   const number = requiredText(input, '请填写' + label + '。');
-  if ([...records].some((record) => record.number.toUpperCase() === number.toUpperCase())) {
-    throw new Error(label + '已存在。');
+  const match = [...records].find((record) => key(record.number) === key(number));
+  if (match) {
+    throw Object.assign(new Error(label + '已存在。请核对已有记录 ' + match.number + '。'), { existingNumberId: match.id });
   }
   return number;
 }

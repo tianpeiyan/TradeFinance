@@ -1,7 +1,8 @@
+import { checkIncomeIdentity, incomeBankFacts } from './income-identity.mjs';
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import {
-  active, activity, cashBalance, cashFields, cashNumber, cashSlice, dateRange, fundingRow, fundingRows,
-  fundingSubmission, moneyFields, normalizeBankText,
+  active, activity, bankNumber, cashBalance, cashFields, cashSlice, dateRange, fundingRow, fundingRows,
+  fundingSubmission, moneyFields,
 } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 import { paymentDisplayNumber } from './payment-identity.mjs';
@@ -84,50 +85,24 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     })),
   });
 
-  function checkReceiptIdentity(proposed, signature) {
-    const known = proposed.submissionId && [...receipts.values()].find((row) => row.submissionId === proposed.submissionId);
-    if (known) {
-      const sameFacts = ['number', 'date', 'currency', 'amountCents', 'rateUnits', 'payerName'].every((key) => known[key] === proposed[key]) &&
-        (known.claim ? '' : known.customerId) === proposed.customerId &&
-        normalizeBankText(known.account) === normalizeBankText(proposed.account) &&
-        normalizeBankText(known.bankReference) === normalizeBankText(proposed.bankReference);
-      if (sameFacts && (known.submissionAllocations ?? '') === signature) return known.id;
-      throw Object.assign(new Error('同一提交身份的到账资料或分配已变更，请查看原水单。'), { existingReceiptId: known.id });
-    }
-    const reference = normalizeBankText(proposed.bankReference);
-    const account = normalizeBankText(proposed.account);
-    const match = reference && [...receipts.values()].find((row) => {
-      const previousAccount = normalizeBankText(row.account);
-      return reference === normalizeBankText(row.bankReference) && (!account || !previousAccount || account === previousAccount);
-    });
-    if (match) {
-      throw Object.assign(new Error('该银行参考号已有到账水单 ' + match.number + '，请核对账户和流水，再复用已有款项。'), {
-        existingReceiptId: match.id, fieldPath: ['bankReference'],
-      });
-    }
-  }
-
   function createReceipt(input) {
     requireOwner();
-    const number = requiredText(input.number, '请填写水单编号。');
+    const number = bankNumber(input.number, '水单编号');
     const customerId = clean(input.customerId);
     const customer = customerId ? getCustomer(customerId) : null;
     if (customerId && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
     const payerName = requiredText(clean(input.payerName) || customer?.name, '请填写付款人名称。');
     const reason = customer ? clean(input.reason) : requiredText(input.reason, '请填写尚未确认客户的原因。');
     const fields = cashFields(input, '到账金额', '实际到账日期');
-    const submissionId = clean(input.submissionId);
-    const bankReference = clean(input.bankReference);
     const record = {
-      ...fields, number, customerId, payerName, reason, account: clean(input.account), allocations: [],
-      ...(bankReference ? { bankReference } : {}), ...(submissionId ? { submissionId } : {}),
+      ...fields, ...incomeBankFacts(input), number, customerId, payerName, reason, allocations: [],
       createdBy: getRole(), createdAt: new Date().toISOString(),
     };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '订单分配', receiptAllocationInput);
-    const signature = submissionId ? fundingSubmission(requested) : '';
-    const existingId = checkReceiptIdentity(record, signature);
+    if (record.submissionId && requested.length) record.submissionAllocations = fundingSubmission(requested);
+    const { existingId, distinctTransaction } = checkIncomeIdentity(tables, record, input, getRole, requested);
     if (existingId) return existingId;
-    cashNumber(number, receipts.values(), '水单编号');
+    if (distinctTransaction) record.distinctTransaction = distinctTransaction;
     checkIncomeRange(fields.cnyCents);
     if (requested.length && !customerId) throw Object.assign(new Error('请先确认水单客户再同时办理订单分配。'), { fieldPath: ['customerId'] });
     const shares = [];
@@ -142,7 +117,6 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     }
     // All range and relationship checks finished before assigning IDs or writing anything.
     record.id = nextId('receipt');
-    if (signature) record.submissionAllocations = signature;
     receipts.set(record.id, record);
     storeReceiptShares(record, shares, pendingCollections);
     return record.id;
@@ -357,15 +331,16 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   function recordTaxReceipt(input) {
     requireOwner();
     const sale = readSale(input.saleId);
-    const number = cashNumber(input.number, taxReceipts.values(), '退税流水号');
+    const number = bankNumber(input.number, '退税流水号');
     const fields = cashFields(input, '到账金额', '实际到账日期');
     if (fields.currency !== 'CNY') throw new Error('实际退税暂按人民币登记。');
+    const record = { ...fields, ...incomeBankFacts(input), saleId: sale.id, number, notes: clean(input.notes) };
+    const { existingId, distinctTransaction } = checkIncomeIdentity(tables, record, input, getRole);
+    if (existingId) return existingId;
+    if (distinctTransaction) record.distinctTransaction = distinctTransaction;
     checkIncomeRange(fields.cnyCents);
     const id = nextId('tax');
-    taxReceipts.set(id, {
-      ...fields, saleId: sale.id, number, id, notes: clean(input.notes),
-      createdBy: getRole(), createdAt: new Date().toISOString(),
-    });
+    taxReceipts.set(id, { ...record, id, createdBy: getRole(), createdAt: new Date().toISOString() });
     touchOrder(sale.id);
     return id;
   }

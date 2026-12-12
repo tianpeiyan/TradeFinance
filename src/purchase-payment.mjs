@@ -10,6 +10,8 @@ export const paymentStatuses = Object.freeze({ unpaid: '未付', partial: '部�
 export const unapprovedSaleMessage = '关联销售订单尚未通过审批';
 const unpaidBalance = (amount, paid) => amount > paid ? amount - paid : 0n;
 const copyHistory = (doc) => doc.history.map((entry) => ({ ...entry }));
+const purchaseCurrencyToken = (doc) => JSON.stringify([doc.id, doc.saleId, doc.supplierId, doc.currency,
+  String(doc.rateUnits), String(doc.amountCents), doc.depositBasis, doc.depositRate, doc.depositAmount]);
 
 function numberFor(input, documents, id, label) {
   const number = requiredText(input, '请填写' + label + '。');
@@ -134,13 +136,21 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const number = numberFor(input.number, purchases, id, '采购合同编号');
     const sale = readSale(input.saleId);
     if (getCustomer(input.supplierId)?.type !== 'supplier') throw new Error('请选择供应商。');
-    const currency = input.currency ?? sale.currency;
     const previous = purchases.get(id);
+    const currency = input.currency ?? previous?.currency ?? sale.currency;
     if (previous && actualPayments.allAllocations().some((item) => item.purchaseId === id) &&
       (previous.saleId !== sale.id || previous.supplierId !== input.supplierId || previous.currency !== currency)) {
       throw new Error('采购合同已有实际付款关联，请保留原销售订单、供应商及币种。');
     }
-    const rateUnits = exchangeRate(currency, input.rate);
+    const changedCurrency = previous && previous.currency !== currency;
+    if (previous && (changedCurrency || input.expectedCurrencyToken != null) &&
+        input.expectedCurrencyToken !== purchaseCurrencyToken(previous)) {
+      throw new Error('请先读取最新采购合同并核对币种、汇率、合同金额和定金。');
+    }
+    if (changedCurrency && (input.currencyReviewed !== true || !clean(input.rate) || !clean(input.amount))) {
+      throw new Error('采购币种已变化，请明确填写新币种金额、汇率并确认已核对定金。');
+    }
+    const rateUnits = exchangeRate(currency, input.rate ?? (previous && rateNumber(previous.rateUnits)));
     const amountCents = decimalUnits(input.amount, 2, '采购合同金额');
     const cnyCents = withinRange(toCnyCents(amountCents, rateUnits), '采购合同折算金额超出可录入范围。');
     return {
@@ -215,7 +225,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const { requested, occupied, paid } = purchaseAmounts(purchase);
     return {
       ...fields, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits),
-      saleStatus: readSale(purchase.saleId).status,
+      saleStatus: readSale(purchase.saleId).status, currencyToken: purchaseCurrencyToken(purchase),
       approvalException: approvalException ? { ...approvalException } : null,
       attachments: [...purchase.attachments], history: copyHistory(purchase),
       editable: canEdit(purchase), reviewable: reviewable(purchase),

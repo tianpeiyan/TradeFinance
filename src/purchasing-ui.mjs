@@ -1,6 +1,7 @@
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { setFieldRequired, showFieldError } from './form-validation.mjs';
 import { paymentReviewInput, showPaymentConflicts } from './payment-identity-ui.mjs';
+import { balanceAfter } from './payment-line-ui.mjs';
 import { purchaseDeposit } from './purchase-payment.mjs';
 import { readDraftFields } from './ui-drafts.mjs';
 import { playMotion } from './ui-motion.mjs';
@@ -46,6 +47,36 @@ function updateDeposit(form) {
   }
 }
 
+// Track the units behind the values separately from the currently selected sale.
+const purchaseEditors = new WeakMap();
+const purchaseMoneyFields = ['currency', 'rate', 'amount', 'depositAmount', 'depositRate'];
+
+function showPurchaseReview(form, editor) {
+  const review = form.querySelector('[data-currency-review]');
+  const check = form.elements.currencyReviewed;
+  review.hidden = check.disabled = !editor.comparisons.length;
+  check.required = !check.disabled;
+  check.checked = false;
+  review.querySelector('[data-previous-amounts]').textContent = editor.comparisons.join('。');
+}
+
+function changePurchaseCurrency(form, editor) {
+  const { currency, rate, amount, depositAmount } = form.elements;
+  if (editor.currency === currency.value) return;
+  if (form.dataset.id || amount.value || depositAmount.value || editor.comparisons.length) {
+    const previous = '原 ' + editor.currency + ' 合同金额 ' + (amount.value || '未填') +
+      ' · 汇率 ' + (rate.value || '未填') + ' · 定金 ' + (depositAmount.value || '未填');
+    // A user may clear the old amount before selecting the new currency.
+    const saved = form.dataset.id && '原 ' + editor.currency + ' 合同金额 ' + amount.defaultValue +
+      ' · 汇率 ' + rate.defaultValue + ' · 定金 ' + (depositAmount.defaultValue || '未填');
+    editor.comparisons = [...new Set([editor.comparisons[0] || saved || previous, previous])];
+    showPurchaseReview(form, editor);
+  }
+  editor.currency = currency.value;
+  rate.readOnly = currency.value === 'CNY';
+  rate.value = rate.readOnly ? '1' : '';
+}
+
 function updatePaymentTotal(form) {
   const total = form.querySelector('[data-payment-total]');
   const lines = paymentLines(form).filter((line) => line.amount);
@@ -70,6 +101,25 @@ function showLineSource(row) {
   row.querySelector('[data-payment-line-scope]').textContent = paymentScopeText(type);
 }
 
+function previewApprovedLines(form) {
+  const fieldset = form.querySelector('[data-manual-allocation]');
+  const summary = form.querySelector('[data-approved-preview]');
+  summary.hidden = !fieldset.hidden;
+  const inputs = [...fieldset.querySelectorAll('[data-allocation]')];
+  const targets = (fieldset.hidden ? summary : fieldset).querySelectorAll('strong');
+  const amount = form.elements.amount;
+  for (const [index, input] of inputs.entries()) {
+    const value = !fieldset.hidden ? input.value : inputs.length === 1 ? amount.value
+      : amount.value && amount.valueAsNumber === Number(amount.max) ? input.max : '';
+    try {
+      targets[index].textContent = value ? balanceAfter(decimalUnits(input.max, 2, '明细剩余'),
+        decimalUnits(value, 2, '分配金额', { allowZero: true }), fieldset.dataset.currencyCode) : '';
+    } catch {
+      targets[index].textContent = '请核对分配金额';
+    }
+  }
+}
+
 function updateSuggestedAllocations(form) {
   const fieldset = form.querySelector('[data-manual-allocation]');
   const inputs = Array.from(fieldset.querySelectorAll('[data-allocation]'));
@@ -91,6 +141,7 @@ function updateSuggestedAllocations(form) {
     input.value = toAmount(suggested);
     rest -= suggested;
   }
+  previewApprovedLines(form);
 }
 
 export function createPurchasingUi(session, { openDialog, finish }) {
@@ -100,10 +151,29 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     const context = purchasingContext(session);
     const sale = saleId ? session.getSale(saleId) : null;
     openDialog(id ? '编辑采购合同' : '新增采购合同', purchaseForm(context, doc, sale), {
+      initialize(form) {
+        if (form) purchaseEditors.set(form, {
+          currency: form.elements.currency.value, manual: Boolean(id), comparisons: [], token: doc.currencyToken,
+        });
+      },
+      captureDraft: (form) => purchaseEditors.get(form),
       onDraftField(field) {
         if (field.name === 'depositBasis') updateDeposit(field.form);
       },
-      restoreDraft(form) {
+      restoreDraft(form, saved, fill, warn) {
+        const editor = purchaseEditors.get(form);
+        if (saved.token !== editor.token) {
+          for (const key of ['currency', 'rate', 'amount', 'depositBasis', 'depositRate', 'depositAmount']) {
+            form.elements[key].value = doc[key] ?? '';
+          }
+          form.elements.rate.readOnly = doc.currency === 'CNY';
+          warn('采购依据已变化，金额和汇率以最新合同为准，请重新核对。');
+        } else {
+          editor.currency = form.elements.currency.value;
+          editor.manual = true;
+          editor.comparisons = saved.comparisons;
+          showPurchaseReview(form, editor);
+        }
         const order = context.sales.get(form.elements.saleId.value);
         form.querySelector('[data-testid="purchase-upstream-status"]').innerHTML = purchaseSaleStatus(order?.status);
         updateDeposit(form);
@@ -196,6 +266,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
               const changed = allocations.size !== current.size ||
                 [...allocations].some(([key, entry]) => !current.has(key) || current.get(key).max !== entry.max);
               if (!section.hidden) fill(section, allocations);
+              previewApprovedLines(form);
               if (changed) {
                 form.elements.allocationConfirmed.checked = false;
                 warn('付款明细可付余额已变化，请重新核对本次分配。');
@@ -229,17 +300,21 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     change(target) {
       const form = target.form;
       if (form?.dataset.form === 'save-purchase') {
+        const editor = purchaseEditors.get(form);
+        if (purchaseMoneyFields.includes(target.name)) editor.manual = true;
+        if (target.name === 'currency') changePurchaseCurrency(form, editor);
         if (target.name === 'depositBasis') updateDeposit(form);
         if (target.name === 'saleId') {
           const sale = target.value ? session.getSale(target.value) : null;
           form.querySelector('[data-testid="purchase-upstream-status"]').innerHTML = purchaseSaleStatus(sale?.status);
-          if (sale) {
+          const note = form.querySelector('[data-purchase-upstream-notice]');
+          if (sale && !editor.manual) {
+            editor.currency = sale.currency;
             form.elements.currency.value = sale.currency;
             form.elements.rate.value = sale.rate;
             form.elements.rate.readOnly = sale.currency === 'CNY';
-            const note = form.querySelector('[data-purchase-upstream-notice]');
-            if (note) note.textContent = '币种及汇率已带入本销售订单的值，请核对采购合同中的约定。';
-          }
+            note.textContent = '币种及汇率已带入本销售订单的值，请核对采购合同中的约定。';
+          } else note.textContent = sale ? '已保留采购币种、汇率和金额，请按供应商合同核对。' : '';
         }
       }
       if (form?.dataset.form !== 'save-payment') return;
@@ -253,13 +328,20 @@ export function createPurchasingUi(session, { openDialog, finish }) {
 
     input(target) {
       const form = target.form;
-      if (form?.dataset.form === 'save-purchase' && ['amount', 'depositRate', 'depositAmount'].includes(target.name)) {
-        updateDeposit(form);
+      if (form?.dataset.form === 'save-purchase') {
+        if (purchaseMoneyFields.includes(target.name)) purchaseEditors.get(form).manual = true;
+        if (purchaseMoneyFields.includes(target.name) || ['depositBasis', 'saleId', 'supplierId'].includes(target.name)) {
+          form.elements.currencyReviewed.checked = false;
+        }
+        if (['amount', 'depositRate', 'depositAmount'].includes(target.name)) updateDeposit(form);
       }
       if (form?.dataset.form === 'save-payment' && target.matches('[data-line-amount]')) updatePaymentTotal(form);
       if (form?.dataset.form === 'record-payment') {
         if (target.name === 'amount') updateSuggestedAllocations(form);
-        if (target.matches('[data-allocation]')) form.elements.allocationConfirmed.checked = false;
+        if (target.matches('[data-allocation]')) {
+          form.elements.allocationConfirmed.checked = false;
+          previewApprovedLines(form);
+        }
       }
     },
 
@@ -273,6 +355,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
         const previous = id ? session.getPurchase(id) : undefined;
         const input = {
           ...Object.fromEntries(data), invoiceRequired: form.elements.invoiceRequired.checked,
+          currencyReviewed: form.elements.currencyReviewed.checked, expectedCurrencyToken: purchaseEditors.get(form).token,
           attachments: filesFor(form, data, previous),
         };
         const submit = intent === 'submit';
