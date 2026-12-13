@@ -387,11 +387,6 @@ export function fundingActions(session) {
       const saleId=form.elements.order.value;
       const receivableId=form.elements.due.value;
       setSplit(form,true);
-      if(!form.querySelector('[data-reselect-notice]').hidden){
-        const notice=form.querySelector('[data-funding-notice]');
-        notice.hidden=false;
-        notice.textContent='原订单和结汇单已失效，请重新分配，或确认仅登记到账。';
-      }
       if(saleId) {
         const row=insertRow(form,session,{saleId,receivableId});
         field(row,'allocationAmount').value=allocation?.amount ?? '';

@@ -128,8 +128,10 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
           const pane = form.closest('[data-pane]');
           if (pane?.hidden) {
             document.querySelector('main [role="tab"][data-view="' + pane.dataset.pane + '"]').click();
-            (form.querySelector('[aria-invalid="true"]') ?? form.querySelector('.form-error')).focus();
           }
+          const target = form.querySelector('[aria-invalid="true"]') ?? form.querySelector('.form-error');
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: 'center', behavior: 'instant' });
           return;
         }
         openDialog('保存结算', cashForm('save-settlement', button.dataset.id, '保存结算',

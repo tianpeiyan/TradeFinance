@@ -119,6 +119,7 @@ test('U1-03 save reveals an invalid field in a hidden adjustment tab, retaining 
   await tab(page, '收支明细').click();
   await button(main(page), '保存结算').click();
   await expect(divisor).toBeFocused();
+  await expect(main(page).locator('.field-error')).toBeInViewport({ ratio: 1 });
   await expect(main(page).getByRole('alert')).toContainText('退税除数');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(main(page).getByLabel('退税核对说明')).toHaveValue('保留本次草稿');
@@ -157,6 +158,7 @@ test('R1 a closed receivable in a simple draft cannot silently become an order a
   await button(dialog, '保存收款').click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('alert').first()).toBeVisible();
+  await expect(dialog.locator('form .approval-note:visible').filter({ hasText: '失效' })).toHaveCount(1);
   await expect(dialog.locator('[name=number]')).toHaveValue('DRAFT-200');
   await capture(page, info, 'R1-stale-draft');
   await page.keyboard.press('Escape');
@@ -164,6 +166,7 @@ test('R1 a closed receivable in a simple draft cannot silently become an order a
   await button(dialog, '保存收款').click();
   await expect(dialog).toBeVisible();
   await button(dialog, '确认仅登记到账').click();
+  await expect(dialog.getByText(/原关联已失效|原订单和结汇单已失效/)).toBeHidden();
   await button(dialog, '保存收款').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('receipt-unallocated-amount')).toHaveText('¥200.00');
