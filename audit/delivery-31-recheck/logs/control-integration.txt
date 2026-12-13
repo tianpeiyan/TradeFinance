@@ -1,0 +1,59 @@
+✖ 31 B1-13: a pending payer is a lead, never recognized order income before claim (4.4975ms)
+✔ 31 D4-D5: the extra 25 affects new full-order previews, without copying a prior adjustment (0.971708ms)
+✔ 31 S1: one assigned receipt for 2500 with 2000 collected stays one receipt in both scopes (1.8355ms)
+✔ 31 D4-D5: 400 uncollected is included once and assigned expenses need no second allocation (1.75875ms)
+✖ 31 S2/S3: keep both historical scopes and tax notes apart from the current full-order result (1.294125ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 59.495458
+
+✖ failing tests:
+
+test at acceptance/integration/settlement-scope-31.test.mjs:15:1
+✖ 31 B1-13: a pending payer is a lead, never recognized order income before claim (4.4975ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  1700 !== 1000
+
+      at TestContext.<anonymous> (file:///private/tmp/tf31-triage/control/acceptance/integration/settlement-scope-31.test.mjs:27:12)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1700,
+    expected: 1000,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at acceptance/integration/settlement-scope-31.test.mjs:100:1
+✖ 31 S2/S3: keep both historical scopes and tax notes apart from the current full-order result (1.294125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    [
+  +   63280,
+  +   63280
+  -   53280,
+  -   53280
+    ]
+
+      at TestContext.<anonymous> (file:///private/tmp/tf31-triage/control/acceptance/integration/settlement-scope-31.test.mjs:110:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 63280, 63280 ],
+    expected: [ 53280, 53280 ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

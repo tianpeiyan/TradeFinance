@@ -1,0 +1,16 @@
+Expected clean diff
+Expected exact batch
+Matched all 27 protected source and target blobs. Run the full suite.
+Expect reject only one migrated file
+Incomplete #32 migration. Missing ['acceptance/e2e/b1-funding.spec.cjs', 'acceptance/e2e/b1-legacy-coverage.spec.cjs', 'acceptance/e2e/b2-receivable-adjustments.spec.cjs', 'acceptance/e2e/b2-shipment-corrections.spec.cjs', 'acceptance/e2e/cash-settlement.spec.cjs', 'acceptance/e2e/demo-recovery.spec.cjs', 'acceptance/e2e/procurement-approval.spec.cjs', 'acceptance/e2e/purchase-payment.spec.cjs', 'acceptance/e2e/s1-purchase.spec.cjs', 'acceptance/e2e/s1-shipping.spec.cjs', 'acceptance/e2e/s2-finance.spec.cjs', 'acceptance/e2e/s3-registration.spec.cjs', 'acceptance/e2e/sales-fields.spec.cjs', 'acceptance/e2e/sales.spec.cjs', 'acceptance/e2e/shipment-receivables.spec.cjs', 'acceptance/e2e/u1-combined-funding.spec.cjs', 'acceptance/e2e/u1-current-draft-options.spec.cjs', 'acceptance/e2e/u1-funding-drafts.spec.cjs', 'acceptance/e2e/u1-motion-journeys.spec.cjs', 'acceptance/e2e/ui-experience.spec.cjs', 'acceptance/integration/b2-document-corrections.test.mjs', 'acceptance/integration/cash-settlement.test.mjs', 'acceptance/integration/s1-cash.test.mjs', 'acceptance/integration/s2-finance.test.mjs', 'acceptance/integration/s3-registration.test.mjs', 'audit/u1/visual.mjs']
+Expect reject different blob
+Unapproved protected change: 'acceptance/e2e/b1-coverage.spec.cjs'
+Expect reject deletion
+Protected mode, deletion, or type change: 'acceptance/e2e/b1-coverage.spec.cjs'
+Expect reject mode change
+Protected mode, deletion, or type change: 'acceptance/e2e/b1-coverage.spec.cjs'
+Expect reject extra gate changed
+Unapproved protected change: 'scripts/check_repo.py'
+Correctly rejected five variations.
+Unapproved protected change: 'acceptance/integration/b1-recovery.test.mjs'
+Previous 28-file change including B1 correctly rejected.

@@ -1,0 +1,240 @@
+[WebServer] (node:69753) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 5 tests using 1 worker
+
+(node:69755) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 acceptance/e2e/settlement-recheck-31.spec.cjs:29:1 › B1-13 pending claim is excluded in the order and settlement, company cash remains intact (6.6s)
+(node:69768) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 acceptance/e2e/settlement-recheck-31.spec.cjs:67:1 › S2-07 a partial selection shows only the excluded cost as pending, preserving uncollected totals (6.1s)
+(node:69790) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  3 acceptance/e2e/settlement-recheck-31.spec.cjs:86:1 › S3 historical tax links keep the original bank reference, note and evidence count after a correction (5.7s)
+(node:69844) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  4 acceptance/e2e/settlement-recheck-31.spec.cjs:109:1 › U1-03 save reveals an invalid field in a hidden adjustment tab, retaining the draft and original total (6.2s)
+(node:69872) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  5 acceptance/e2e/settlement-recheck-31.spec.cjs:132:1 › R1 a closed receivable in a simple draft cannot silently become an order advance through split mode (6.8s)
+
+
+  1) acceptance/e2e/settlement-recheck-31.spec.cjs:29:1 › B1-13 pending claim is excluded in the order and settlement, company cash remains intact
+
+    Error: expect(locator).not.toContainText(expected) failed
+
+    Locator: getByRole('main').getByRole('row').filter({ hasText: 'S2-SALE' })
+    Expected substring: not "1,700.00"
+    Received string: "S2-SALES2 合成客户通过
+          ¥1,000.00
+          ¥1,700.00¥0.00
+          ¥1,700.00
+          —"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "not toContainText" getByRole('main').getByRole('row').filter({ hasText: 'S2-SALE' }) with timeout 5000ms
+      - waiting for getByRole('main').getByRole('row').filter({ hasText: 'S2-SALE' })
+        14 × locator resolved to <tr>…</tr>
+           - unexpected value "S2-SALES2 合成客户通过
+          ¥1,000.00
+          ¥1,700.00¥0.00
+          ¥1,700.00
+          —"
+
+
+      38 |   await expect(page.getByTestId('cash-receipts')).toContainText('3,000.00');
+      39 |   await tab(page, '订单结算').click();
+    > 40 |   await expect(main(page).getByRole('row').filter({ hasText: 'S2-SALE' })).not.toContainText('1,700.00');
+         |                                                                                ^
+      41 |   await open(page, 'S2-SALE');
+      42 |   await expect(main(page).getByTestId('cash-receipts')).toHaveText('¥1,000.00');
+      43 |   await expect(main(page).getByRole('row').filter({ hasText: 'PENDING' })).toContainText(/待认领.*700.*未计入/s);
+        at /private/tmp/tf31-triage/control/acceptance/e2e/settlement-recheck-31.spec.cjs:40:80
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-B1-1-a5d2e-company-cash-remains-intact/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../ui-base-results/settlement-recheck-31-B1-1-a5d2e-company-cash-remains-intact/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-B1-1-a5d2e-company-cash-remains-intact/trace.zip
+    Usage:
+
+        npx playwright show-trace ../ui-base-results/settlement-recheck-31-B1-1-a5d2e-company-cash-remains-intact/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) acceptance/e2e/settlement-recheck-31.spec.cjs:67:1 › S2-07 a partial selection shows only the excluded cost as pending, preserving uncollected totals
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('main').locator('.issue-summary')
+    Expected substring: "53,280.00"
+    Received string:    "未核销应收 · 判断客户未收金额前请先核对到账 US$14,200.00 · 本次自定义范围未纳入全部成本。 ¥63,280.00 查看待处理事项"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('main').locator('.issue-summary') with timeout 5000ms
+      - waiting for getByRole('main').locator('.issue-summary')
+        14 × locator resolved to <div class="issue-summary">…</div>
+           - unexpected value "未核销应收 · 判断客户未收金额前请先核对到账 US$14,200.00 · 本次自定义范围未纳入全部成本。 ¥63,280.00 查看待处理事项"
+
+
+      75 |   await open(page, 'PARTIAL-SET');
+      76 |   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥5,480.00');
+    > 77 |   await expect(main(page).locator('.issue-summary')).toContainText('53,280.00');
+         |                                                      ^
+      78 |   await button(main(page), '查看待处理事项').click();
+      79 |   const pending = main(page).getByRole('row').filter({ hasText: '本次自定义范围未纳入' });
+      80 |   await expect(pending).toContainText('53,280.00');
+        at /private/tmp/tf31-triage/control/acceptance/e2e/settlement-recheck-31.spec.cjs:77:54
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-S2-0-077c5-eserving-uncollected-totals/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../ui-base-results/settlement-recheck-31-S2-0-077c5-eserving-uncollected-totals/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-S2-0-077c5-eserving-uncollected-totals/trace.zip
+    Usage:
+
+        npx playwright show-trace ../ui-base-results/settlement-recheck-31-S2-0-077c5-eserving-uncollected-totals/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) acceptance/e2e/settlement-recheck-31.spec.cjs:86:1 › S3 historical tax links keep the original bank reference, note and evidence count after a correction
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('main').getByRole('row').filter({ hasText: 'TAX-OLD' })
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 5
+
+    - BANK-OLD
+    +
+    +     保存时编号 TAX-OLD登记号 TAX-NEW银行参考号 BANK-NEW实际退税修订说明 · 原始凭证 2 份2026-11-01
+    +     ¥9,500.00汇率 1
+    +     ¥9,500.00
+    +     实际退税到账
+
+    Call log:
+      - Expect "toContainText" getByRole('main').getByRole('row').filter({ hasText: 'TAX-OLD' }) with timeout 5000ms
+      - waiting for getByRole('main').getByRole('row').filter({ hasText: 'TAX-OLD' })
+        14 × locator resolved to <tr>…</tr>
+           - unexpected value "
+        保存时编号 TAX-OLD登记号 TAX-NEW银行参考号 BANK-NEW实际退税修订说明 · 原始凭证 2 份2026-11-01
+        ¥9,500.00汇率 1
+        ¥9,500.00
+        实际退税到账"
+
+
+       97 |   await expect(page.getByTestId('settlement-saved-result')).toHaveText('-¥38,300.00');
+       98 |   const tax = main(page).getByRole('row').filter({ hasText: 'TAX-OLD' });
+    >  99 |   await expect(tax).toContainText('BANK-OLD');
+          |                     ^
+      100 |   await expect(tax).toContainText('原始说明');
+      101 |   await expect(tax).toContainText('原始凭证 1 份');
+      102 |   await expect(tax).not.toContainText('修订说明');
+        at /private/tmp/tf31-triage/control/acceptance/e2e/settlement-recheck-31.spec.cjs:99:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-S3-h-1253a-ce-count-after-a-correction/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../ui-base-results/settlement-recheck-31-S3-h-1253a-ce-count-after-a-correction/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-S3-h-1253a-ce-count-after-a-correction/trace.zip
+    Usage:
+
+        npx playwright show-trace ../ui-base-results/settlement-recheck-31-S3-h-1253a-ce-count-after-a-correction/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) acceptance/e2e/settlement-recheck-31.spec.cjs:109:1 › U1-03 save reveals an invalid field in a hidden adjustment tab, retaining the draft and original total
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('main').getByLabel('退税除数', { exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('main').getByLabel('退税除数', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('main').getByLabel('退税除数', { exact: true })
+        14 × locator resolved to <input required="" value="1.13" type="number" min="0.000001" step="0.000001" name="taxDivisor" aria-label="退税除数" aria-invalid="true" aria-describedby="dialog-field-error"/>
+           - unexpected value "inactive"
+
+
+      119 |   await tab(page, '收支明细').click();
+      120 |   await button(main(page), '保存结算').click();
+    > 121 |   await expect(divisor).toBeFocused();
+          |                         ^
+      122 |   await expect(main(page).locator('.field-error')).toBeInViewport({ ratio: 1 });
+      123 |   await expect(main(page).getByRole('alert')).toContainText('退税除数');
+      124 |   await expect(page.getByRole('dialog')).toHaveCount(0);
+        at /private/tmp/tf31-triage/control/acceptance/e2e/settlement-recheck-31.spec.cjs:121:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-U1-0-ca3a8-he-draft-and-original-total/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../ui-base-results/settlement-recheck-31-U1-0-ca3a8-he-draft-and-original-total/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-U1-0-ca3a8-he-draft-and-original-total/trace.zip
+    Usage:
+
+        npx playwright show-trace ../ui-base-results/settlement-recheck-31-U1-0-ca3a8-he-draft-and-original-total/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) acceptance/e2e/settlement-recheck-31.spec.cjs:132:1 › R1 a closed receivable in a simple draft cannot silently become an order advance through split mode
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog').getByRole('alert').first()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog').getByRole('alert').first() with timeout 5000ms
+      - waiting for getByRole('dialog').getByRole('alert').first()
+
+
+      158 |   await button(dialog, '保存收款').click();
+      159 |   await expect(dialog).toBeVisible();
+    > 160 |   await expect(dialog.getByRole('alert').first()).toBeVisible();
+          |                                                   ^
+      161 |   await expect(dialog.locator('form .approval-note:visible').filter({ hasText: '失效' })).toHaveCount(1);
+      162 |   await expect(dialog.locator('[name=number]')).toHaveValue('DRAFT-200');
+      163 |   await capture(page, info, 'R1-stale-draft');
+        at /private/tmp/tf31-triage/control/acceptance/e2e/settlement-recheck-31.spec.cjs:160:51
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-R1-a-84953--advance-through-split-mode/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../ui-base-results/settlement-recheck-31-R1-a-84953--advance-through-split-mode/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../ui-base-results/settlement-recheck-31-R1-a-84953--advance-through-split-mode/trace.zip
+    Usage:
+
+        npx playwright show-trace ../ui-base-results/settlement-recheck-31-R1-a-84953--advance-through-split-mode/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5 failed
+    acceptance/e2e/settlement-recheck-31.spec.cjs:29:1 › B1-13 pending claim is excluded in the order and settlement, company cash remains intact
+    acceptance/e2e/settlement-recheck-31.spec.cjs:67:1 › S2-07 a partial selection shows only the excluded cost as pending, preserving uncollected totals
+    acceptance/e2e/settlement-recheck-31.spec.cjs:86:1 › S3 historical tax links keep the original bank reference, note and evidence count after a correction
+    acceptance/e2e/settlement-recheck-31.spec.cjs:109:1 › U1-03 save reveals an invalid field in a hidden adjustment tab, retaining the draft and original total
+    acceptance/e2e/settlement-recheck-31.spec.cjs:132:1 › R1 a closed receivable in a simple draft cannot silently become an order advance through split mode

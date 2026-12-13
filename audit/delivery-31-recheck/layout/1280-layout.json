@@ -1,0 +1,283 @@
+[
+  {
+    "key": "1280-workbench",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "工作台",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-dashboard",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "财务看板",
+    "critical": [
+      {
+        "value": "¥104,000.00",
+        "lines": 2,
+        "right": 387,
+        "visible": true
+      },
+      {
+        "value": "¥71,000.00",
+        "lines": 2,
+        "right": 721,
+        "visible": true
+      },
+      {
+        "value": "¥33,000.00",
+        "lines": 2,
+        "right": 1078,
+        "visible": true
+      },
+      {
+        "value": "¥98,000.00",
+        "lines": 1,
+        "right": 457,
+        "visible": true
+      },
+      {
+        "value": "¥71,000.00",
+        "lines": 1,
+        "right": 802,
+        "visible": true
+      },
+      {
+        "value": "¥6,000.00",
+        "lines": 2,
+        "right": 1124,
+        "visible": true
+      },
+      {
+        "value": "¥100,000.00",
+        "lines": 0,
+        "right": 0,
+        "visible": true
+      },
+      {
+        "value": "¥95,000.00",
+        "lines": 0,
+        "right": 0,
+        "visible": true
+      },
+      {
+        "value": "¥98,000.00",
+        "lines": 0,
+        "right": 0,
+        "visible": true
+      }
+    ],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-customers",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "客户管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-sales",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "销售管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-purchasing",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "采购管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-shipping",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "出运管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-receivables",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "结汇管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-receipts",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "收款管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-payments",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "付款管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-settlement",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "出口结算",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-customs",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "报关管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-permissions",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "权限管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-DEMO-D6-A",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "DEMO-D6-A",
+    "critical": [
+      {
+        "value": "¥98,000.00",
+        "lines": 1,
+        "right": 341,
+        "visible": true
+      },
+      {
+        "value": "¥60,000.00",
+        "lines": 1,
+        "right": 550,
+        "visible": true
+      },
+      {
+        "value": "¥11,000.00",
+        "lines": 1,
+        "right": 750,
+        "visible": true
+      },
+      {
+        "value": "¥6,000.00",
+        "lines": 1,
+        "right": 947,
+        "visible": true
+      },
+      {
+        "value": "¥33,000.00",
+        "lines": 1,
+        "right": 1156,
+        "visible": true
+      }
+    ],
+    "wideTables": 1
+  },
+  {
+    "key": "1280-DEMO-D6-A-SET-1",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "结算详情",
+    "critical": [
+      {
+        "value": "¥35,000.00",
+        "lines": 1,
+        "right": 385,
+        "visible": true
+      },
+      {
+        "value": "¥6,000.00",
+        "lines": 1,
+        "right": 711,
+        "visible": true
+      },
+      {
+        "value": "¥6,902.65",
+        "lines": 1,
+        "right": 1052,
+        "visible": true
+      }
+    ],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-form-sales-新建销售订单",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "销售管理",
+    "critical": [],
+    "wideTables": 0
+  },
+  {
+    "key": "1280-form-receipts-登记收款",
+    "width": 1280,
+    "height": 800,
+    "dpr": 1,
+    "documentOverflow": 0,
+    "dialogOverflow": 0,
+    "pageHeading": "收款管理",
+    "critical": [],
+    "wideTables": 0
+  }
+]

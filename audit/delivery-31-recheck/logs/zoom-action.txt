@@ -1,0 +1,15 @@
+repro/test-results/u1-visual-review-U1-visual-review-at-native-200-browser-zoom/trace.zip
+SHA-256 920f5d62343cf9338dcf1ff765665f9f496150fa07014878d818b8ac20879892
+Last action with selector
+{
+  "type": "before",
+  "callId": "fwiy@212",
+  "startTime": 665590.36,
+  "class": "Frame",
+  "method": "getAttribute",
+  "params": {
+    "selector": "internal:role=navigation >> internal:role=link[name=\"报关管理\"s]",
+    "strict": true,
+    "name": "aria-current"
+  }
+}

@@ -1,0 +1,23 @@
+[WebServer] (node:69905) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:69925) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 12 tests using 1 worker
+
+(node:69926) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 acceptance/e2e/delivery31.spec.cjs:190:1 › 31 A01–A11 · blank to two versions, B01–B09 from independent imports (14.1s)
+  ✓   2 acceptance/e2e/delivery31.spec.cjs:583:1 › 31 C10 · approved USD payment with bank fee (1.2s)
+  ✓   3 acceptance/e2e/delivery31.spec.cjs:599:1 › 31 C11 · historical USD rates, local costs and unsupported settlement currency (1.7s)
+  ✓   4 acceptance/e2e/delivery31.spec.cjs:649:1 › 31 C04 · old adjusted 800 and new provisional 900 including 100 (402ms)
+  ✓   5 acceptance/e2e/delivery31.spec.cjs:664:1 › 31 D05 D06 · import d55cf76, correct, collect, pay, save, reimport, reject corruption (1.6s)
+  ✓   6 acceptance/e2e/delivery31.spec.cjs:719:1 › 31 C02 C05 C06 C07 D04 · unknown cash, unassigned balance, drafts and inline forwarder (1.2s)
+  ✓   7 acceptance/e2e/delivery31.spec.cjs:780:1 › 31 Q01 C08 C09 · partial deposit, two shipments, double click and duplicate reference (1.1s)
+  ✓   8 acceptance/e2e/settlement-recheck-31.spec.cjs:29:1 › B1-13 pending claim is excluded in the order and settlement, company cash remains intact (1.4s)
+  ✓   9 acceptance/e2e/settlement-recheck-31.spec.cjs:67:1 › S2-07 a partial selection shows only the excluded cost as pending, preserving uncollected totals (773ms)
+  ✓  10 acceptance/e2e/settlement-recheck-31.spec.cjs:86:1 › S3 historical tax links keep the original bank reference, note and evidence count after a correction (650ms)
+  ✓  11 acceptance/e2e/settlement-recheck-31.spec.cjs:109:1 › U1-03 save reveals an invalid field in a hidden adjustment tab, retaining the draft and original total (737ms)
+  ✓  12 acceptance/e2e/settlement-recheck-31.spec.cjs:132:1 › R1 a closed receivable in a simple draft cannot silently become an order advance through split mode (2.0s)
+
+  12 passed (28.5s)

@@ -1,0 +1,46 @@
+P0 761e19e0ae0e4bea2bb3f881e66ac15061ecf087
+P 5dbd7515dd82f5273e2d091a0e651c7141165adf
+V 46e5bbdbf1b42e54d26bb5c595e34a2cbc6c1f60
+baseline d55cf76c198072819143dbffa32aa8214bac5314
+Existing protected files altered on P vs baseline (MDTR --no-renames): 0
+git diff P V --stat
+ acceptance/e2e/b1-coverage.spec.cjs                |  9 ++++--
+ acceptance/e2e/b1-funding.spec.cjs                 |  2 ++
+ acceptance/e2e/b1-legacy-coverage.spec.cjs         |  3 +-
+ acceptance/e2e/b2-receivable-adjustments.spec.cjs  | 22 +++++++++++---
+ acceptance/e2e/b2-shipment-corrections.spec.cjs    | 26 ++++++++++++++---
+ acceptance/e2e/cash-settlement.spec.cjs            | 10 +++++--
+ acceptance/e2e/demo-recovery.spec.cjs              | 10 +++++--
+ acceptance/e2e/procurement-approval.spec.cjs       |  2 +-
+ acceptance/e2e/purchase-payment.spec.cjs           |  3 +-
+ acceptance/e2e/s1-purchase.spec.cjs                |  1 +
+ acceptance/e2e/s1-shipping.spec.cjs                |  6 ++--
+ acceptance/e2e/s2-finance.spec.cjs                 | 34 +++++++++++++++++-----
+ acceptance/e2e/s3-registration.spec.cjs            | 29 +++++++++++-------
+ acceptance/e2e/sales-fields.spec.cjs               |  2 +-
+ acceptance/e2e/sales.spec.cjs                      |  5 ++--
+ acceptance/e2e/shipment-receivables.spec.cjs       | 17 +++++++----
+ acceptance/e2e/u1-combined-funding.spec.cjs        | 34 ++++++++++++----------
+ acceptance/e2e/u1-current-draft-options.spec.cjs   |  3 +-
+ acceptance/e2e/u1-funding-drafts.spec.cjs          | 14 +++++----
+ acceptance/e2e/u1-motion-journeys.spec.cjs         |  3 +-
+ acceptance/e2e/ui-experience.spec.cjs              | 13 +++++----
+ .../integration/b2-document-corrections.test.mjs   | 10 +++++--
+ acceptance/integration/cash-settlement.test.mjs    | 17 +++++++----
+ acceptance/integration/s1-cash.test.mjs            |  2 +-
+ acceptance/integration/s2-finance.test.mjs         |  4 ++-
+ acceptance/integration/s3-registration.test.mjs    | 10 +++----
+ audit/u1/visual.mjs                                |  5 +++-
+ 27 files changed, 206 insertions(+), 90 deletions(-)
+
+Identical 27-file patch, SHA-256: dd653f130c158dc315e66ee6b048484841ff81ebb2c3e2acfee7dbff105fb4f6
+P=V src 42a13065165230746d133adbee17faca41a5389b
+P=V acceptance/integration/b1-recovery.test.mjs 158d0c0ab35ff951e507817cee5d79339f2961e8
+P=V acceptance/integration/settlement-scope-31.test.mjs 24de70bcee7192469c80323d19feb0701d3ab42b
+P=V acceptance/e2e/settlement-recheck-31.spec.cjs 6d98a8d7ca0ef55072057d3d49672daa32f82810
+P=V package-lock.json ae3cae42ea15c2a54f2fe6a298c4b8c7012ef69b
+P=V build assets/index-BdjscCb0.css d14851ad74ee2ca00fbdf9edbd4e98ee2a4616672d2a400bdbb99a480b0364ab
+P=V build assets/index-CXo_MDfm.js 338c07f7051eecf76e78c47d17552b7906450535dbc63fc13d11b5bf8e498eaf
+P=V build index.html 84fdc815986530421db89dd515c392bf1985889f76ab8eeed407653b9b93f3f5
+P0 + control = P acceptance/e2e/settlement-recheck-31.spec.cjs
+P0 + control = P acceptance/integration/settlement-scope-31.test.mjs
