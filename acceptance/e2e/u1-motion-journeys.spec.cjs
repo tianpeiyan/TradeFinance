@@ -71,7 +71,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       await expect(field(dialog(page), '商品名称')).toHaveValue('合成商品');
       await shot('session-draft');
       await button(dialog(page), '放弃未保存编辑').click();
-      await expect(field(dialog(page), '合同编号')).toHaveValue('');
+      await expect(field(dialog(page), '合同编号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
       await page.keyboard.press('Escape');
 
       await nav(page, '出口结算').click();
@@ -83,6 +83,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       await expect(source).toBeFocused();
       await amount(main(page), 'settlement-saved-result', 35000);
       await shot('historical-source-return');
+  await page.getByRole('tab', { name: '历史版本', exact: true }).click();
       await link(main(page), 'DEMO-D6-A-SET-2').click();
       await amount(main(page), 'settlement-saved-result', 33000);
 

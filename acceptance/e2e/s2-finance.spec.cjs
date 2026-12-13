@@ -61,6 +61,7 @@ async function collect(page, info, number, amount) {
   const share = main(page).locator('[data-collection-task]').filter({ hasText: number });
   await expect(share).toHaveCount(1);
   await expect(share).toContainText('可正式归集');
+  if (await share.isHidden()) await page.locator('summary').filter({ hasText: '预收预付' }).click();
   await btn(share, '核对归集 · S2-AR').click();
   const form = modal(page);
   await expect(form.locator('[data-fund]')).toHaveCount(1);
@@ -87,6 +88,7 @@ test('S2-04/05/12: verify an overdue USD balance against cash in hand and clear 
   await expect(main(page)).not.toContainText('暂无待办');
   await shot(page, info, 'S2-04-workbench');
   await link(pending, 'S2-SALE').click();
+  await page.getByRole('tab', { name: '出运与结汇', exact: true }).click();
   const summary = panel(page, '原币应收与到账');
   await expect(row(summary, 'USD').getByRole('cell')).toHaveText([/20,200\.00/, /6,000\.00/, /14,200\.00/, /14,200\.00/]);
   await summary.getByText('USD 结汇单与待核销水单').click();
@@ -105,6 +107,7 @@ test('S2-04/05/12: verify an overdue USD balance against cash in hand and clear 
   await shot(page, info, 'S2-05-workbench-clear');
   await restart(page, info, 'S2-05-fully-collected');
   await open(page, '销售管理', 'S2-SALE');
+  await page.getByRole('tab', { name: '出运与结汇', exact: true }).click();
   await expect(row(summary, 'USD').getByRole('cell')).toHaveText([/20,200\.00/, /20,200\.00/, /^\D*0\.00$/, /^\D*0\.00$/]);
 });
 
@@ -118,9 +121,10 @@ async function disclosure(scope, excluded) {
 
 async function checkVersion(page, result, excluded, saved = false) {
   await expect(page.getByTestId(saved ? 'settlement-saved-result' : 'settlement-preview-result')).toHaveText('¥' + result);
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
   const cash = main(page).locator('.metric').filter({ hasText: saved ? '保存时订单现金差额' : '提取时订单现金差额' });
   await expect(cash).toContainText('-¥47,800.00');
-  await disclosure(panel(page, '本次核算'), excluded);
+  await disclosure(main(page).locator('.result-line'), excluded);
   await expect(panel(page, '本次核算')).toContainText('提取于');
   if (saved) await expect(main(page)).toContainText('结算日期（记录日期）2026-11-30');
 }
@@ -139,6 +143,12 @@ test('S2-07/08/09/12: compare actual cash with both saved scopes and their real 
   await seed(page, info, 'S2-07-stage', stage().s);
   await open(page, '销售管理', 'S2-SALE');
   await btn(main(page), '提取订单结算').click();
+  await expect(page.getByTestId('settlement-preview-result')).toHaveText('-¥47,800.00');
+  await disclosure(main(page).locator('.result-line'), '0.00');
+  await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '自定义范围' }).click();
+  await page.locator('[data-settlement-fund] [name=include]').uncheck();
+  await page.getByRole('button', { name: '更新预览' }).click();
   await checkVersion(page, '15,480.00', '63,280.00');
   await expect(panel(page, '本次核算')).toContainText('42,600.00');
   await expect(panel(page, '本次核算')).toContainText('27,120.00');
@@ -147,6 +157,7 @@ test('S2-07/08/09/12: compare actual cash with both saved scopes and their real 
   await checkVersion(page, '15,480.00', '63,280.00', true);
   await shot(page, info, 'S2-09-record-and-funding-dates');
   await nav(page, '财务看板');
+  await page.getByRole('tab', { name: '订单结算', exact: true }).click();
   const dashboard = row(panel(page, '订单全生命周期'), 'S2-SALE');
   for (const text of ['S2-V1', '已保存', '记录日期 2026-11-30', '90,400.00', '-¥47,800.00', '¥15,480.00']) {
     await expect(dashboard).toContainText(text);
@@ -154,10 +165,13 @@ test('S2-07/08/09/12: compare actual cash with both saved scopes and their real 
   await disclosure(dashboard, '63,280.00');
   await shot(page, info, 'S2-07-dashboard');
   await link(dashboard, 'S2-SALE').click();
+  await page.getByRole('tab', { name: '结算', exact: true }).click();
   const versions = panel(page, '已保存结算');
   await disclosure(row(versions, 'S2-V1'), '63,280.00');
   await link(versions, 'S2-V1').click();
   await btn(main(page), '重新提取').click();
+  await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '自定义范围' }).click();
   const cost = main(page).locator('[data-settlement-fund]');
   await field(cost, '纳入本次结算').check();
   await field(cost, '纳入金额').fill('10000');
@@ -169,9 +183,11 @@ test('S2-07/08/09/12: compare actual cash with both saved scopes and their real 
   await checkVersion(page, '5,480.00', '53,280.00', true);
   await restart(page, info, 'S2-08-both-versions');
   await nav(page, '财务看板');
+  await page.getByRole('tab', { name: '订单结算', exact: true }).click();
   await expect(dashboard).toContainText('S2-V2');
   await disclosure(dashboard, '53,280.00');
   await link(dashboard, 'S2-SALE').click();
+  await page.getByRole('tab', { name: '结算', exact: true }).click();
   await disclosure(row(versions, 'S2-V1'), '63,280.00');
   await disclosure(row(versions, 'S2-V2'), '53,280.00');
   await shot(page, info, 'S2-08-order-history');
@@ -186,6 +202,7 @@ async function verifyPayment(page, info, state, filename) {
   await expect(page.getByTestId('payment-row-S2-FREIGHT')).toContainText('S2 合成货代');
   await expect(row(panel(page, '实际付款'), 'S2-EXTRA-BANK')).toContainText(state);
   await shot(page, info, filename + '-payments');
+  await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   await link(entry, 'S2-EXTRA').click();
   await expect(row(panel(page, '申请明细'), 'S2-PO')).toContainText(state);
   await open(page, '采购管理', 'S2-PO');
@@ -286,6 +303,7 @@ test('S2-01/03/10/11/12: distinguish freight from a supplement, pay 400, collect
   await verifyPayment(page, info, '已归集', 'S2-03-collected');
   await open(page, '销售管理', 'S2-SALE');
   await btn(main(page), '提取订单结算').click();
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
   const auth = row(panel(page, '合同与付款授权'), 'S2-EXTRA');
   for (const text of ['S2-PO', '货款批准未执行', '600.00', '按补充协议支付单价差额']) await expect(auth).toContainText(text);
   await expect(row(panel(page, '未结事项'), 'S2-EXTRA')).toContainText('600.00');
@@ -309,6 +327,7 @@ test('S2-01/03/10/11/12: distinguish freight from a supplement, pay 400, collect
   await shot(page, info, 'S2-12-restored-workbench');
   await open(page, '出口结算', 'S2-APPROVAL');
   await expect(main(page)).toContainText('待更新');
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
   await expect(row(panel(page, '保存时的未结事项'), 'S2-EXTRA')).toContainText('600.00');
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥349,600.00');
 });
@@ -330,14 +349,15 @@ test('S2-06: choose between two USD targets for one CNY cost and separate inelig
   receipt('S2-FX', 240, [{ saleId, amount: 240 }], { currency: 'EUR', rate: 8 });
   await seed(page, info, 'S2-06-two-targets', s);
   await nav(page, '工作台');
-  const unassigned = panel(page, '资金待认领与分配');
+  const unassigned = panel(page, '待办事项');
   await expect(row(unassigned, 'S2-NO-CLAIM')).toContainText('待认领');
   await expect(row(unassigned, 'S2-NO-ORDER')).toContainText('待分配');
-  const pending = panel(page, '应收核对');
-  await expect(pending).not.toContainText(/逾期|已有到账待核销/);
+  const pending = main(page).locator('[data-receivable-task]');
+  for (const reminder of await pending.all()) await expect(reminder).not.toContainText(/逾期|已有到账待核销/);
   await expect(pending.getByText('未设置', { exact: true })).toHaveCount(2);
-  const funds = panel(page, '订单资金待归集');
-  await expect(funds).toContainText('3 笔份额');
+  await page.locator('summary').filter({ hasText: '预收预付' }).click();
+  const funds = main(page);
+  await expect(funds.locator('[data-collection-task]')).toHaveCount(3);
   await expect(row(funds, 'S2-NO-AR')).toContainText('等待应收确认');
   await expect(row(funds, 'S2-FX')).toContainText('仅支持同币种收款核销');
   for (const number of ['S2-NO-AR', 'S2-FX']) await expect(row(funds, number).getByRole('button')).toHaveCount(0);
@@ -356,5 +376,5 @@ test('S2-06: choose between two USD targets for one CNY cost and separate inelig
   await expect(page.getByTestId('receivable-outstanding-amount')).toHaveText(/200\.00$/);
   await nav(page, '工作台');
   await expect(cost).toHaveCount(0);
-  await expect(funds).toContainText('2 笔份额');
+  await expect(funds.locator('[data-collection-task]')).toHaveCount(2);
 });

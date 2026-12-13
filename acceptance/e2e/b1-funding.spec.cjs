@@ -45,6 +45,7 @@ function makeSale(s, customerId, number, amount) {
 
 async function openRecord(page, module, number) {
   await nav(page, module).click();
+  if (number.startsWith('B1-CASH-APP-')) await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   await main(page).getByRole('link', { name: number, exact: true }).click();
 }
 
@@ -253,6 +254,7 @@ test('B1 UI 2: one bank payment split into two later applications without record
     await amount(main(page), 'cash-payments', 5000);
     await amount(main(page), 'cash-balance', -5020);
     await openRecord(page, '销售管理', saleNumber);
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
     await amount(main(page), 'cash-payments', 5000);
   });
 });

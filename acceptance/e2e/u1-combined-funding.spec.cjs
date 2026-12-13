@@ -108,11 +108,11 @@ test('U1 cash UI 1: order prepayment and one-step receipt 1,200 / allocation 1,2
   await openRecord(page, '销售管理', orderA);
   await button(main(page), '登记收款').click();
   const form = modal(page);
-  const first = group(form, '订单分配 1');
+  const simple = form.locator('[data-simple]');
   await expect(field(form, '客户').locator('option:checked')).toHaveText(customerA);
-  await expect(field(first, '销售订单').locator('option:checked')).toHaveText(orderA);
+  await expect(field(simple, '销售订单').locator('option:checked')).toHaveText(orderA);
   await fillReceipt(page, 'U1-CASH-ON-ORDER', 600);
-  await field(first, '分配金额').fill('600');
+  await expect(simple).toContainText('¥600.00 归本订单');
   await button(form, '保存收款').click();
   await expect(form).toBeHidden();
   await expect(row(main(page), 'U1-CASH-ON-ORDER')).toContainText('600.00');
@@ -121,13 +121,15 @@ test('U1 cash UI 1: order prepayment and one-step receipt 1,200 / allocation 1,2
 
   await openRecord(page, '结汇管理', dueA2);
   await button(main(page), '登记收款').click();
-  await expect(form).toContainText('客户原币未收 ¥1,000.00');
-  await expect(field(first, '销售订单').locator('option:checked')).toHaveText(orderA2);
-  await expect(field(first, '已确认应收').locator('option:checked')).toContainText(dueA2);
+  await expect(field(simple, '关联结汇单').locator('option:checked')).toContainText('未核销 ¥1,000.00');
+  await expect(field(simple, '销售订单').locator('option:checked')).toHaveText(orderA2);
+  await expect(field(simple, '关联结汇单').locator('option:checked')).toContainText(dueA2);
   await fillReceipt(page, 'U1-CASH-1200', 1200);
-  await field(first, '分配金额').fill('1200');
-  await field(first, '核销金额').fill('1000');
-  await expect(form).toContainText('分配后待核销 ¥200.00');
+  await expect(simple).toContainText('客户待分配 ¥200.00');
+  await page.locator('summary').filter({ hasText: '调整核销金额' }).click();
+  await expect(field(simple, '本次核销金额')).toHaveValue('1000');
+  await simple.getByRole('checkbox').check();
+  await expect(form).toContainText('订单预收 ¥200.00');
   await proof(page, testInfo, 'receipt-distinct-allocation-and-collection');
   await button(form, '保存收款').click();
   await expect(form).toBeHidden();
@@ -164,7 +166,7 @@ test('U1 cash UI 2: unknown cash then claim and reuse, plus one known receipt al
   await expect(form).toBeHidden();
 
   await openRecord(page, '结汇管理', dueA);
-  await button(main(page), '关联已有水单').click();
+  await button(main(page), '关联已有收款').click();
   await selectPrefix(field(form, '待处理水单'), 'U1-CASH-UNKNOWN');
   const first = group(form, '订单分配 1');
   await expect(field(first, '分配金额')).toHaveValue('');
@@ -173,19 +175,19 @@ test('U1 cash UI 2: unknown cash then claim and reuse, plus one known receipt al
   await form.getByText('查看原始资金', { exact: true }).click();
   await link(form, 'U1-CASH-UNKNOWN').click();
   await amount(page, 'receipt-unallocated-amount', 500);
-  await link(main(page), '返回关联已有水单').click();
+  await link(main(page), '返回关联已有收款').click();
   await expect(form).toBeVisible();
   await expect(field(first, '核销金额')).toHaveValue('500');
   await page.keyboard.press('Escape');
   await expect(form).toBeHidden();
   await amount(page, 'receivable-outstanding-amount', 1000);
-  await button(main(page), '关联已有水单').click();
+  await button(main(page), '关联已有收款').click();
   await expect(form).toContainText('尚未保存');
   await expect(field(first, '核销金额')).toHaveValue('500');
   await button(form, '确认所选关联').click();
   await expect(form).toBeHidden();
   await amount(page, 'receivable-outstanding-amount', 500);
-  await button(main(page), '关联已有水单').click();
+  await button(main(page), '关联已有收款').click();
   await expect(form).toContainText('暂无同客户可分配水单');
   await page.keyboard.press('Escape');
   await nav(page, '财务看板').click();
@@ -195,6 +197,7 @@ test('U1 cash UI 2: unknown cash then claim and reuse, plus one known receipt al
   await button(main(page), '登记收款').click();
   await fillReceipt(page, 'U1-CASH-MULTI', 1200);
   await field(form, '客户').selectOption({ label: customerA });
+  await page.getByRole('button', {name:'关联更多订单或结汇单'}).click();
   await button(form, '添加订单分配').click();
   await field(first, '销售订单').selectOption({ label: orderA });
   await field(first, '分配金额').fill('700');
@@ -224,6 +227,7 @@ test('U1 cash UI 3: unsafe targets are unavailable; invalid later row leaves no 
   const form = modal(page);
   await fillReceipt(page, 'U1-CASH-ATOMIC-FAIL', 1200);
   await field(form, '客户').selectOption({ label: customerA });
+  await page.getByRole('button', {name:'关联更多订单或结汇单'}).click();
   await button(form, '添加订单分配').click();
   const first = group(form, '订单分配 1');
   await expect(field(first, '销售订单').getByRole('option', { name: orderB, exact: true })).toHaveCount(0);
@@ -310,7 +314,7 @@ test('U1 cash UI 5: exceptional payment recorded without attribution can be reus
   await expect(form).toBeHidden();
   await amount(page, 'cash-unassigned-payments', 1400);
   await openRecord(page, '销售管理', orderA);
-  await button(main(page), '关联已有实付').click();
+  await button(main(page), '关联已有付款').click();
   await selectPrefix(field(form, '待处理实付'), 'U1-PAID-REUSE');
   const first = group(form, '实付份额 1');
   await field(first, '付款性质').selectOption('direct');
@@ -321,7 +325,7 @@ test('U1 cash UI 5: exceptional payment recorded without attribution can be reus
   await expect(form).toBeHidden();
   await expect(row(main(page), 'U1-PAID-REUSE')).toContainText('1,400.00');
   await proof(page, testInfo, 'reused-payment-explicit-order-cost');
-  await button(main(page), '关联已有实付').click();
+  await button(main(page), '关联已有付款').click();
   await expect(form).toContainText('暂无符合条件且有未分配余额');
   await page.keyboard.press('Escape');
   await nav(page, '财务看板').click();

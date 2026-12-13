@@ -8,7 +8,7 @@ async function metric(page,id,value){
   await expect.poll(async()=>Number((await el.innerText()).replace(/[¥￥,\s]/g,''))).toBe(value);
 }
 test('D3: order → shipment → receivable draft → owner confirmation → order and company finance',async({page})=>{
-  await page.goto('/');await role(page,'老板');await btn(page,'重置演示').click();await role(page,'员工A');
+  await page.goto('/');await role(page,'老板');if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();await role(page,'员工A');
   await nav(page,'客户管理').click();await btn(page,'新建客户').click();
   await label(page,'客户名称').fill('D3演示客户');await label(page,'客户代码').fill('D3-E2E-C');
   await label(page,'客户类型').selectOption({label:'客户'});await btn(page,'保存').click();
@@ -42,20 +42,27 @@ test('D3: order → shipment → receivable draft → owner confirmation → ord
   await label(adjustment,'调整原因').fill('客户承担额外费用');
   await btn(inv,'保存草稿').click();
   await role(page,'老板');await nav(page,'财务看板').click();
-  await metric(page,'receivable-amount',0);await metric(page,'actual-receipts',0);
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
+  await metric(page,'receivable-amount',0);
+  await page.getByRole('tab', { name: '期间收支', exact: true }).click();
+  await metric(page,'actual-receipts',0);
   await nav(page,'结汇管理').click();
   const invRow=page.getByTestId('receivable-row-DEMO-INV-E2E');
   await expect(invRow).toContainText('草稿');
   await invRow.getByRole('link',{name:'DEMO-INV-E2E',exact:true}).click();
-  await btn(page,'确认结汇').click();
+  await btn(page,'确认应收').click();
   // Implementations may use an additional explicit confirmation dialog.
   const modal=page.getByRole('dialog');
-  if(await modal.isVisible()) await btn(modal,'确认结汇').click();
+  if(await modal.isVisible()) await btn(modal,'确认应收').click();
   await nav(page,'财务看板').click();
-  await metric(page,'receivable-amount',98000);await metric(page,'actual-receipts',0);
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
+  await metric(page,'receivable-amount',98000);
+  await page.getByRole('tab', { name: '期间收支', exact: true }).click();
+  await metric(page,'actual-receipts',0);
   await metric(page,'actual-payments',0);
   await nav(page,'销售管理').click();
   await page.getByTestId('sales-row-DEMO-D3-E2E').getByRole('link',{name:'DEMO-D3-E2E',exact:true}).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
   await metric(page,'shipped-amount',95000);await metric(page,'receivable-amount',98000);
   await expect(page.getByRole('main')).toContainText('DEMO-SHIP-E2E');
   await expect(page.getByRole('main')).toContainText('DEMO-INV-E2E');

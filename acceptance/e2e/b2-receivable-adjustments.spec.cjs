@@ -100,8 +100,8 @@ async function createConfirmedAndCollect(page, docs) {
   await field(modal(page), '结汇日期').fill(date);
   await button(modal(page), '保存草稿').click();
   await expect(modal(page)).toBeHidden();
-  await button(main(page), '确认结汇').click();
-  await button(modal(page), '确认结汇').click();
+  await button(main(page), '确认应收').click();
+  await button(modal(page), '确认应收').click();
   await expect(modal(page)).toBeHidden();
 
   await nav(page, '收款管理');
@@ -171,6 +171,7 @@ async function seeCompanyBalances(page, receivable, outstanding) {
   await nav(page, '财务看板');
   await metric(main(page), 'cash-receipts', 900);
   await metric(main(page), 'cash-payments', 0);
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
   await metric(main(page), 'receivable-amount', receivable);
   await detailAmount(main(page), '确认应收待核销（按结汇汇率折算）', outstanding);
 }
@@ -182,6 +183,7 @@ test('B2 U02: an agreed allowance closes the receivable and preserves both 900 s
   await test.step('保存包含未收 100 的第一版结算', async () => {
     await startSettlement(page, docs.sale);
     await metric(main(page), 'settlement-preview-result', 900);
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
     const outstanding = row(panel(main(page), '未结事项'), docs.receivable);
     await expect(outstanding).toContainText('客户未收');
     await expect(outstanding.getByRole('cell', { name: '¥100.00', exact: true })).toHaveCount(2);
@@ -211,15 +213,19 @@ test('B2 U02: an agreed allowance closes the receivable and preserves both 900 s
     await openRecord(page, '出口结算', docs.firstVersion);
     await metric(main(page), 'settlement-saved-result', 900);
     await expect(main(page).getByText('待更新', { exact: true }).first()).toBeVisible();
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
     const history = row(panel(main(page), '保存时的未结事项'), docs.receivable);
     await expect(history.getByRole('cell', { name: '¥100.00', exact: true })).toHaveCount(2);
     await shot(page, testInfo, 'b2-u02-previous-settlement-900-stale');
     await button(main(page), '重新提取').click();
     await metric(main(page), 'settlement-preview-result', 900);
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
     await detailAmount(panel(main(page), '本次核算'), '独立核算调整', 0);
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
     await expect(main(page).getByText('暂无未结事项', { exact: true })).toBeVisible();
     await saveSettlement(page, docs.secondVersion);
     await metric(main(page), 'settlement-saved-result', 900);
+  await page.getByRole('tab', { name: '历史版本', exact: true }).click();
     await expect(row(panel(main(page), '版本记录'), docs.secondVersion)).toContainText('已保存');
     await shot(page, testInfo, 'b2-u02-new-settlement-900');
   });
@@ -275,12 +281,19 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
     await expect(allocation).toContainText(/待处理客户余额\s*[¥￥]100\.00/);
     await expect(allocation).toContainText('未发生退款');
   };
-  await test.step('核对待处理余额和真实资金，再保存默认结算 800', async () => {
+  await test.step('核对待处理余额和真实资金，先核对全订单 900，再明确选择原范围保存 800', async () => {
     await seePendingReceiptBalance(await seeRecoveredCollections());
     await shot(page, testInfo, 'b2-u03-recollected-800-pending-100');
     await seeCompanyBalances(page, 800, 0);
     await startSettlement(page, docs.sale);
+    await metric(main(page), 'settlement-preview-result', 900);
+    await expect(main(page).locator('.result-line')).toContainText(/阶段结算.*多收待处理/s);
+  await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '自定义范围' }).click();
+  await page.locator('[data-settlement-fund] [name=include]').uncheck();
+  await page.getByRole('button', { name: '更新预览' }).click();
     await metric(main(page), 'settlement-preview-result', 800);
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
     await detailAmount(panel(main(page), '本次核算'), '独立核算调整', 0);
     await detailAmount(panel(main(page), '本次核算'), '客户收款待正式归集', 100);
     await saveSettlement(page, docs.firstVersion);
@@ -291,7 +304,7 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
     const archive = await download(page, button(modal(page), '导出当前演示'));
     expect(JSON.parse(archive.data.toString('utf8'))).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 1 });
     await button(modal(page), '关闭窗口').click();
-    await button(page, '重置演示').click();
+    if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
     await nav(page, '收款管理');
     await expect(main(page)).toContainText('暂无符合条件的水单');
     await button(page, '演示数据').click();
@@ -309,6 +322,7 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
     expect(proof).toEqual({ name: receiptProof.name, data: receiptProof.buffer });
     await openRecord(page, '出口结算', docs.firstVersion);
     await metric(main(page), 'settlement-saved-result', 800);
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
     await detailAmount(panel(main(page), '本次核算'), '客户收款待正式归集', 100);
     await shot(page, testInfo, 'b2-u03-restored-settlement-800-pending-100');
   });

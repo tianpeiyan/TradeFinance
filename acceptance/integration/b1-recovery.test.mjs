@@ -46,7 +46,7 @@ function storedWith(raw) {
 test('B1-13: a claimed water slip, reversal history, attachment bytes and settlement remain usable after import', async () => {
   const { s, a, due, sale, known, unknown, allocation } = await sourceRecords();
   const preview = s.previewSettlement(sale);
-  const saved = s.saveSettlement(sale, { number: 'B1-RECOVERY-SET', date, expectedSourceRevision: preview.sourceRevision });
+  const saved = s.saveSettlement(sale, { includedUncollected: [], number: 'B1-RECOVERY-SET', date, expectedSourceRevision: preview.sourceRevision });
   const [prior] = s.listCollections(due);
   s.reverseCollection(prior.id, { reason: '合成撤销归集记录' });
   s.reverseReceiptAllocation(s.getReceipt(known).allocations[0].id, { reason: '合成撤销订单归属' });

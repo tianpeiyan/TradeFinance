@@ -59,7 +59,7 @@ async function enterTerms(form, discount) {
 }
 async function expectBlank(form) {
   for (const name of ['结汇编号', '发票号码', '备注', '预计收款日期', '结汇方式', '结汇附件']) {
-    await expect(field(form, name)).toHaveValue('');
+    await expect(field(form, name)).toHaveValue(name === '结汇编号' ? /^[A-Z]+-[A-F0-9]{8}$/ : '');
   }
   await expect(field(form, '调整金额')).toHaveCount(0);
   await expect(form).not.toContainText('甲单约定折让');
@@ -143,8 +143,8 @@ for (const savedDraft of [true, false]) {
     await check.check();
     await save.click();
     await expect(form).toBeHidden();
-    await button(main(page), '确认结汇').click();
-    await button(form, '确认结汇').click();
+    await button(main(page), '确认应收').click();
+    await button(form, '确认应收').click();
     await expect(form).toBeHidden();
     await expect(main(page)).toContainText('已确认');
     await expect(main(page)).toContainText('71,280.00');

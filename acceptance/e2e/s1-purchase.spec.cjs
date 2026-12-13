@@ -35,6 +35,7 @@ async function restart(page, info, name) {
 
 async function open(page, area, number) {
   await nav(page, area);
+  if (number === 'S1-AP') await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   await main(page).getByRole('link', { name: number, exact: true }).click();
 }
 
