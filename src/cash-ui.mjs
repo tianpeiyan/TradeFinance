@@ -1,4 +1,5 @@
 import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './income-identity-ui.mjs';
+import { singleReceipt, simpleAllocation, initSimple, refreshSimple, setSplit } from './simple-receipt.mjs';
 import { currencies, today } from './demo-session.mjs';
 import { setFieldRequired } from './form-validation.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
@@ -33,18 +34,20 @@ const sourceFields = (source) => {
 };
 const originalLink = (page, id, label) => `<a class="record-link" href="#/${page}/${e(id)}" data-reopen-editor>${e(label)}</a>`;
 
-function receiptForm(parties, source) {
+function receiptForm(session, parties, source) {
   const { receivable, sale } = source;
   const doc = receivable ?? sale;
   return cashForm('cash-receipt', sourceId(source), '保存收款', sourceFields(source) + grid(
-    inputField('水单编号', 'number', '', 'maxlength="80" autofocus', true) +
+    inputField('到账金额', 'amount', '', centsInput + ' autofocus', true) +
     selectField('客户', 'customerId', partyOptions(parties, '尚未确认客户'), sale?.customerId) +
     inputField('付款人名称', 'payerName', '', 'maxlength="120" placeholder="可填写银行回单上的付款人"', !sale) +
     reasonField('未确认原因', '', true, 'class="full-width" data-unknown-party') +
-    inputField('到账金额', 'amount', '', centsInput, true) +
+    '<button type="button" class="button quiet" data-action="new-receipt-customer">新建客户</button>' +
+    inputField('水单编号', 'number', '', 'maxlength="80"', true) +
     inputField('实际到账日期', 'date', today(), 'type="date"', true) +
-    currencyFields(doc?.currency, doc?.rate) + incomeIdentityFields() + fileField('水单附件'),
-  ) + fundingSection('receipt', source));
+    currencyFields(doc?.currency, doc?.currency && doc.currency !== 'CNY' ? '' : 1),
+  ) + singleReceipt(session, source) + fundingSection('receipt', source) +
+    grid(incomeIdentityFields() + fileField('水单附件')));
 }
 
 function receiptAllocationForm(session, record) {
@@ -73,10 +76,11 @@ function exceptionalPaymentForm(parties, source) {
     inputField('银行外部参考号', 'bankReference', '', 'maxlength="150"') +
     '<p class="muted full-width">付款流水号是内部登记编号。请按银行记录另填外部参考号，未知时可留空。</p>' +
     selectField('收款方', 'payeeId', partyOptions(parties, '尚未确认往来对象'), source.purchase?.supplierId) +
+    (source.purchase ? '' : '<button type="button" class="button quiet" data-action="new-payee">新建收款方</button>') +
     inputField('收款方名称', 'payeeName', '', 'maxlength="120"', true, 'class="full-width" data-unknown-party') +
     inputField('实付金额', 'amount', '', centsInput, true) +
     inputField('实际付款日期', 'date', today(), 'type="date"', true) +
-    currencyFields(doc?.currency, doc?.rate) + inputField('手续费', 'fee', '', 'type="number" inputmode="decimal" min="0" step="0.01"') +
+    currencyFields(doc?.currency, doc?.currency && doc.currency!=='CNY'?'':1) + inputField('手续费', 'fee', '', 'type="number" inputmode="decimal" min="0" step="0.01" placeholder="与付款同币种，公司单列"') +
     inputField('付款账户', 'account', '', 'maxlength="150"') + reasonField('补录说明') + fileField() + paymentIdentityFields(),
   ) + fundingSection('payment', source));
 }
@@ -237,14 +241,25 @@ export function createCashUi(session, { openDialog, finish }) {
         if (!form) return;
         const party = form.elements.customerId ?? form.elements.payeeId;
         if (party) change(party);
-        initializeFunding(form, session);
+        if (form.querySelector('[data-simple]')) initSimple(form,session,change);
+        else initializeFunding(form, session);
       },
-      captureDraft: captureFunding,
+      captureDraft(form) {
+        return { ...captureFunding(form), split:form.querySelector('[data-simple]')?.disabled,
+          manual:form.elements.writeOff?.dataset.manual, reselect:form.querySelector('[data-reselect-notice]')?.hidden===false };
+      },
       onDraftField(field) {
         if (['customerId', 'payeeId'].includes(field.name)) change(field);
       },
       restoreDraft(form, draft, fill) {
-        restoreFunding(form, draft, fill, session);
+        if (draft.split === false) {
+          if (draft.manual) form.elements.writeOff.dataset.manual='true';
+          form.querySelector('[data-reselect-notice]').hidden=!draft.reselect;
+          refreshSimple(form,session);
+        } else {
+          setSplit(form,true);
+          restoreFunding(form, draft, fill, session);
+        }
       },
     });
   }
@@ -253,7 +268,7 @@ export function createCashUi(session, { openDialog, finish }) {
     if (session.role !== 'owner') return;
     const source = context(dataset, type);
     if (source.receivable && source.receivable.status !== 'confirmed') return;
-    editFunding('登记收款', receiptForm(customers(), source));
+    editFunding('登记收款', receiptForm(session, customers(), source));
   }
 
   function openPayment(dataset = {}, type) {
@@ -266,7 +281,7 @@ export function createCashUi(session, { openDialog, finish }) {
     if (session.role !== 'owner') return;
     const source = context(dataset, type);
     if (source.receivable && source.receivable.status !== 'confirmed') return;
-    editFunding(kind === 'receipt' ? '关联已有水单' : '关联已有实付', existingFundForm(session, kind, source));
+    editFunding(kind === 'receipt' ? '关联已有收款' : '关联已有付款', existingFundForm(session, kind, source));
   }
 
   function completeFund(form, message, route, section) {
@@ -342,6 +357,7 @@ export function createCashUi(session, { openDialog, finish }) {
     },
     actions: {
       ...fundingActions(session),
+      'confirm-no-target'(button) { button.closest('[data-reselect-notice]').hidden=true; },
       'new-cash-receipt': () => openReceipt(),
       'receipt-from-sale': ({ dataset }) => openReceipt(dataset, 'sale'),
       'receipt-from-receivable': ({ dataset }) => openReceipt(dataset, 'receivable'),
@@ -422,7 +438,12 @@ export function createCashUi(session, { openDialog, finish }) {
     },
     forms: {
       'cash-receipt'(form, data) {
-        const allocations = fundingInput(form);
+        if (!form.querySelector('[data-reselect-notice]').hidden) {
+          cashFormError(form,'请重新核对原关联，或确认仅登记到账。');
+          return;
+        }
+        const simple = !form.querySelector('[data-simple]').disabled;
+        const allocations = simple ? simpleAllocation(form) : fundingInput(form);
         let id;
         try {
           id = session.createReceipt({ ...formatInput(data), ...incomeReviewInput(form, data), allocations });

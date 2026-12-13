@@ -69,6 +69,7 @@ export function showFieldError(field, message) {
   field.setAttribute('aria-invalid', 'true');
   const description = field.getAttribute('aria-describedby');
   field.setAttribute('aria-describedby', description ? description + ' ' + fieldErrorId : fieldErrorId);
+  for (let parent=field.closest('details'); parent; parent=parent.parentElement?.closest('details')) parent.open=true;
   field.focus();
 }
 

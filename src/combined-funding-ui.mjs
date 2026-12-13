@@ -1,3 +1,4 @@
+import { simpleAllocation, setSplit } from './simple-receipt.mjs';
 import { centsInput } from './cash-fields.mjs';
 import { sumCents, toAmount } from './money.mjs';
 import { allocationSuggestion, collectionSuggestion, optionalCents } from './receipt-suggestions.mjs';
@@ -30,14 +31,14 @@ function collectionRow() {
   </div>`;
 }
 
-function fundingRow(kind) {
+function fundingRow(kind, needsReason) {
   return `<fieldset class="sale-form-group funding-row" data-funding-row data-draft-row>
     <legend></legend><div class="form-grid">
       ${kind === 'payment' ? select('付款性质', 'type') : ''}
       ${select('销售订单', 'saleId')}${kind === 'receipt'
         ? shortcutAmount('分配金额', 'allocationAmount', '分配全部剩余') : amountInput('分配金额', 'allocationAmount')}
       ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) + paymentPreview() +
-        `<label class="full-width">${requiredLabel('关联说明')}<textarea data-funding-field="reason" rows="2" maxlength="500" required></textarea></label>` : ''}
+        `<label class="full-width">${requiredLabel('关联说明', needsReason)}<textarea data-funding-field="reason" rows="2" maxlength="500"${needsReason ? ' required' : ' placeholder="留空沿用补录说明"'}></textarea></label>` : ''}
     </div>
     ${kind === 'receipt' ? `<small data-amount-hint role="status" hidden></small>
       <p class="muted" data-receipt-waiting hidden></p><div data-funding-collections></div>
@@ -49,12 +50,12 @@ function fundingRow(kind) {
 export function fundingSection(kind, source = {}, { existing = false } = {}) {
   const { sale, purchase, receivable } = source;
   const help = kind === 'receipt'
-    ? '订单分配和应收核销金额可以不同。仅同币种已确认应收可以核销，余额保留待处理。跨币种核销、原始流水更正和实际退款目前不支持。'
+    ? '订单分配和应收核销金额可以不同。仅同币种已确认应收可以核销，余额保留待处理。不支持跨币种收款核销或实际退款。'
     : '货款和直接费用计入所选订单。公司间接费用不归属订单。实付归属不冲减客户应收。';
   return `<section class="funding-section" data-funding-editor="${kind}" data-sale-id="${e(sale?.id)}"
     data-purchase-id="${e(purchase?.id)}" data-receivable-id="${e(receivable?.id)}"${existing ? ' data-existing-funding' : ''}>
     <h3>${headings[kind]}</h3><p class="muted">${help}</p>
-    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 按核销口径，客户原币未收 ${money(source.outstanding, receivable.currency)}。登记前请先核对已有到账，避免重复登记。</p>` : ''}
+    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 原币未核销 ${money(source.outstanding, receivable.currency)}。登记前请先核对已有到账，避免重复登记。</p>` : ''}
     ${!existing ? '<p class="muted">用途尚未确认时，可留空并仅保存原始资金。</p>' : ''}
     <p class="approval-note" data-funding-notice role="status" hidden></p>
     <fieldset class="funding-editor-fields" data-funding-fields>
@@ -228,7 +229,7 @@ export function fundingInput(form) {
     })) };
     const [applicationId, lineId] = field(row, 'applicationLine').value.split('/');
     return { saleId: field(row, 'saleId').disabled ? '' : saleId, amount, type: field(row, 'type').value,
-      purchaseId: field(row, 'purchaseId').disabled ? '' : field(row, 'purchaseId').value, applicationId, lineId, reason: field(row, 'reason').value };
+      purchaseId: field(row, 'purchaseId').disabled ? '' : field(row, 'purchaseId').value, applicationId, lineId, reason: field(row, 'reason').value || form.elements.reason?.value };
   });
 }
 
@@ -258,7 +259,7 @@ function updateTotals(form, editor, funds) {
 function insertRow(form, session, data = {}) {
   const editor = editorFor(form);
   const list = editor.querySelector('[data-funding-rows]');
-  list.insertAdjacentHTML('beforeend', fundingRow(editor.dataset.fundingEditor));
+  list.insertAdjacentHTML('beforeend', fundingRow(editor.dataset.fundingEditor, form.dataset.form!=='exceptional-payment'));
   const row = list.lastElementChild;
   if (data.receivableId && session.getReceivableFinancials(data.receivableId).outstandingAmount > 0) {
     row.querySelector('[data-funding-collections]').insertAdjacentHTML('beforeend', collectionRow());
@@ -342,12 +343,23 @@ export function refreshFunding(form, control, session) {
     let cleared = false;
     for (const row of rowsFor(editor)) cleared = rowChoices(session, editor, row, funds) || cleared;
     const notice = editor.querySelector('[data-funding-notice]');
+    if(control.dataset.fundingField==='saleId' && control.value && form.querySelector('[data-reselect-notice]')) {
+      form.querySelector('[data-reselect-notice]').hidden=true;
+    }
     if (cleared) {
       notice.textContent = '上次选择与当前客户、付款性质、订单或币种不匹配，已清除失效关联。请重新核对关系和金额。';
       notice.hidden = false;
     }
   }
-  if (editor.dataset.fundingEditor === 'payment') previewPaymentLines(form, control);
+  if (editor.dataset.fundingEditor === 'payment') {
+    const rows=rowsFor(editor);
+    if(rows.length===1 && form.dataset.form==='exceptional-payment') {
+      const amount=field(rows[0],'allocationAmount');
+      if(control===amount) amount.dataset.manual='true';
+      if(control.name==='amount' && !amount.dataset.manual) amount.value=control.value;
+    }
+    previewPaymentLines(form, control);
+  }
   updateTotals(form, editor, funds);
 }
 
@@ -369,9 +381,31 @@ export function fundingErrorField(form, error) {
 
 export function fundingActions(session) {
   return {
+    'split-receipt'(button) {
+      const form=button.form;
+      const [allocation]=simpleAllocation(form);
+      const saleId=form.elements.order.value;
+      const receivableId=form.elements.due.value;
+      setSplit(form,true);
+      if(!form.querySelector('[data-reselect-notice]').hidden){
+        const notice=form.querySelector('[data-funding-notice]');
+        notice.hidden=false;
+        notice.textContent='原订单和结汇单已失效，请重新分配，或确认仅登记到账。';
+      }
+      if(saleId) {
+        const row=insertRow(form,session,{saleId,receivableId});
+        field(row,'allocationAmount').value=allocation?.amount ?? '';
+        if(receivableId) field(row,'collectionAmount').value=allocation?.collections[0]?.amount ?? '';
+      }
+      refreshFunding(form,button,session);
+      form.querySelector('[data-action="add-funding-row"]').focus();
+    },
     'suggest-receipt-amount': (button) => suggestAmount(session, button),
     'add-funding-row'(button) {
       const row = insertRow(button.form, session);
+      if(button.form.dataset.form==='exceptional-payment' && !row.previousElementSibling) {
+        field(row,'allocationAmount').value=button.form.elements.amount.value;
+      }
       row.querySelector('select').focus();
       playMotion(row, 'insert');
     },

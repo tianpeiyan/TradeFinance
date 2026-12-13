@@ -1,4 +1,5 @@
 import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './income-identity-ui.mjs';
+import { showSection } from './sections.mjs';
 import { today } from './demo-session.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, selectField } from './cash-fields.mjs';
 import { setFieldRequired, validateForm } from './form-validation.mjs';
@@ -28,7 +29,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
   function stash() {
     const form = document.querySelector('main [data-form="settlement-options"]');
     const working = form && reviews.get(form.dataset.id);
-    if (working) working.draft = readOptions(form);
+    if (working && !form.dataset.replaced) working.draft = readOptions(form);
   }
 
   function extract(saleId, notify) {
@@ -37,6 +38,8 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     const preview = session.previewSettlement(saleId, { refreshSources: true });
     const draft = previous?.draft;
     if (draft) draft.choices = preview.options.includedUncollected.map((item) => ({ ...item, selected: true }));
+    const oldForm = document.querySelector('main [data-form=settlement-options]');
+    if(oldForm?.dataset.id===saleId)oldForm.dataset.replaced='true';
     reviews.set(saleId, { preview, draft });
     finish(notify, 'settlement/' + saleId, undefined, { focusId: 'settlement-current-sources' });
   }
@@ -59,9 +62,12 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       const preview = session.previewSettlement(saleId, { ...options, ...(full ? {} : { includedUncollected }) });
       working.preview = preview;
       const summary = document.querySelector('[data-settlement-summary]');
+      const expanded = summary.querySelector('details')?.open;
       summary.innerHTML = settlementSummary(preview, { finance: session.getOrderFinancials(saleId) });
+      if(expanded) summary.querySelector('details').open=true;
       const breakdown = document.querySelector('[data-settlement-breakdown]');
       breakdown.innerHTML = settlementBreakdown(session, preview);
+      showSection();
       markScrollableTables(breakdown);
       document.querySelector('[data-settlement-feedback]').textContent = '预览已更新，尚未保存结算。';
       playMotion(summary.firstElementChild, 'content');

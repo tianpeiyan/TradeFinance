@@ -1,5 +1,8 @@
 import './style.css';
-import { correctionUi, correctionTools, voidedList } from './correction-ui.mjs';
+import './compact.css';
+import { showSection, bindSections } from './sections.mjs';
+import { contractAttachments } from './view-components.mjs';
+import { historyDetails, correctionUi, correctionTools, voidedList } from './correction-ui.mjs';
 import './ui-motion.css';
 import { actualPaymentDetails, cashMovements, receiptDetails, receiptsPage } from './cash-views.mjs';
 import { createCashUi } from './cash-ui.mjs';
@@ -24,6 +27,7 @@ import {
 } from './views.mjs';
 
 const app = document.querySelector('#app');
+bindSections(app, markScrollableTables);
 const dialog = document.querySelector('#dialog');
 const session = createSession({
   storage: {
@@ -141,7 +145,7 @@ function render({ refreshResults = false, forceShell = false } = {}) {
   const tools = correctionTools(session, route);
   if (tools) {
     if (route.document.voided) html = '<a href="#/' + route.page + '">返回列表</a><h1>已作废 · ' +
-      escapeHtml(route.document.number) + '</h1>' + tools;
+      escapeHtml(route.document.number) + '</h1>' + tools + contractAttachments(route.document);
     else html = html.replace('</header>', () => '</header>' + tools);
   }
   if (!route.id && ['receipts','payments','settlement'].includes(route.page)) {
@@ -152,6 +156,7 @@ function render({ refreshResults = false, forceShell = false } = {}) {
     view.innerHTML = html;
     const results = view.content.querySelector('[data-filter-results]');
     app.querySelector('[data-filter-results]').replaceWith(results);
+    showSection();
     markScrollableTables(results);
     const counts = [...results.querySelectorAll('[data-result-count]')].map((table) => Number(table.dataset.resultCount));
     if (route.page === 'dashboard') showNotice('资金筛选已更新。');
@@ -173,7 +178,13 @@ function render({ refreshResults = false, forceShell = false } = {}) {
     }
     updateDemoSaveStatus(app, session.demoSaveStatus);
   }
+  const taskFilter=app.querySelector('[data-task-filter]');
+  if(taskFilter && history.state?.task){
+    taskFilter.value=history.state.task;
+    taskFilter.dispatchEvent(new Event('change',{bubbles:true}));
+  }
   settlement.restoreAttachments();
+  showSection();
   markScrollableTables(app.querySelector('#main-content'));
   document.title = route.title + ' · 外贸财务';
 }
@@ -215,7 +226,26 @@ function openDialog(title, content, options = {}) {
     <h2 id="dialog-title">${escapeHtml(title)}</h2>
     <button type="button" data-action="close-dialog" class="icon-button" aria-label="关闭窗口">×</button>
   </header><div class="dialog-body">${typeof content === 'function' ? content() : content}</div>`;
-  options.initialize?.(dialog.querySelector('form[data-form]'));
+  const form=dialog.querySelector('form[data-form]');
+  const prefix = { 'save-sale':'XS','save-customer':'WL','save-purchase':'CG','save-payment':'FK',
+    'save-shipment':'CY','save-receivable':'JH','cash-receipt':'SK','exceptional-payment':'ZF','record-payment':'ZF',
+    'new-tax-receipt':'TS','save-settlement':'JS' }[form?.dataset.form];
+  if(prefix) {
+    const field=form.elements.number ?? form.elements.code;
+    if(field && !field.value && (!form.dataset.id || !form.dataset.form.startsWith('save-') || prefix==='JS')) {
+      field.value=field.defaultValue=prefix+'-'+crypto.randomUUID().slice(0,8).toUpperCase();
+    }
+    const rate=form.querySelector('input[name=rate]');
+    if(rate) {
+      rate.title='1 原币折合人民币金额，外币请核对实际汇率';
+      rate.placeholder='1 原币 = 多少人民币';
+      if (['record-payment','exceptional-payment','cash-receipt'].includes(form.dataset.form)) {
+        if (form.elements.currency?.value !== 'CNY' && !rate.readOnly) rate.value='';
+        rate.insertAdjacentHTML('afterend','<small>1 原币折合人民币，请按实际收付填写</small>');
+      }
+    }
+  }
+  options.initialize?.(form);
   drafts.restore(dialogTrigger?.dataset, options);
   dialog.inert = false;
   if (!dialog.open) dialog.showModal();
@@ -346,9 +376,14 @@ function finish(message, page, clearFilters, { focusId, forceShell = false } = {
   const context = captureContext(dialogTrigger ?? document.activeElement);
   closeDialog({ saveDraft: false, removeContents: forceShell });
   if (clearFilters) delete filters[clearFilters];
+  if (target === previousHash && page?.startsWith('sales/')) {
+    const view = /采购|付款申请/.test(message) ? '1' : /出运|结汇草稿/.test(message) ? '2' : '0';
+    history.replaceState({...history.state,view},'',location.hash);
+  }
   if (target !== previousHash) {
     changeRoute(target, context, session.role);
   }
+  if (page==='payments' && message.includes('申请')) history.replaceState({...history.state,view:'1'},'',location.hash);
   render({ forceShell });
   restoreContext(target === previousHash && !forceShell ? context : null, focusId && document.getElementById(focusId));
   showNotice(message);
@@ -508,6 +543,7 @@ const actions = {
   },
   'cash-movements'({ dataset }) {
     history.replaceState({ ...history.state, cashKind: dataset.kind ?? '' }, '', location.hash);
+    showSection('0');
     const current = document.getElementById('cash-movements');
     const view = document.createElement('template');
     const activeFilters = filters.dashboard ?? {};
@@ -520,12 +556,43 @@ const actions = {
   },
   'new-customer': () => showCustomerForm(),
   'new-sale-customer'() {
-    showCustomerForm(undefined, {
+    openDialog('新建客户', customerForm({type:'customer'},{fixedType:true}), {
       returnToPrevious: true,
       returnFocusAction: 'new-sale-customer',
       afterCustomerSave(id) {
-        dialogLayers.pop();
-        showSaleForm(null, id);
+        dismissDialog();
+        const saleCustomer=dialog.querySelector('[name=customerId]');
+        if(!saleCustomer){showSaleForm(null,id);return;}
+        if(![...saleCustomer.options].some(o=>o.value===id))saleCustomer.add(new Option(nameForCustomer(id),id));
+        saleCustomer.value=id;
+        saleCustomer.focus();
+      },
+    });
+  },
+  'new-receipt-customer'() {
+    openDialog('新建客户',customerForm({type:'customer'},{fixedType:true}),{
+      returnToPrevious:true,returnFocusAction:'new-receipt-customer',draftScope:()=> 'receiptCustomer',
+      afterCustomerSave(id){
+        dismissDialog();
+        const customer=dialog.querySelector('select[name=customerId]');
+        customer.add(new Option(nameForCustomer(id),id));
+        customer.value=id;
+        customer.dispatchEvent(new Event('input',{bubbles:true}));
+        customer.dispatchEvent(new Event('change',{bubbles:true}));
+        customer.focus();
+      },
+    });
+  },
+  'new-payee'() {
+    openDialog('新建收款方',customerForm({type:'forwarder'}),{
+      returnToPrevious:true,returnFocusAction:'new-payee',draftScope:()=> 'payee',
+      afterCustomerSave(id){
+        dismissDialog();
+        const payee=dialog.querySelector('select[name=payeeId]');
+        if(![...payee.options].some(o=>o.value===id)) payee.add(new Option(nameForCustomer(id),id));
+        payee.value=id;
+        payee.dispatchEvent(new Event('change',{bubbles:true}));
+        payee.focus();
       },
     });
   },
@@ -549,7 +616,13 @@ const actions = {
   'edit-customer': (button) => showCustomerForm(button.dataset.id),
   'view-customer'(button) {
     const customer = session.listCustomers().find((item) => item.id === button.dataset.id);
-    if (customer) openDialog('客户详情', customerDetails(customer));
+    if (customer) openDialog('客户详情', customerDetails(customer)+historyDetails(session,customer.id));
+  },
+  'review-order-receipts'() {
+    const tab=document.querySelector('main [role=tab][data-view="2"]');
+    tab.click();
+    const list=document.querySelector('main [data-pane="2"] .task-targets');
+    if(list){list.open=true;list.querySelector('summary').focus();}
   },
   'new-sale': () => showSaleForm(),
   'edit-sale': (button) => showSaleForm(button.dataset.id),
@@ -579,6 +652,7 @@ const actions = {
 };
 
 document.addEventListener('click', (event) => {
+  if (!event.target.closest('.toolbox summary')) document.querySelector('.toolbox[open]')?.removeAttribute('open');
   if (event.target.closest('.skip-link')) {
     event.preventDefault();
     document.querySelector('main').focus();
@@ -596,7 +670,8 @@ document.addEventListener('click', (event) => {
     const sameRoute = link.hash === location.hash;
     closeDialog({ removeContents: !sameRoute });
     if (!sameRoute) changeRoute(link.hash, context, session.role, link, editor);
-    else if (link.dataset.focusId === 'cash-movements') {
+    if(link.dataset.focusId==='cash-movements')history.replaceState({...history.state,view:'0'},'',location.hash);
+    if (sameRoute && link.dataset.focusId === 'cash-movements') {
       actions['cash-movements'](link);
       return;
     }
@@ -617,6 +692,10 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  if(event.target.matches('[data-task-filter]')){
+    history.replaceState({...history.state,task:event.target.value},'',location.hash);
+    for(const row of app.querySelectorAll('[data-task]')) row.hidden=event.target.value!=='全部' && row.dataset.task!==event.target.value;
+  }
   if (event.target.matches('[data-role]')) {
     closeDialog({ saveDraft: false, removeContents: true });
     drafts.clear();

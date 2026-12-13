@@ -24,8 +24,10 @@ export function fundLink(kind, doc, reopen = false) {
 }
 export function sourceLink(session, { kind, sourceId, number }, reopen = false) {
   if (!sourceId) return '—';
-  return ['receipt', 'payment', 'tax'].includes(kind)
-    ? fundLink(kind, session.getFundIdentity(kind, sourceId), reopen) : recordLink(moneyRoutes[kind], sourceId, number);
+  if (!['receipt', 'payment', 'tax'].includes(kind)) return recordLink(moneyRoutes[kind], sourceId, number);
+  const current = session.getFundIdentity(kind, sourceId);
+  const renamed = number && number !== current.number && number !== current.bankReference;
+  return (renamed ? '<small>保存时编号 ' + e(number) + '</small><br>' : '') + fundLink(kind, current, reopen);
 }
 export const settlementLink = (version) => recordLink('settlement', version.id, version.number);
 export const settlementStatus = (version) => version.status === 'stale'
@@ -78,17 +80,19 @@ function allocationStatus(amount, balance) {
 
 export function receiptsPage(session, filters) {
   const records = session.listReceipts();
+  const orders = new Map(session.listSales().map(d => [d.id,d]));
+  const assigned = record => [...new Set(record.allocations.filter(a=>a.status==='active').map(a=>orders.get(a.saleId)))];
   const rows = records.filter((doc) => {
     const [status] = allocationStatus(doc.amount, doc.unallocatedAmount);
-    return matches(filters.query, doc.number, doc.bankReference, doc.payerName) && (!filters.date || filters.date === doc.date) &&
+    return matches(filters.query, doc.number, doc.bankReference, doc.payerName, ...assigned(doc).map(d=>d.number)) && (!filters.date || filters.date === doc.date) &&
       (!filters.status || status === filters.status);
   }).reverse().map((doc) => `<tr><th scope="row">${fundLink('receipt', doc)}${bankStatus(doc)}</th>
-    <td>${e(doc.payerName)}</td><td>${e(doc.date)}</td><td class="number">${native(doc)}</td>
+    <td>${e(doc.payerName)}<small class="cash-cell-note">${assigned(doc).map(orderLink).join('、')}</small></td><td>${e(doc.date)}</td><td class="number">${native(doc)}</td>
     <td class="number">${money(doc.cnyAmount)}</td><td class="number">${native(doc, doc.unallocatedAmount)}</td>
     <td>${allocationStatus(doc.amount, doc.unallocatedAmount)[1]}${!doc.customerId ? '<small class="cash-cell-note">待认领</small>' :
       doc.allocations.some((share) => share.status === 'active' && share.uncollectedAmount > 0) ? '<small class="cash-cell-note">含待核销余额</small>' : ''}</td></tr>`);
   const search = `<form class="filters" data-form="filter-receipts">
-    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="登记号 / 银行参考号 / 付款人"></label>
+    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="登记号 / 参考号 / 付款人 / 订单"></label>
     <div class="field"><label for="receipt-filter-status">分配状态</label><select id="receipt-filter-status" name="status">${options([
       ['', '全部状态'], ['unassigned', '未分配'], ['partial', '部分分配'], ['assigned', '已分配'],
     ], filters.status)}</select></div>
@@ -96,7 +100,7 @@ export function receiptsPage(session, filters) {
     ${filterActions()}</form>`;
   return heading('收款管理', '登记实际到账，核对客户水单和订单分配。', action('登记收款', 'new-cash-receipt', null, 'primary')) +
     panel('客户水单', '点击水单编号查看原始记录、分配及撤销历史。', search + filterResults(table(
-      ['水单编号', '付款人', '实际到账日期', '原始到账', '折合人民币', '原币未分配', '分配状态'],
+      ['水单编号', '付款人 / 订单', '实际到账日期', '原始到账', '折合人民币', '原币未分配', '分配状态'],
       rows, '暂无符合条件的水单', records.length ? '可调整或清除筛选条件。' : '尚未登记客户水单，可从「登记收款」录入实际到账。',
     )));
 }
@@ -172,10 +176,12 @@ function paymentNeedsLinks(doc) {
     (!share.applicationId || (share.type === 'goods' && !share.purchaseId)));
 }
 
-export function actualPaymentsTable(records) {
+export function actualPaymentsTable(records, session) {
   const rows = [...records].reverse().map((doc) => `<tr>
     <th scope="row">${fundLink('payment', doc)}</th>
-    <td>${e(doc.payeeName)}</td><td>${e(doc.date)}</td>
+    <td>${e(doc.payeeName)}${session && doc.allocations.some(active=>active.status==='active') ?
+      '<details><summary>查看关联</summary>'+doc.allocations.filter(a=>a.status==='active').map(a=>
+        (a.saleId?orderLink(session.getSale(a.saleId)):'公司')+' · '+native(a)+' '+fundingBasis(session,a)).join('<br>')+'</details>':''}</td><td>${e(doc.date)}</td>
     <td class="number">${native(doc)}</td><td class="number">${money(doc.cnyAmount)}</td>
     <td class="number">${money(doc.feeCnyAmount)}</td><td class="number">${money(doc.unallocatedCnyAmount)}</td>
     <td>${paymentNeedsLinks(doc) ? '<span class="badge pending">待补充关联</span>' : doc.origin === 'exceptional' ? '补录实付' : '按申请实付'}
@@ -253,7 +259,7 @@ export function receivableCash(session, doc) {
   return `<div class="metrics cash-metrics">
     ${metric('原币未核销应收', native(balance, balance.outstandingAmount), '已核销 ' + native(balance, balance.receivedAmount) + ' · 请先核对已有到账', 'receivable-outstanding-amount', 'featured-metric')}
     ${metric('正式收款', money(balance.receivedCnyAmount), '历史到账折算 · CNY', 'cash-formal-receipts')}
-    ${metric('人民币折算差异', money(balance.exchangeDifferenceCny), '仅比较已核销部分的两种历史折算')}
+    ${metric('人民币折算差异', money(balance.exchangeDifferenceCny), '仅比较已核销部分的历史折算，不另计收益或欠款')}
     ${metric('正式付款', money(balance.paymentCnyAmount), '订单成本归属 · CNY', 'cash-formal-payments')}
   </div>` +
     '<div id="receivable-collections" tabindex="-1">' +
@@ -261,8 +267,8 @@ export function receivableCash(session, doc) {
       ['原始水单 / 实付', '类型', '实际资金日期', '归集原币', '历史汇率', '折合人民币', '状态与依据', '操作'],
       rows, '暂无正式归集', '通过「核对归集」逐笔确认同订单资金。',
     ), `<div class="heading-actions">
-      ${balance.outstandingAmount > 0 ? action('关联已有水单', 'existing-receipt-from-receivable', doc.id) : ''}
-      ${action('关联已有实付', 'existing-payment-from-receivable', doc.id)}</div>`)) + '</div>';
+      ${balance.outstandingAmount > 0 ? action('关联已有收款', 'existing-receipt-from-receivable', doc.id) : ''}
+      ${action('关联已有付款', 'existing-payment-from-receivable', doc.id)}</div>`)) + '</div>';
 }
 
 export function settlementsTable(versions, latestByOrder = false) {
@@ -291,7 +297,7 @@ export function orderCashDetails(session, saleId) {
   return '<div id="cash-order-funds" tabindex="-1">' + cashSection(panel('订单资金明细', '订单归属金额包含已正式归集及待归集的部分。', table(
     ['原始记录', '类型', '实际日期', '订单归属 CNY', '正式归集 CNY', '待归集 CNY', '关联结汇'],
     [...sources, ...taxes], '本订单暂无实际收支', '到账或实付分配到本订单后，即可在此追溯。',
-  ))) + '</div>' + cashSection(panel('已保存结算', '各版本为独立结果。', settlementsTable(session.listSettlements(saleId), true)));
+  ))) + '</div>';
 }
 
 export function cashMovements(session, filters, kind = '') {

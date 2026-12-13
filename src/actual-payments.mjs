@@ -162,6 +162,7 @@ export function createActualPayments({
       if (sameApprovalAllocations(read(existingId), input.allocations)) return existingId;
       throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
     }
+    if (input.number !== undefined) record.number = cashNumber(input.number, payments.values(), '内部登记编号', normalizeBankText);
     const shares = approvedPayments(record, application, lines, input.allocations);
     const byPurchase = Map.groupBy(shares.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [id, portions] of byPurchase) checkPurchaseRange(id, sumCents(portions, (item) => item.amountCents));

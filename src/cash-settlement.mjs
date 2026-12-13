@@ -125,7 +125,9 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const balances = ledger.operations.getOrderReceivableBalances(saleId);
     for (const source of uncollectedSources) {
       const group = balances.find((row) => row.currency === source.currency);
-      const message = source.kind === 'payment' ? '已付，分批追溯可补归集。'
+      if (source.kind === 'payment' && includedSources.some(item =>
+        item.fundAllocationId === source.fundAllocationId && item.amount === source.amount)) continue;
+      const message = source.kind === 'payment' ? '本次自定义范围未纳入全部成本。'
         : !group?.receivables.length ? '预收，最终应收尚未确认。'
           : group.outstandingAmount ? '已到账待核对，请先关联已有收款。' : '多收待处理，核对订单归属。';
       unresolved.push({ ...source, message });
@@ -134,6 +136,10 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       unresolved.push({ kind: 'notice', message: row.number + ' 超付 ' + row.currency + ' ' + row.overpaidAmount.toFixed(2) });
     }
 
+    for (const item of [...formalSources, ...includedSources, ...uncollectedSources]) {
+      if (item.applicationId) item.applicationNumber = purchasing.operations.getPaymentApplication(item.applicationId).number;
+      if (item.purchaseId) item.purchaseNumber = purchasing.operations.getPurchase(item.purchaseId).number;
+    }
     const sources = [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...obligations, ...unresolved];
     const sourceIds = [...new Set([saleId, ...sources.flatMap((item) => [
       item.sourceId, item.fundAllocationId, item.collectionId, item.receivableId, item.purchaseId, item.applicationId,

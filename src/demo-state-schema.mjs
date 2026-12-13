@@ -174,7 +174,7 @@ const receivableAdjustment = record({
 });
 const readSettlementSource = record({
   kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
-  purchaseNumber: optional(nonempty), overpaidAmount: optional(amount),
+  purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
   ...Object.fromEntries([
     'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
     'receivableNumber', 'number', 'purpose', 'reason', 'message',
@@ -290,7 +290,7 @@ export const tableSchemas = {
     const { kind } = plainObject(value, path);
     oneOf('sales', 'purchases', 'applications', 'receivables', 'customers', 'receipts', 'payments', 'taxReceipts')(kind, path);
     return record({ id: nonempty, kind: oneOf(kind), role: oneOf('owner'), date: timestamp, reason: nonempty,
-      action: oneOf('correct', 'void'), before: tableSchemas[kind], collections: array(tableSchemas.collections),
+      action: oneOf('correct', 'void'), linksRetained: optional(oneOf(true)), before: tableSchemas[kind], collections: array(tableSchemas.collections),
     })(value, path);
   },
   orderRevisions: record({ id: nonempty, revision: count }),

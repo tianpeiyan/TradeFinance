@@ -216,6 +216,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     }));
     notice.hidden = check.disabled = !paid.size;
     check.required = !check.disabled;
+    form.elements.purpose.required = !check.disabled;
     check.checked = false;
     notice.querySelector('[data-paid-contracts]').textContent = paid.size
       ? '采购合同 ' + [...paid].join('、') + ' 已付清。请核对补差或追加付款用途，避免重复申请。' : '';

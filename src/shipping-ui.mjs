@@ -305,6 +305,8 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
 
       const context = shippingContext(session);
       if (target.name === 'sourceType') {
+        const choices=form.querySelectorAll('[name="shipmentIds"]:enabled');
+        if (target.value==='shipment' && choices.length===1) choices[0].checked=true;
         announceContext(form, target.value === 'shipment' ? '应收按选中的有效出运计算，请核对批次。'
           : '应收按销售合同计算，此来源不计入单独勾选的出运批次。');
       }

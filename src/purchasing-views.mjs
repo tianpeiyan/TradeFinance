@@ -85,6 +85,8 @@ export function purchasingPage(session, filters) {
     panel('采购合同', '点击采购合同进入付款申请及实付记录。', search + filterResults(purchaseTable(rows, context)));
 }
 
+import { tabs, pane } from './sections.mjs';
+
 export function paymentsPage(session, filters) {
   const context = purchasingContext(session);
   const owner = session.role === 'owner';
@@ -99,12 +101,12 @@ export function paymentsPage(session, filters) {
     (!filters.date || doc.date === filters.date));
   const search = `<form class="filters" data-form="filter-payments">
     <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="${owner ? '申请号 / 登记号 / 银行参考号' : '申请编号 / 收款方 / 订单'}"></label>
-    ${choose('付款性质', 'type', [['', '全部性质'], ...Object.entries(paymentTypes)], filters.type)}
+    <div class="application-filters" data-pane="${owner?1:0}">${choose('付款性质', 'type', [['', '全部性质'], ...Object.entries(paymentTypes)], filters.type)}
     ${choose('审批状态', 'status', [['', '全部状态'], ...Object.entries(saleStatuses)], filters.status)}
     ${choose('实付状态', 'paymentStatus', [['', '全部状态'], ...Object.entries(paymentStatuses)], filters.paymentStatus)}
     ${choose('归集状态', 'allocation', [['', '全部状态'], ...['待实付',
       ...(owner ? ['待正式归集', '部分归集', '已归集'] : []), '不适用'].map((status) => [status, status])], filters.allocation)}
-    <label>申请日期<input name="date" type="date" value="${e(filters.date)}"></label>
+    <label>申请日期<input name="date" type="date" value="${e(filters.date)}"></label></div>
     ${filterActions()}
   </form>`;
   const visibleActual = actual.filter((doc) => matches(filters.query, doc.number || doc.id, bankReferenceOf(doc), doc.payeeName,
@@ -112,10 +114,10 @@ export function paymentsPage(session, filters) {
   return heading('付款管理', '跟踪申请、审批、实际付款及归属。', `<div class="heading-actions">
     ${owner ? action('补录实际付款', 'new-exceptional-payment') : ''}
     ${action('新建付款申请', 'new-payment', null, 'primary')}</div>`) +
-    panel('付款申请', owner ? '搜索同时作用于两张表。性质、审批、实付、归集状态和申请日期仅筛选付款申请。' : '筛选自己有权查看的付款申请。', search) +
-    filterResults(panel('申请明细', `付款申请 ${rows.length} 条 · 点击编号查看审批和付款进度。`, paymentTable(rows, context)) +
-      (owner ? group(panel('实际付款', `实际付款 ${visibleActual.length} 条 · 可搜索登记号、银行参考号、收款方或订单，包含普通实付及补录。`,
-        actualPaymentsTable(visibleActual))) : ''));
+    (owner ? tabs(['实际付款','付款申请']) : '') + search +
+    filterResults(pane(owner?1:0,panel('申请明细', `付款申请 ${rows.length} 条 · 点击编号查看审批和付款进度。`, paymentTable(rows, context))) +
+      (owner ? pane(0,panel('实际付款', `实际付款 ${visibleActual.length} 条 · 可搜索登记号、银行参考号、收款方或订单，包含普通实付及补录。`,
+        actualPaymentsTable(visibleActual,session))) : ''));
 }
 
 function purchaseStats(doc) {
@@ -185,7 +187,7 @@ export function purchaseDetails(session, doc) {
     ${owner && approved ? group(panel('本合同实际付款', '每行仅列本采购合同的实付份额。', table(
       ['原始实付', '实际付款日期', '计入本采购', '付款申请', '归集状态'], actualRows, '本合同暂无实付份额', '已有银行实付可在此补录或关联。'),
       `<div class="heading-actions">${action('补录实际付款', 'exceptional-payment-from-purchase', doc.id)}
-        ${action('关联已有实付', 'existing-payment-from-purchase', doc.id)}</div>`)) : ''}</div>` +
+        ${action('关联已有付款', 'existing-payment-from-purchase', doc.id)}</div>`)) : ''}</div>` +
     `<div class="detail-panels">
       ${panel('采购合同附件', '随当前演示保存在此浏览器，可导出备份。', filed(contractAttachments(doc)))}
       ${panel('审批记录', '查看提交与处理记录。', filed(history(doc)))}
@@ -258,8 +260,8 @@ export function purchaseForm(context, doc, sourceSale) {
         <p>金额未自动换算。请按新币种修改或确认沿用当前数字。</p>
         <label class="check-label"><input type="checkbox" name="currencyReviewed" disabled>${requiredLabel('已核对采购币种、汇率、合同金额和定金')}</label>
       </div>
-      <div class="field full-width"><label for="purchase-description">${requiredLabel('采购内容')}</label>
-        <textarea id="purchase-description" name="description" rows="2" required maxlength="500">${e(doc.description)}</textarea></div>
+      <div class="field full-width"><label for="purchase-description">${requiredLabel('采购内容', false)}</label>
+        <textarea id="purchase-description" name="description" rows="2" maxlength="500">${e(doc.description)}</textarea></div>
       ${attachmentField(doc, '合同附件', true)}
       <details class="d2-extra full-width"><summary>交付及联系信息</summary>
         <div class="form-grid">
@@ -292,11 +294,11 @@ export function purchaseOptions(available, selected) {
 }
 
 export function paymentLineForm(context, payment, index, line = {}, lockedPurchase, sourceSaleId) {
-  const type = line.type ?? (sourceSaleId ? '' : 'indirect');
+  const type = line.type ?? '';
   const available = eligiblePurchases(context, payment.payeeId, payment.currency, sourceSaleId);
   const sales = [...context.sales.values()].filter((sale) => !sourceSaleId || sale.id === sourceSaleId);
   const typeOptions = Object.entries(paymentTypes).filter(([key]) => !sourceSaleId || key !== 'indirect');
-  if (sourceSaleId) typeOptions.unshift(['', '请选择货款或直接费用']);
+  typeOptions.unshift(['', sourceSaleId ? '请选择货款或直接费用' : '请选择付款性质']);
   const label = index === 0 ? '申请金额' : '申请金额 ' + (index + 1);
   return `<fieldset class="sale-form-group payment-line" data-payment-line data-draft-row data-sale-scope="${e(sourceSaleId)}">
     <legend>付款明细</legend>
@@ -349,15 +351,15 @@ export function paymentForm(context, doc, sourcePurchase, sourceSale) {
       ${sourceSale ? lineFields : ''}
       ${sourcePurchase ? `<div class="read-field"><span>收款方</span><strong>${e(partyName(context, payeeId))}</strong></div>
         <input name="payeeId" type="hidden" value="${e(payeeId)}">` :
-        choose(requiredLabel('收款方'), 'payeeId', [['', '请选择收款方'], ...[...context.parties.values()].map((party) => [party.id, party.name])], payeeId, 'required')}
+        choose(requiredLabel('收款方'), 'payeeId', [['', '请选择收款方'], ...[...context.parties.values()].map((party) => [party.id, party.name])], payeeId, 'required') + action('新建收款方','new-payee',null,'quiet')}
       ${textInput(requiredLabel('付款申请编号'), 'number', doc.number, 'required maxlength="80"')}
       ${textInput(requiredLabel('申请日期'), 'date', doc.date ?? today(), 'type="date" required')}
       ${textInput('应付日期', 'dueDate', doc.dueDate, 'type="date"')}
       ${sourcePurchase ? `<div class="read-field"><span>申请币种</span><strong>${currency}</strong></div>
         <input name="currency" type="hidden" value="${currency}">` : currencyField(currency)}
       ${exchangeField(rate, currency)}
-      <div class="field full-width"><label for="payment-purpose">${requiredLabel('付款用途')}</label>
-        <input name="purpose" id="payment-purpose" value="${e(doc.purpose)}" required maxlength="200"></div>
+      <div class="field full-width"><label for="payment-purpose">${requiredLabel('付款用途', false)}</label>
+        <input name="purpose" id="payment-purpose" value="${e(doc.purpose)}" maxlength="200"></div>
       ${sourceSale ? '' : lineFields}
       <div class="approval-note full-width" data-extra-payment hidden>
         <p data-paid-contracts></p>
@@ -497,11 +499,12 @@ export function actualPaymentForm(session, doc) {
     <div class="form-grid">
       ${numberInput(requiredLabel('实付金额'), 'amount', '', 'min="0.01" step="0.01" max="' + doc.remainingAmount + '" required autofocus')}
       ${textInput(requiredLabel('实际付款日期'), 'date', today(), 'type="date" required')}
-      ${exchangeField(doc.rate, doc.currency)}
+      ${exchangeField(doc.currency==='CNY'?1:'', doc.currency)}
       ${numberInput('手续费', 'fee', '', 'min="0" step="0.01"')}
       ${textInput('付款账户', 'account', '', 'maxlength="150"')}
-      ${textInput('付款流水号', 'reference', '', 'maxlength="80"')}
-      <p class="muted full-width">请填写银行外部参考号和付款账户，方便跨申请核对。内部登记编号由系统生成。</p>
+      ${textInput(requiredLabel('内部登记编号'), 'number', '', 'required maxlength="80"')}
+      ${textInput('付款流水号', 'reference', '', 'maxlength="80" placeholder="银行外部参考号，未知可留空"')}
+      <p class="muted full-width">手续费按实付币种填写，公司单列。付款流水号填写银行外部参考号，未知可留空。</p>
       <div class="d2-reference full-width" data-approved-preview role="status">
         ${lines.map(({ label }) => `<p>${label} <strong></strong></p>`).join('')}
       </div>
@@ -546,26 +549,6 @@ export function workbenchPurchasing(session) {
   const context = purchasingContext(session);
   const purchases = [...context.purchases.values()];
   const applications = session.listPaymentApplications();
-  if (session.role !== 'owner') {
-    return group(panel('我的采购', '采购审批与处理结果。', purchaseTable(purchases, context))) +
-      group(panel('我的付款申请', '付款审批与实付进度。', paymentTable(applications, context)));
-  }
-
-  const pending = [...purchases, ...applications].filter((doc) => doc.status === 'pending');
-  const waiting = applications.filter((doc) => doc.status === 'approved' && doc.remainingAmount > 0);
-  return (pending.length ? group(panel('采购与付款审批', '核对合同依据、付款申请与占用金额。', table(
-    ['单据编号', '单据类别', '往来对象', '申请人', '金额', '操作'], pending.map((doc) => `
-      <tr data-testid="approval-row-${e(doc.number)}">
-        <th scope="row">${doc.supplierId ? purchaseLink(doc) : paymentLink(doc)}</th><td>${doc.supplierId ? '采购合同' : '付款申请'}</td>
-        <td>${e(partyName(context, doc.supplierId ?? doc.payeeId))}</td><td>${roles[doc.createdBy]}</td>
-        <td class="number">${documentMoney(doc)}</td><td>${action('查看', 'review', doc.id)}</td></tr>`),
-    '暂无采购或付款审批', '提交后可在此集中处理。',
-  ))) : '') + (waiting.length ? group(panel('待付款', '按批准未执行额度办理实付。请先核对已发生但尚未关联的付款。', table(
-    ['付款申请编号', '收款方', '应付日期', '销售订单', '已付金额', '剩余待付', '操作'], waiting.map((doc) => `
-      <tr data-testid="pending-payment-${e(doc.number)}"><th scope="row">${paymentLink(doc)}</th>
-        <td>${e(partyName(context, doc.payeeId))}</td><td>${text(doc.dueDate)}</td><td>${uniqueSales(context, doc)}</td>
-        <td class="number">${documentMoney(doc, doc.paidAmount)}</td><td class="number">${documentMoney(doc, doc.remainingAmount)}</td>
-        <td>${action('登记实付', 'record-payment', doc.id)}<small class="cash-cell-note">${allocationStatus(doc)}</small></td></tr>`),
-    '暂无待付款', '已通过审批且有余额的付款申请将显示在此处。',
-  ))) : '');
+  return group(panel('我的采购', '采购审批与处理结果。', purchaseTable(purchases, context))) +
+    group(panel('我的付款申请', '付款审批与实付进度。', paymentTable(applications, context)));
 }

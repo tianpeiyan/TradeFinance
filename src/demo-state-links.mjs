@@ -519,6 +519,8 @@ export function checkDemoLinks(tables, nextId) {
     const before = event.before;
     const original = reference(tables[event.kind], before.id, event.id);
     assert(!before.voided && !voids.has(before.id), event.id, '作废后不能继续更正');
+    if (event.linksRetained) assert(event.action === 'correct' && before.allocations?.length === 0 &&
+      !event.collections.length, event.id, '保留归属的更正不能重复存入历史份额');
     if (event.action === 'void') {
       assert(original.voided && ['receipts', 'payments', 'taxReceipts'].includes(event.kind), event.id, '作废记录与原资金不符');
       voids.add(before.id);
