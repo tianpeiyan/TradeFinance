@@ -1,4 +1,5 @@
 import './style.css';
+import { correctionUi, correctionTools, voidedList } from './correction-ui.mjs';
 import './ui-motion.css';
 import { actualPaymentDetails, cashMovements, receiptDetails, receiptsPage } from './cash-views.mjs';
 import { createCashUi } from './cash-ui.mjs';
@@ -136,6 +137,15 @@ function render({ refreshResults = false, forceShell = false } = {}) {
       break;
     default:
       html = upcoming(moduleInfo[route.page]);
+  }
+  const tools = correctionTools(session, route);
+  if (tools) {
+    if (route.document.voided) html = '<a href="#/' + route.page + '">返回列表</a><h1>已作废 · ' +
+      escapeHtml(route.document.number) + '</h1>' + tools;
+    else html = html.replace('</header>', () => '</header>' + tools);
+  }
+  if (!route.id && ['receipts','payments','settlement'].includes(route.page)) {
+    html += voidedList(session, [route.page === 'settlement' ? 'taxReceipts' : route.page]);
   }
   if (refreshResults) {
     const view = document.createElement('template');
@@ -435,7 +445,8 @@ const shipping = createShippingUi(session, { openDialog, finish, downloadFile })
 const cash = createCashUi(session, { openDialog, finish });
 const settlement = createSettlementUi(session, { openDialog, finish, downloadFile });
 const demo = createDemoUi(session, { openDialog, downloadFile, finishReplacement });
-const documentForms = { ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
+const corrections = correctionUi(session, { openDialog, finish, routeFromHash });
+const documentForms = { ...corrections.forms, ...procurement.forms, ...shipping.forms, ...cash.forms, ...settlement.forms };
 
 function changeRoute(target, context, role, trigger, editor) {
   const hash = location.hash;
@@ -478,6 +489,7 @@ function restoreRoute(explicitFocus) {
 }
 
 const actions = {
+  ...corrections.actions,
   ...procurement.actions,
   ...shipping.actions,
   ...cash.actions,

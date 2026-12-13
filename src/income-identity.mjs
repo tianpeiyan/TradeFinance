@@ -35,6 +35,7 @@ function conflict(message, records, allowReview = false) {
 export function checkIncomeIdentity(tables, proposed, input, getRole, requested = []) {
   const records = [...tables.receipts.values(), ...tables.taxReceipts.values()];
   const known = proposed.submissionId && records.find((row) => row.submissionId === proposed.submissionId);
+  if (known?.voided) conflict('本次登记已作废。', [known]);
   if (known) {
     if (sameSubmission(known, proposed, input)) return { existingId: known.id };
     conflict('同一提交身份的到账资料或分配已变更，存在冲突。请查看原登记。', [known]);
@@ -43,7 +44,7 @@ export function checkIncomeIdentity(tables, proposed, input, getRole, requested 
   const possible = [];
   let numberMatch;
   for (const row of records) {
-    const match = bankMatch(row, proposed);
+    const match = row.voided ? '' : bankMatch(row, proposed);
     if (match === 'same') {
       const originalOrders = new Set(row.allocations?.filter(active).map((share) => share.saleId));
       const otherOrder = requested.some((share) => !originalOrders.has(share.saleId));

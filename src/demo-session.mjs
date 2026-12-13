@@ -1,4 +1,6 @@
 import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, sumCents, toAmount, toCnyCents, today } from './money.mjs';
+import { createCorrections } from './corrections.mjs';
+import { checkDemoLinks } from './demo-state-links.mjs';
 import { createPurchasing } from './purchase-payment.mjs';
 import { createShipping } from './shipment-receivables.mjs';
 import { createCashLedger } from './cash-ledger.mjs';
@@ -128,6 +130,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     }
 
     const customerId = id ?? 'customer-' + nextId++;
+    if (isOwner()) corrections.trackParty(previous);
     customers.set(customerId, {
       id: customerId, name, code, type, shortName: clean(input.shortName),
       contact: clean(input.contact), bank: clean(input.bank),
@@ -248,7 +251,29 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     restore: (archive) => replace(decodeDemoState(archive)),
   });
 
+  function simulate(change) {
+    requireOwner();
+    const original = capture();
+    try { return change(); }
+    finally { replace(original); nextId = original.nextId; }
+  }
+
+  function transact(change, dependencyMessage) {
+    const original = capture();
+    try {
+      const result = change();
+      checkDemoLinks({ ...tables, orderRevisions: new Map([...orderRevisions].map(([id, revision]) => [id, { id, revision }])) }, nextId);
+      return result;
+    } catch (cause) {
+      replace(original);
+      nextId = original.nextId;
+      if (dependencyMessage) throw new Error(dependencyMessage, { cause });
+      throw cause;
+    }
+  }
+  const corrections = createCorrections(documentContext, { cash, purchasing, saleFields, transact, simulate, current: () => session });
   const mutations = {
+    ...corrections.mutations,
     ...purchasing.mutations,
     ...shipping.mutations,
     ...purchasing.actualPayments.mutations,
@@ -272,6 +297,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   };
 
   const session = {
+    ...corrections.operations,
     ...purchasing.operations,
     ...shipping.operations,
     ...cash.operations,

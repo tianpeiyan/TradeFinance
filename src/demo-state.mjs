@@ -39,6 +39,7 @@ async function encode(value) {
 export async function encodeDemoState({ nextId, tables, scenario }) {
   const exportedAt = new Date().toISOString();
   const rows = Object.fromEntries(tableNames.map((name) => [name, [...tables[name].values()]]));
+  if (!rows.changes.length) delete rows.changes;
   rows.orderRevisions = [...tables.orderRevisions].map(([id, revision]) => ({ id, revision }));
   return { kind, schemaVersion, exportedAt, scenario, state: { nextId, tables: await encode(rows) } };
 }
@@ -49,7 +50,8 @@ export function decodeDemoState(bundle) {
   if (bundle.schemaVersion !== schemaVersion) throw new Error('不支持此备份版本。');
   timestamp(bundle.exportedAt, 'exportedAt');
   const scenario = bundle.scenario === null ? null : teachingSelection(scenarioMetadata(bundle.scenario, 'scenario'));
-  const { nextId, tables: rows } = readState(bundle.state, 'state');
+  const state = plainObject(bundle.state, 'state');
+  const { nextId, tables: rows } = readState({ ...state, tables: { changes: [], ...plainObject(state.tables, 'tables') } }, 'state');
   const tables = Object.fromEntries(tableNames.map((name) => {
     const table = new Map(rows[name].map((row) => [row.id, row]));
     if (table.size !== rows[name].length) invalid(name, '存在重复记录 ID');

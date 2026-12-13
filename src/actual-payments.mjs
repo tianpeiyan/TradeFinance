@@ -80,7 +80,7 @@ export function createActualPayments({
   tables, getRole, requireOwner, nextId, readSale, getCustomer, readPurchase, paymentLine, touchOrder,
 }) {
   const { payments, collections } = tables;
-  const records = () => [...payments.values()];
+  const records = () => [...payments.values()].filter((row) => !row.voided);
   const allAllocations = () => records().flatMap((record) => record.allocations);
   const allocations = () => allAllocations().filter(active);
 
@@ -99,9 +99,9 @@ export function createActualPayments({
     return collected === sumCents(orders, (item) => item.amountCents) ? 'collected' : 'partial';
   }
 
-  function read(id) {
+  function read(id, history = false) {
     const payment = payments.get(id);
-    if (!payment) throw new Error('找不到实际付款。');
+    if (!payment || (!history && payment.voided)) throw new Error('找不到实际付款。');
     return payment;
   }
 
@@ -136,7 +136,7 @@ export function createActualPayments({
     const id = nextId('actual');
     let number = record.number || 'PAY-' + id;
     if (!record.number) {
-      const used = new Set(records().map((previous) => normalizeBankText(previous.number)));
+      const used = new Set([...payments.values()].map((previous) => normalizeBankText(previous.number)));
       while (used.has(normalizeBankText(number))) number = 'PAY-' + number;
     }
     const saved = { ...record, id, number, createdBy: getRole(), createdAt: new Date().toISOString() };
@@ -154,6 +154,9 @@ export function createActualPayments({
     };
     if (record.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
     validateApprovalTargets(application, input.allocations);
+    if (record.submissionId && [...payments.values()].some((p) => p.voided && p.submissionId === record.submissionId)) {
+      throw new Error('该次付款登记已作废，请查看原流水。');
+    }
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
     if (existingId) {
       if (sameApprovalAllocations(read(existingId), input.allocations)) return existingId;
@@ -176,12 +179,15 @@ export function createActualPayments({
     const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
     const signature = record.submissionId ? fundingSubmission(requested) : '';
+    if (record.submissionId && [...payments.values()].some((p) => p.voided && p.submissionId === record.submissionId)) {
+      throw new Error('该次付款登记已作废，请查看原流水。');
+    }
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
     if (existingId) {
       if ((read(existingId).submissionAllocations ?? '') === signature) return existingId;
       throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
     }
-    cashNumber(number, records(), '内部登记编号', normalizeBankText);
+    cashNumber(number, payments.values(), '内部登记编号', normalizeBankText);
     const shares = [];
     for (const [index, item] of requested.entries()) {
       fundingRow(['allocations', index], '实付分配第 ' + (index + 1) + ' 项', () => {

@@ -45,6 +45,7 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
     const businessDate = today();
     const unassigned = [];
     for (const record of [...tables.receipts.values(), ...tables.payments.values()]) {
+      if (record.voided) continue;
       const receipt = tables.receipts.has(record.id);
       const claim = receipt && !record.customerId;
       const remaining = cashBalance(record, record.allocations.filter(active)).amountCents;

@@ -59,10 +59,14 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const sale = readSale(saleId);
     const taxDivisor = decimalUnits(input.taxDivisor ?? '1.13', 6, '退税除数');
     const taxMultiplier = decimalUnits(input.taxMultiplier ?? '0.13', 6, '退税乘数', { allowZero: true });
-    const { includedUncollected = [], adjustments = [] } = input;
-    if (!Array.isArray(includedUncollected) || !Array.isArray(adjustments)) throw new Error('请核对纳入明细及核算调整。');
     const order = ledger.orderSources(saleId);
-
+    const full = input.includedUncollected === undefined || input.scopeMode === 'order';
+    const includedUncollected = full ? order.allocations.flatMap((share) => {
+      const rest = cashBalance(share, ledger.activeCollectionsFor(share.id));
+      return rest.amountCents ? [{ fundAllocationId: share.id, amount: toAmount(rest.amountCents), reason: '全订单有效收支' }] : [];
+    }) : input.includedUncollected;
+    const { adjustments = [] } = input;
+    if (!Array.isArray(includedUncollected) || !Array.isArray(adjustments)) throw new Error('请核对纳入明细及核算调整。');
     const seen = new Set();
     const included = includedUncollected.map((item) => {
       const reason = requiredText(item.reason, '请填写未归集款项的纳入依据。');
@@ -118,13 +122,24 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
         unresolved.push({ ...source, kind: 'payment', message: '实付份额待补充已批准的付款申请。' });
       }
     }
-    for (const source of uncollectedSources) unresolved.push({ ...source, message: '仍有订单资金待正式归集。' });
+    const balances = ledger.operations.getOrderReceivableBalances(saleId);
+    for (const source of uncollectedSources) {
+      const group = balances.find((row) => row.currency === source.currency);
+      const message = source.kind === 'payment' ? '已付，分批追溯可补归集。'
+        : !group?.receivables.length ? '预收，最终应收尚未确认。'
+          : group.outstandingAmount ? '已到账待核对，请先关联已有收款。' : '多收待处理，核对订单归属。';
+      unresolved.push({ ...source, message });
+    }
+    for (const row of obligations.filter((entry) => entry.overpaidAmount > 0 && !unresolved.some((r) => r.purchaseId === entry.sourceId))) {
+      unresolved.push({ kind: 'notice', message: row.number + ' 超付 ' + row.currency + ' ' + row.overpaidAmount.toFixed(2) });
+    }
 
     const sources = [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...obligations, ...unresolved];
     const sourceIds = [...new Set([saleId, ...sources.flatMap((item) => [
       item.sourceId, item.fundAllocationId, item.collectionId, item.receivableId, item.purchaseId, item.applicationId,
     ]).filter(Boolean)])];
     const options = {
+      scopeMode: full ? 'order' : 'custom',
       taxDivisor: rateNumber(taxDivisor), taxMultiplier: rateNumber(taxMultiplier),
       ...(clean(input.refundReview) ? { refundReview: clean(input.refundReview) } : {}),
       includedUncollected: included.map(({ share, slice, reason }) => ({ fundAllocationId: share.id, amount: toAmount(slice.amountCents), reason })),

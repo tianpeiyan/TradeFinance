@@ -35,7 +35,9 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     stash();
     const previous = reviews.get(saleId);
     const preview = session.previewSettlement(saleId, { refreshSources: true });
-    reviews.set(saleId, { preview, draft: previous?.draft });
+    const draft = previous?.draft;
+    if (draft) draft.choices = preview.options.includedUncollected.map((item) => ({ ...item, selected: true }));
+    reviews.set(saleId, { preview, draft });
     finish(notify, 'settlement/' + saleId, undefined, { focusId: 'settlement-current-sources' });
   }
 
@@ -51,7 +53,10 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     const { choices, ...options } = readOptions(form);
     const includedUncollected = choices.filter(({ selected }) => selected);
     try {
-      const preview = session.previewSettlement(saleId, { ...options, includedUncollected });
+      const full = includedUncollected.length === working.preview.uncollectedSources.length &&
+        includedUncollected.every((row) => row.reason === '全订单有效收支' &&
+          working.preview.uncollectedSources.some((item) => item.fundAllocationId === row.fundAllocationId && Number(row.amount) === item.amount));
+      const preview = session.previewSettlement(saleId, { ...options, ...(full ? {} : { includedUncollected }) });
       working.preview = preview;
       const summary = document.querySelector('[data-settlement-summary]');
       summary.innerHTML = settlementSummary(preview, { finance: session.getOrderFinancials(saleId) });

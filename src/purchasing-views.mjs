@@ -433,11 +433,15 @@ export function paymentDetails(session, doc) {
   const context = purchasingContext(session);
   const owner = session.role === 'owner';
   const projection = paymentProjection(session, doc);
+  const payable = owner && doc.status === 'approved' && doc.remainingAmount > 0;
+  const matches = payable ? session.paymentCandidates(doc.id) : [];
   const actions = (doc.editable ? action(doc.status === 'rejected' ? '修改并重提' : '编辑申请', 'edit-payment', doc.id, 'primary') : '') +
     (doc.reviewable ? action('处理审批', 'review', doc.id, 'primary') : '') +
-    (session.role === 'owner' && doc.status === 'approved' && doc.remainingAmount > 0 ? action('登记实付', 'record-payment', doc.id, 'primary') : '');
+    (payable ? action('关联已有付款', 'associate-payment', doc.id, matches.length ? 'primary' : 'secondary') +
+      action('登记实付', 'record-payment', doc.id, matches.length ? 'secondary' : 'primary') : '');
   return '<a class="back-link" href="#/payments">← 返回付款管理</a>' +
     heading('付款申请详情', `${doc.number} · ${partyName(context, doc.payeeId)} · ${paymentStatuses[doc.paymentStatus]}`, `<div class="heading-actions">${actions}</div>`) +
+    (matches.length ? '<p class="approval-note">已有可能匹配的付款，请核对后关联。只有另一笔实际支出才登记实付。</p>' : '') +
     panel('申请信息', paymentStatuses[doc.paymentStatus] + ' · ' + allocationStatus(doc), filed(paymentFacts(doc, context))) +
     group(panel('申请明细', '货款和直接费用计入所关联订单。', paymentLineTable(doc, context))) +
     (projection ? group(panel('采购货款及占用', '金额按采购合同币种统计。', projection)) : '') +

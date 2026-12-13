@@ -163,7 +163,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     return {
       number, saleId: sale.id, supplierId: input.supplierId, currency, rateUnits, amountCents, cnyCents,
       date: checkedDate(input.date || today(), '签约日期'),
-      description: requiredText(input.description, '请填写采购内容。'),
+      description: clean(input.description),
       ...purchaseDeposit(input.amount, input), attachments: Array.from(input.attachments ?? []),
       contact: clean(input.contact), email: clean(input.email), deliveryPlace: clean(input.deliveryPlace),
       deliveryDate: clean(input.deliveryDate) ? checkedDate(input.deliveryDate, '交货日期') : '',
@@ -196,7 +196,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     if (!getCustomer(input.payeeId)) throw new Error('请选择收款方。');
     const currency = input.currency ?? 'CNY';
     const rateUnits = exchangeRate(currency, input.rate);
-    const purpose = requiredText(input.purpose, '请填写付款用途。');
+    const purpose = clean(input.purpose) || '按申请明细付款';
     if (!Array.isArray(input.lines) || !input.lines.length) throw new Error('请填写至少一条付款明细。');
     const lines = input.lines.map((line, index) => ({
       ...paymentLine(line, input.payeeId, currency, index), id: 'line-' + (index + 1),

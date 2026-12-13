@@ -118,7 +118,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     return {
       saleId: sale.id, customerId: sale.customerId, number, currency, rateUnits, amountCents, cnyCents,
       date: checkedDate(id ? input.date : input.date || today(), '制单日期'),
-      description: requiredText(input.description, '请填写交付概述。'),
+      description: clean(input.description),
       attachments: copyBusinessData(attachments),
       ...Object.fromEntries(shipmentTextFields.map((name) => [name, clean(input[name])])),
     };

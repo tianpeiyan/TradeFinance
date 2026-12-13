@@ -14,15 +14,16 @@ const cnyForType = (items, type) => cnyTotal(items.filter((item) => item.type ==
 export function createCashLedger({ tables, getRole, requireOwner, getCustomer, readSale, nextId, touchOrder }, actualPayments, shipping) {
   const { receipts, taxReceipts, collections } = tables;
 
-  const receiptAllocations = () => [...receipts.values()].flatMap((record) => record.allocations);
+  const effective = (table) => [...table.values()].filter((row) => !row.voided);
+  const receiptAllocations = () => effective(receipts).flatMap((record) => record.allocations);
   const fundAllocations = () => [...receiptAllocations(), ...actualPayments.allAllocations()];
   const collectionsFor = (predicate) => [...collections.values()].filter(predicate);
   const activeCollectionsFor = (id) => collectionsFor((item) => active(item) && item.fundAllocationId === id);
   const collectedAt = (id) => collectionsFor((item) => active(item) && item.receivableId === id);
 
-  function read(records, id, label) {
+  function read(records, id, label, history = false) {
     const record = records.get(id);
-    if (!record) throw new Error('找不到' + label + '。');
+    if (!record || (!history && record.voided)) throw new Error('找不到' + label + '。');
     return record;
   }
 
@@ -76,7 +77,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   }
 
   function checkIncomeRange(cnyCents) {
-    withinRange(cnyTotal([...receipts.values()]) + cnyTotal([...taxReceipts.values()]) + cnyCents, '公司到账合计超出可统计范围。');
+    withinRange(cnyTotal(effective(receipts)) + cnyTotal(effective(taxReceipts)) + cnyCents, '公司到账合计超出可统计范围。');
   }
 
   const receiptAllocationInput = (item, path) => ({
@@ -377,7 +378,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     for (const share of fundAllocations()) {
       if (share.saleId && active(share)) byOrder(share.saleId).allocations.push(share);
     }
-    for (const tax of taxReceipts.values()) byOrder(tax.saleId).taxes.push(tax);
+    for (const tax of effective(taxReceipts)) byOrder(tax.saleId).taxes.push(tax);
     return new Map([...sources].map(([saleId, { allocations, taxes }]) => [saleId, orderCashAmounts(allocations, taxes)]));
   }
 
@@ -385,7 +386,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const allocations = orderAllocations(saleId);
     const byId = new Map(allocations.map((share) => [share.id, share]));
     const formal = collectionsFor((item) => item.saleId === saleId && active(item));
-    const taxes = [...taxReceipts.values()].filter((item) => item.saleId === saleId);
+    const taxes = effective(taxReceipts).filter((item) => item.saleId === saleId);
     const { receipts, goods, direct, refunds } = orderCashAmounts(allocations, taxes);
     const formalReceipts = cnyTotal(formal.filter((item) => item.kind === 'receipt'));
     const formalPayments = cnyTotal(formal.filter((item) => item.kind === 'payment'));
@@ -396,11 +397,11 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   }
 
   function companyFinancials(inPeriod) {
-    const waters = [...receipts.values()];
+    const waters = effective(receipts);
     const payments = actualPayments.records();
     const paid = payments.filter(inPeriod);
     const receiptsCny = cnyTotal(waters.filter(inPeriod));
-    const taxCny = cnyTotal([...taxReceipts.values()].filter(inPeriod));
+    const taxCny = cnyTotal(effective(taxReceipts).filter(inPeriod));
     const principal = cnyTotal(paid);
     const fees = sumCents(paid, (item) => item.feeCnyCents);
     return {
@@ -417,9 +418,9 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     requireOwner();
     const inPeriod = dateRange(filters);
     const rows = [
-      ...[...receipts.values()].map((record) => ({ record, kind: 'receipt', party: record.payerName })),
+      ...effective(receipts).map((record) => ({ record, kind: 'receipt', party: record.payerName })),
       ...actualPayments.records().map((record) => ({ record, kind: 'payment', party: record.payeeName })),
-      ...[...taxReceipts.values()].map((record) => ({ record, kind: 'tax', party: readSale(record.saleId).number })),
+      ...effective(taxReceipts).map((record) => ({ record, kind: 'tax', party: readSale(record.saleId).number })),
     ];
     return rows.filter(({ record }) => inPeriod(record)).map(({ record, kind, party }) => ({
       ...moneyFields(record), ...fundIdentity(record), kind, party, date: record.date,
@@ -458,14 +459,14 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       // Read only immutable identifiers by ID, never re-extract historical amounts.
       getFundIdentity(kind, id) {
         requireOwner();
-        if (kind === 'receipt') return fundIdentity(read(receipts, id, '水单'));
-        if (kind === 'payment') return fundIdentity(actualPayments.read(id));
-        if (kind === 'tax') return fundIdentity(read(taxReceipts, id, '退税'));
+        if (kind === 'receipt') return fundIdentity(read(receipts, id, '水单', true));
+        if (kind === 'payment') return fundIdentity(actualPayments.read(id, true));
+        if (kind === 'tax') return fundIdentity(read(taxReceipts, id, '退税', true));
         throw new Error('请选择有效的资金类型。');
       },
-      getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单')); },
-      listReceipts() { requireOwner(); return [...receipts.values()].map(fundSnapshot); },
-      getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id)); },
+      getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单', true)); },
+      listReceipts() { requireOwner(); return effective(receipts).map(fundSnapshot); },
+      getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id, true)); },
       listActualPayments() { requireOwner(); return actualPayments.records().map(paymentSnapshot); },
       getCollectionCandidates, getReceivableFinancials,
       getCollection(id) { requireOwner(); return collectionSnapshot(read(collections, id, '正式归集记录')); },
@@ -474,11 +475,11 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
         shipping.readReceivable(id);
         return collectionsFor((item) => item.receivableId === id).map(collectionSnapshot);
       },
-      getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税流水')); },
+      getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税流水', true)); },
       listTaxReceipts(saleId) {
         requireOwner();
         if (saleId) readSale(saleId);
-        return [...taxReceipts.values()].filter((item) => !saleId || item.saleId === saleId).map(taxSnapshot);
+        return effective(taxReceipts).filter((item) => !saleId || item.saleId === saleId).map(taxSnapshot);
       },
       listCashMovements,
     },

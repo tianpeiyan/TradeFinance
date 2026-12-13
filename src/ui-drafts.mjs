@@ -116,6 +116,7 @@ export function createEditorDrafts(dialog, getRole) {
       const base = JSON.stringify([getRole(), type, id ?? '', sourceSale ?? '', sourcePurchase ?? '',
         trigger?.id ?? '', trigger?.adjustment ?? '', trigger?.share ?? '']);
       form.noValidate = true;
+      if (options.transient) return;
       // A switchable owner (e.g. the order of a new receivable) has one
       // independent edit per identity, all cleared on role/data replacement.
       const selector = options.draftSelector?.(form);
