@@ -175,6 +175,7 @@ const receivableAdjustment = record({
 const readSettlementSource = record({
   kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
   purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
+  bankReference: optional(text), taxNotes: optional(text), attachmentCount: optional(integer()),
   ...Object.fromEntries([
     'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
     'receivableNumber', 'number', 'purpose', 'reason', 'message',

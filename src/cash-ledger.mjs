@@ -351,6 +351,10 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     return fundAllocations().filter((share) => active(share) && share.saleId === saleId);
   }
 
+  // A tentative allocation reserves slip balance and protects the order from
+  // incompatible edits. It becomes order income only after customer claim.
+  const pendingClaim = (share) => share.kind === 'receipt' && !sourceRecord(share).customerId;
+
   function outstandingReceivables(saleId) {
     return shipping.confirmedReceivables(saleId).map((doc) => {
       const { outstanding, outstandingCny } = receivableBalance(doc);
@@ -376,14 +380,16 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       return sources.get(saleId);
     }
     for (const share of fundAllocations()) {
-      if (share.saleId && active(share)) byOrder(share.saleId).allocations.push(share);
+      if (share.saleId && active(share) && !pendingClaim(share)) byOrder(share.saleId).allocations.push(share);
     }
     for (const tax of effective(taxReceipts)) byOrder(tax.saleId).taxes.push(tax);
     return new Map([...sources].map(([saleId, { allocations, taxes }]) => [saleId, orderCashAmounts(allocations, taxes)]));
   }
 
   function orderSources(saleId) {
-    const allocations = orderAllocations(saleId);
+    const shares = orderAllocations(saleId);
+    const allocations = shares.filter((share) => !pendingClaim(share));
+    const unclaimed = shares.filter(pendingClaim);
     const byId = new Map(allocations.map((share) => [share.id, share]));
     const formal = collectionsFor((item) => item.saleId === saleId && active(item));
     const taxes = effective(taxReceipts).filter((item) => item.saleId === saleId);
@@ -391,7 +397,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const formalReceipts = cnyTotal(formal.filter((item) => item.kind === 'receipt'));
     const formalPayments = cnyTotal(formal.filter((item) => item.kind === 'payment'));
     return {
-      allocations, byId, formal, taxes, receipts, goods, direct, refunds, formalReceipts, formalPayments,
+      allocations, unclaimed, byId, formal, taxes, receipts, goods, direct, refunds, formalReceipts, formalPayments,
       uncollectedReceipts: receipts - formalReceipts, uncollectedPayments: goods + direct - formalPayments,
     };
   }

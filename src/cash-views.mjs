@@ -22,12 +22,17 @@ export function fundLink(kind, doc, reopen = false) {
   return `<span class="fund-identity">登记号 ${link(number)}${
     bankReference ? '<small class="cash-cell-note">银行参考号 ' + bank + '</small>' : ''}</span>`;
 }
-export function sourceLink(session, { kind, sourceId, number }, reopen = false) {
+export function sourceLink(session, { kind, sourceId, number, bankReference }, reopen = false) {
   if (!sourceId) return '—';
   if (!['receipt', 'payment', 'tax'].includes(kind)) return recordLink(moneyRoutes[kind], sourceId, number);
   const current = session.getFundIdentity(kind, sourceId);
-  const renamed = number && number !== current.number && number !== current.bankReference;
-  return (renamed ? '<small>保存时编号 ' + e(number) + '</small><br>' : '') + fundLink(kind, current, reopen);
+  const renamed = number && number !== current.number && (bankReference !== undefined || number !== current.bankReference);
+  const changedBank = bankReference !== undefined && bankReference !== current.bankReference;
+  const saved = [
+    renamed ? '保存时编号 ' + e(number) : '',
+    changedBank ? '保存时银行参考号 ' + e(bankReference || '未填') : '',
+  ].filter(Boolean).join(' · ');
+  return (saved ? '<small>' + saved + '</small><br>当前 ' : '') + fundLink(kind, current, reopen);
 }
 export const settlementLink = (version) => recordLink('settlement', version.id, version.number);
 export const settlementStatus = (version) => version.status === 'stale'
@@ -288,7 +293,11 @@ export function orderCashDetails(session, saleId) {
   const sources = [
     ...receipts.map((doc) => ({ doc, kind: 'receipt' })), ...payments.map((doc) => ({ doc, kind: 'payment' })),
   ].flatMap(({ doc, kind }) => doc.allocations.filter((share) => share.saleId === saleId && share.status === 'active')
-    .map((share) => `<tr><th scope="row">${fundLink(kind, doc)}</th>
+    .map((share) => kind === 'receipt' && !doc.customerId ? `<tr>
+      <th scope="row">${fundLink(kind, doc)}</th>
+      <td>水单待认领</td><td>${e(doc.date)}</td>
+      <td colspan="4">暂定份额 ${native(share)}，未计入本单。请打开水单确认客户。</td></tr>` :
+      `<tr><th scope="row">${fundLink(kind, doc)}</th>
       <td>${kind === 'receipt' ? '客户到账' : paymentTypes[share.type] + `<small class="cash-cell-note">${fundingBasis(session, share)}</small>`}</td><td>${e(doc.date)}</td>
       <td class="number">${money(share.cnyAmount)}</td><td class="number">${money(share.collectedCnyAmount)}</td>
       <td class="number">${money(share.uncollectedCnyAmount)}</td><td>${collectionLinks(session, share)}</td></tr>`));

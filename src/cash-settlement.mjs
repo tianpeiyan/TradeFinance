@@ -1,5 +1,5 @@
 import { checkedDate, clean, decimalUnits, requiredText, roundRatio, sumCents, toAmount, withinRange } from './money.mjs';
-import { cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
+import { bankReferenceOf, cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 
 function signedAmount(input, label) {
@@ -104,10 +104,14 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const includedSources = included.map(({ share, slice, reason }) => ({ ...ledger.sourceLine(share, slice), reason }));
     const taxSources = order.taxes.map((item) => ({
       ...moneyFields(item), kind: 'tax', sourceId: item.id, date: item.date, number: item.number,
+      taxNotes: item.notes ?? '', attachmentCount: item.attachments.length,
     }));
     const obligations = [...ledger.outstandingReceivables(saleId), ...purchasing.orderObligations(saleId)].map(balanceSource);
 
     const unresolved = [...obligations.filter((item) => item.amount > 0), ...shipping.coverageIssues(saleId)];
+    for (const share of order.unclaimed) {
+      unresolved.push({ ...ledger.sourceLine(share), message: '水单待认领，暂定订单份额未计入本单。' });
+    }
     if (sale.status !== 'approved') unresolved.push({ kind: 'sale', sourceId: saleId, number: sale.number, message: '销售订单待通过审批。' });
     if (!shipping.confirmedReceivables(saleId).length) unresolved.push({ kind: 'notice', message: '订单尚无已确认结汇。' });
     for (const share of order.allocations) {
@@ -124,19 +128,27 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     }
     const balances = ledger.operations.getOrderReceivableBalances(saleId);
     for (const source of uncollectedSources) {
+      if (source.kind === 'payment') {
+        const share = order.byId.get(source.fundAllocationId);
+        const selected = included.find((item) => item.share.id === share.id);
+        // The uncollected snapshot stays intact. Only excluded cents are still pending here.
+        const rest = cashBalance(share, [...ledger.activeCollectionsFor(share.id), ...(selected ? [selected.slice] : [])]);
+        if (rest.amountCents) unresolved.push({ ...ledger.sourceLine(share, rest), message: '本次自定义范围未纳入的成本。' });
+        continue;
+      }
       const group = balances.find((row) => row.currency === source.currency);
-      if (source.kind === 'payment' && includedSources.some(item =>
-        item.fundAllocationId === source.fundAllocationId && item.amount === source.amount)) continue;
-      const message = source.kind === 'payment' ? '本次自定义范围未纳入全部成本。'
-        : !group?.receivables.length ? '预收，最终应收尚未确认。'
-          : group.outstandingAmount ? '已到账待核对，请先关联已有收款。' : '多收待处理，核对订单归属。';
+      const message = !group?.receivables.length ? '预收，最终应收尚未确认。'
+        : group.outstandingAmount ? '已到账待核对，请先关联已有收款。' : '多收待处理，核对订单归属。';
       unresolved.push({ ...source, message });
     }
     for (const row of obligations.filter((entry) => entry.overpaidAmount > 0 && !unresolved.some((r) => r.purchaseId === entry.sourceId))) {
       unresolved.push({ kind: 'notice', message: row.number + ' 超付 ' + row.currency + ' ' + row.overpaidAmount.toFixed(2) });
     }
 
-    for (const item of [...formalSources, ...includedSources, ...uncollectedSources]) {
+    const fundTables = { receipt: tables.receipts, payment: tables.payments, tax: tables.taxReceipts };
+    for (const item of [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...unresolved]) {
+      const record = fundTables[item.kind]?.get(item.sourceId);
+      if (record) item.bankReference = bankReferenceOf(record) || '';
       if (item.applicationId) item.applicationNumber = purchasing.operations.getPaymentApplication(item.applicationId).number;
       if (item.purchaseId) item.purchaseNumber = purchasing.operations.getPurchase(item.purchaseId).number;
     }

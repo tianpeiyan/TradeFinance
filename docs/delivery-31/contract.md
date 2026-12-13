@@ -28,7 +28,11 @@
 | s1-shipping、shipment-receivables | 编号空、确认结汇 → 编号自动可改、确认应收及工具菜单 | 单据来源、币种、金额及校验 |
 | demo-recovery、u1-motion-journeys、ui-experience | 同屏详情与空内部编号 → 合同资料、历史、调整标签及自动编号 | 恢复、焦点、返回、动效与窄屏 |
 | procurement-approval、purchase-payment、sales-fields、sales、u1-current-draft-options | 顶层重置等 → 工具及相应标签 | 审批、角色限制、字段、列表与草稿 |
-| `integration/b1-recovery.test.mjs`、`integration/s1-cash.test.mjs` | 隐含原默认保存 → 显式仅正式范围保存 | 原历史数值、附件字节、撤销与防重 |
+| `integration/s1-cash.test.mjs` | 隐含原默认保存 → 显式仅正式范围保存 | 原历史 2,000、附件字节、撤销与防重；全订单 2,500 另测 |
 | `audit/u1/visual.mjs` | 顶层占位导航 → 工具中打开 | 原页面审看与溢出检查 |
 
 其余四个集成文件的数字与入口见前表。正式范围通过显式传入空的补充纳入列表表达，保留原测试所指的资金范围。全订单默认另行断言。迁移不更改业务实现、历史样本和测试执行配置。
+
+### B1-13 撤回迁移
+
+原候选中对 `integration/b1-recovery.test.mjs` 的改动撤回。根据 [B1 客户确认规则](../acceptance/b1.md) 和 #31 全订单的有效份额要求，尚未认领客户的暂定线索只占用水单余额，保留公司实际到账和认领入口。原例已认领 1,000、未知客户水单 2,000，其中暂定 700。公司实收 3,000，订单及新结算 1,000。认领后同一份额才进入订单，旧版本保持 1,000。原 B1 测试无需任何修改。重新提交独立审查的范围为 5 份集成测试、21 份浏览器测试和 1 份截图辅助脚本。

@@ -122,7 +122,16 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       'review-save-settlement'(button) {
         const form = document.querySelector('[data-form="settlement-options"]');
         const preview = updatePreview(form);
-        if (!preview) return;
+        if (!preview) {
+          // Saving is available on every tab. Reveal the validation message
+          // before focusing it, including errors inside a closed disclosure.
+          const pane = form.closest('[data-pane]');
+          if (pane?.hidden) {
+            document.querySelector('main [role="tab"][data-view="' + pane.dataset.pane + '"]').click();
+            (form.querySelector('[aria-invalid="true"]') ?? form.querySelector('.form-error')).focus();
+          }
+          return;
+        }
         openDialog('保存结算', cashForm('save-settlement', button.dataset.id, '保存结算',
           `<p class="d2-reference">本次核算 ${money(preview.result)}${preview.unresolved.length ? ' · 有未结事项，保存阶段性结果' : ''}</p>` +
           grid(inputField('结算编号', 'number', '', 'maxlength="80" autofocus', true) +

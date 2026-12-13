@@ -42,7 +42,7 @@ export function singleReceipt(s, { sale, receivable }) {
     </div>
     ${action('关联更多订单或结汇单', 'split-receipt', null, 'quiet')}
   </fieldset>
-  <p class="approval-note" data-reselect-notice hidden>原关联与当前客户或币种不一致，已解除。请重新选择，或确认仅登记到账。
+  <p class="approval-note" data-reselect-notice hidden>原关联已失效或与当前客户、币种不符。请重新选择，或确认仅登记到账。
     ${action('确认仅登记到账', 'confirm-no-target', null, 'quiet')}</p>`;
 }
 export function simpleAllocation(form) {
@@ -68,6 +68,19 @@ export function refreshSimple(form, s, target) {
     delete writeOff.dataset.manual;
     advance.checked = false;
   };
+  const clearTarget = () => {
+    for (const field of [order, due]) {
+      field.value = '';
+      delete field.dataset.draftReselect;
+    }
+    reset();
+    notice.hidden = false;
+  };
+  // A draft's due can close while another receipt is being entered. A stale
+  // selection must not turn into a full order advance on switching to split.
+  if (!target && (order.hasAttribute('data-draft-reselect') || due.hasAttribute('data-draft-reselect'))) {
+    clearTarget();
+  }
   if (target === searchDoc) {
     for (const option of order.options)
       option.hidden = Boolean(
@@ -107,9 +120,7 @@ export function refreshSimple(form, s, target) {
       sale.customerId !== customerId.value ||
       (due.value ? s.getReceivable(due.value) : sale).currency !== currency.value
     ) {
-      due.value = order.value = '';
-      reset();
-      notice.hidden = false;
+      clearTarget();
     }
   }
   if (target === writeOff) writeOff.dataset.manual = 'true';

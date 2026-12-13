@@ -252,9 +252,10 @@ export function createCashUi(session, { openDialog, finish }) {
         if (['customerId', 'payeeId'].includes(field.name)) change(field);
       },
       restoreDraft(form, draft, fill) {
+        const notice = form.querySelector('[data-reselect-notice]');
+        if (notice) notice.hidden = !draft.reselect;
         if (draft.split === false) {
           if (draft.manual) form.elements.writeOff.dataset.manual='true';
-          form.querySelector('[data-reselect-notice]').hidden=!draft.reselect;
           refreshSimple(form,session);
         } else {
           setSplit(form,true);

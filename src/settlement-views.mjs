@@ -56,8 +56,11 @@ export function settlementSummary(doc, { saved = false, stale = false, finance }
 
 function paymentBasis(session, item) {
   if (item.kind === 'tax') {
+    if (item.taxNotes !== undefined) {
+      return `<small class="cash-cell-note">${e(item.taxNotes)}${item.attachmentCount ? ' · 原始凭证 ' + item.attachmentCount + ' 份' : ''}</small>`;
+    }
     const tax = session.getTaxReceipt(item.sourceId);
-    return `<small class="cash-cell-note">${e(tax.notes || '')}${tax.attachments.length ? ' · 原始凭证 ' + tax.attachments.length + ' 份' : ''}</small>`;
+    return `<small class="cash-cell-note">旧版未存备注与凭证份数。当前流水 ${e(tax.notes || '')} · 凭证 ${tax.attachments.length} 份</small>`;
   }
   if (item.kind !== 'payment') return '';
   const purchase = item.purchaseId ? session.getPurchase(item.purchaseId) : null;
