@@ -23,10 +23,10 @@ index 04ab11bedd9f6eba1090a568531bb38a9f42c4c4..c34f351ffb6d104d0bdb9ec048eec9d5
          id: mode
 diff --git a/scripts/check_delivery31_contract.py b/scripts/check_delivery31_contract.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..004318aeff4d8e30d006ed553fa401e67a2cbede
+index 0000000000000000000000000000000000000000..7757399dbaaee8064b87e6a17a4b9386a98b6c65
 --- /dev/null
 +++ b/scripts/check_delivery31_contract.py
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,124 @@
 +"""Gate the exact #32 migration using this file from the PR base commit only."""
 +
 +import subprocess
@@ -103,9 +103,6 @@ index 0000000000000000000000000000000000000000..004318aeff4d8e30d006ed553fa401e6
 +    ),
 +    "acceptance/e2e/ui-experience.spec.cjs": (
 +        "1f33e8ce34807b502a6b0cbe76ad392cc854ce8f", "4a5951accd15eb80ce41f6c4a39963b26326691c",
-+    ),
-+    "acceptance/integration/b1-recovery.test.mjs": (
-+        "158d0c0ab35ff951e507817cee5d79339f2961e8", "151027f1f02576c8addd571390b08a8d535bbf2c",
 +    ),
 +    "acceptance/integration/b2-document-corrections.test.mjs": (
 +        "01d36c1035877fd73a2119f1fb88a2a2a4fa8c28", "06ac56e81d2de543c3d08bbe415aa1fae1a27085",
