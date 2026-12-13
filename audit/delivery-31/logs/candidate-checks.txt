@@ -1,0 +1,78 @@
+636e7010aeffa55f5e27a7a3be54bbaa0e64c026
+v24.24.0
+11.21.3
+Python 3.9.6
+Version 1.65.2
+
+$ git diff --check d55cf76 HEAD
+Exit code 0
+
+$ git diff --name-only --diff-filter=MDTR --no-renames d55cf76 HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py
+acceptance/e2e/b1-coverage.spec.cjs
+acceptance/e2e/b1-funding.spec.cjs
+acceptance/e2e/b1-legacy-coverage.spec.cjs
+acceptance/e2e/b2-receivable-adjustments.spec.cjs
+acceptance/e2e/b2-shipment-corrections.spec.cjs
+acceptance/e2e/cash-settlement.spec.cjs
+acceptance/e2e/demo-recovery.spec.cjs
+acceptance/e2e/procurement-approval.spec.cjs
+acceptance/e2e/purchase-payment.spec.cjs
+acceptance/e2e/s1-purchase.spec.cjs
+acceptance/e2e/s1-shipping.spec.cjs
+acceptance/e2e/s2-finance.spec.cjs
+acceptance/e2e/s3-registration.spec.cjs
+acceptance/e2e/sales-fields.spec.cjs
+acceptance/e2e/sales.spec.cjs
+acceptance/e2e/shipment-receivables.spec.cjs
+acceptance/e2e/u1-combined-funding.spec.cjs
+acceptance/e2e/u1-current-draft-options.spec.cjs
+acceptance/e2e/u1-funding-drafts.spec.cjs
+acceptance/e2e/u1-motion-journeys.spec.cjs
+acceptance/e2e/ui-experience.spec.cjs
+acceptance/integration/b1-recovery.test.mjs
+acceptance/integration/b2-document-corrections.test.mjs
+acceptance/integration/cash-settlement.test.mjs
+acceptance/integration/s1-cash.test.mjs
+acceptance/integration/s2-finance.test.mjs
+acceptance/integration/s3-registration.test.mjs
+Exit code 0
+
+$ python3 scripts/check_repo.py
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+Exit code 0
+
+$ npm run lint
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+Exit code 0
+
+$ npm run typecheck --if-present
+Exit code 0
+
+$ npm run build
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 54 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:   0.40 kB
+dist/assets/index-BdjscCb0.css   28.90 kB │ gzip:   7.09 kB
+dist/assets/index-Bb5zz9Rh.js   383.94 kB │ gzip: 124.33 kB
+✓ built in 390ms
+Exit code 0
+$ node --test acceptance/integration/*.test.mjs
+Exit code 0
+ℹ tests 130
+ℹ suites 0
+ℹ pass 130
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 433.194292

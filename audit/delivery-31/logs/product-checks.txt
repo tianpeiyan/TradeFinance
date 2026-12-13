@@ -1,0 +1,51 @@
+761e19e0ae0e4bea2bb3f881e66ac15061ecf087
+v24.24.0
+11.21.3
+Python 3.9.6
+Version 1.65.2
+
+$ git diff --check d55cf76 HEAD
+Exit code 0
+
+$ git diff --name-only --diff-filter=MDTR --no-renames d55cf76 HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py
+Exit code 0
+
+$ python3 scripts/check_repo.py
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+Exit code 0
+
+$ npm run lint
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+Exit code 0
+
+$ npm run typecheck --if-present
+Exit code 0
+
+$ npm run build
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 54 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:   0.40 kB
+dist/assets/index-BdjscCb0.css   28.90 kB │ gzip:   7.09 kB
+dist/assets/index-Bb5zz9Rh.js   383.94 kB │ gzip: 124.33 kB
+✓ built in 226ms
+Exit code 0
+$ node --test acceptance/integration/*.test.mjs
+Exit code 1
+ℹ tests 130
+ℹ suites 0
+ℹ pass 122
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 269.622875
