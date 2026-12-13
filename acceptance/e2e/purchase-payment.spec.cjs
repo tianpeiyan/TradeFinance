@@ -23,7 +23,7 @@ async function numberEquals(page,id,value){
   await expect.poll(async()=>Number((await metric.innerText()).replace(/[¥￥,\s]/g,''))).toBe(value);
 }
 test('D2: order → purchase → workbench approval → payment application → actual payment → linked finance',async({page})=>{
-  await page.goto('/');await role(page,'老板');await btn(page,'重置演示').click();await role(page,'员工A');
+  await page.goto('/');await role(page,'老板');if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();await role(page,'员工A');
   await customer(page,'D2演示客户','D2-EC','客户');
   await customer(page,'D2演示供应商','D2-ES','供应商');
   await nav(page,'销售管理').click();await btn(page,'新建销售订单').click();
@@ -86,6 +86,7 @@ test('D2: order → purchase → workbench approval → payment application → 
   await nav(page,'财务看板').click();await numberEquals(page,'actual-payments',20000);
   await nav(page,'销售管理').click();
   await page.getByTestId('sales-row-DEMO-D2-E2E').getByRole('link',{name:'DEMO-D2-E2E',exact:true}).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
   await numberEquals(page,'actual-payments',20000);
   await expect(page.getByRole('main')).toContainText('DEMO-D2-E2E-1');
   await expect(page.getByRole('main')).toContainText('DEMO-D2-PAY');

@@ -29,7 +29,9 @@ const main = (page) => page.getByRole('main');
 const modal = (page) => page.getByRole('dialog');
 async function navigate(page, key) {
   const [, name] = modules.find(([module]) => module === key);
-  const link = page.getByRole('navigation').getByRole('link', { name, exact: true });
+  const placeholder = ['customs','permissions'].includes(key);
+  if (placeholder && !await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click();
+  const link = placeholder ? page.locator('.toolbox a[href="#/' + key + '"]') : page.getByRole('navigation').getByRole('link', { name, exact: true });
   if (await link.getAttribute('aria-current') !== 'page' || !page.url().endsWith('#/' + key)) {
     await link.click();
     await page.waitForURL('**/#/' + key);
@@ -113,6 +115,7 @@ export async function visualReview(page, output, { viewport, label = 'zoom200', 
     await button(page, '演示数据').click();
     await shot('demo-tools');
     await page.keyboard.press('Escape');
+    await page.locator('.toolbox summary').click();
     await button(page, '教学任务卡').click();
     await shot('teaching');
     await page.keyboard.press('Escape');

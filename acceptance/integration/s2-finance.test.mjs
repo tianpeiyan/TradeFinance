@@ -181,7 +181,9 @@ test('S2-06: two possible targets count once per share, with pending claims, mis
 
 test('S2-07/08/09/12: only explicitly included slices reduce exclusions. Later receipts and reversals leave historical disclosures intact', async () => {
   const { s, saleId, share, receipt, collectionId } = stage();
-  const v1 = save(s, saleId, 'S2-V1');
+  const full = s.previewSettlement(saleId);
+  assert.deepEqual([full.receipts, full.goodsPayments, full.result, full.scope.excludedPayments], [42600, 90400, -47800, 0]);
+  const v1 = save(s, saleId, 'S2-V1', { includedUncollected: [] });
   assert.deepEqual([v1.receipts, v1.goodsPayments, v1.result, v1.date], [42600, 27120, 15480, '2026-11-30']);
   assert.deepEqual(v1.scope, { excludedPayments: 63280, excludedReceipts: 0, cashDifference: -47800,
     firstDate: '2026-12-09', lastDate: '2026-12-10', provisional: true });

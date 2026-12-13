@@ -104,7 +104,7 @@ async function expectNoActualFunds(page) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await setRole(page, '老板');
-  await button(page, '重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
   await setRole(page, '员工A');
   await createParty(page, customerName, 'D31-CUSTOMER', '客户');
   await createParty(page, supplierName, 'D31-SUPPLIER', '供应商');

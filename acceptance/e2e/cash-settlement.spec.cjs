@@ -136,8 +136,8 @@ async function purchase(page, saleNumber, supplier, number, value, { draft = fal
 
 async function confirmReceivable(page, number) {
   await openRecord(page, '结汇管理', number);
-  await button(page, '确认结汇').click();
-  await button(modal(page), '确认结汇').click();
+  await button(page, '确认应收').click();
+  await button(modal(page), '确认应收').click();
   await expect(modal(page)).toBeHidden();
 }
 
@@ -263,7 +263,7 @@ async function saveSettlement(page, number, date) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await field(page, '当前身份').selectOption({ label: '老板' });
-  await button(page, '重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
 });
 
 test('D4: a receipt is split across two orders, formally collected, then reversed at each attribution layer without refunding cash', async ({ page }) => {
@@ -286,6 +286,7 @@ test('D4: a receipt is split across two orders, formally collected, then reverse
   // The order can hold an advance receipt while its receivable does not yet exist.
   await openRecord(page, '销售管理', saleC);
   await amount(main(page), 'cash-receipts', 50000);
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
   await amount(main(page), 'receipt-uncollected-amount', 50000);
   await openRecord(page, '结汇管理', invoiceB);
   await amount(main(page), 'cash-formal-receipts', 0);
@@ -306,6 +307,7 @@ test('D4: a receipt is split across two orders, formally collected, then reverse
   await amount(main(page), 'cash-formal-receipts', 0);
   await openRecord(page, '销售管理', saleC);
   await amount(main(page), 'cash-receipts', 50000);
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
   await amount(main(page), 'receipt-uncollected-amount', 50000);
   await openRecord(page, '收款管理', waterSlip);
   await amount(main(page), 'receipt-unallocated-amount', 20000);
@@ -314,6 +316,7 @@ test('D4: a receipt is split across two orders, formally collected, then reverse
   await amount(main(page), 'receipt-unallocated-amount', 70000);
   await openRecord(page, '销售管理', saleC);
   await amount(main(page), 'cash-receipts', 0);
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
   await amount(main(page), 'receipt-uncollected-amount', 0);
   await companyCash(page, 100000, 0);
 });
@@ -459,6 +462,7 @@ test('D5: formal cash produces a 35000 saved result, a later paid expense makes 
   await amount(main(page), 'settlement-theoretical-refund', 6902.65);
   await saveSettlement(page, settlement2, '2026-06-25');
   await amount(main(page), 'settlement-saved-result', 33000);
+  await page.getByRole('tab', { name: '历史版本', exact: true }).click();
   await main(page).getByRole('link', { name: settlement1, exact: true }).click();
   await amount(main(page), 'settlement-saved-result', 35000);
   await companyCash(page, 98000, 71000, 6000, 33000);

@@ -197,8 +197,8 @@ test('S3-03/04 | 单来源、同号、不同号、缺号和同客户不同订单
   await btn(form, '刷新来源预览').click();
   await expect(invoice).toHaveValue('INV-REVIEWED');
   await btn(form, '保存草稿').click();
-  await btn(main(page), '确认结汇').click();
-  await btn(form, '确认结汇').click();
+  await btn(main(page), '确认应收').click();
+  await btn(form, '确认应收').click();
   await expect(main(page)).toContainText('INV-REVIEWED');
   expect(await download(page, main(page), proof.name)).toEqual(proof.buffer);
   const copy = await backup(page, info, 'S3-04-confirmed');
@@ -227,13 +227,13 @@ test('S3-05 | 到账1200、核销1000、原水单待处理200，搜索追溯同�
   await open(page, '结汇管理', 'S3-AR');
   await newReceipt(page, 'CREDIT-1', '1200');
   const form = modal(page);
-  await expect(field(form, '分配金额')).toHaveValue('');
-  await allocate(form);
-  await expect(field(form, '分配金额')).toHaveValue('1200');
-  await expect(field(form, '核销金额')).toHaveValue('');
-  await collect(form);
-  await expect(field(form, '核销金额')).toHaveValue('1000');
-  await expect(form).toContainText('分配后待核销 ¥200.00');
+  await expect(form).toContainText('客户待分配 ¥200.00');
+  await page.locator('summary').filter({ hasText: '调整核销金额' }).click();
+  await expect(field(form, '到账金额')).toHaveValue('1200');
+  await expect(field(form, '本次核销金额')).toHaveValue('1000');
+  await form.locator('[name=advance]').check();
+  await expect(form).toContainText('保存时核销 ¥1,000.00');
+  await expect(form).toContainText('订单预收 ¥200.00');
   await shot(page, info, 'S3-05-preview');
   await btn(form, '保存收款').click();
   await expect(form).toBeHidden();
@@ -272,6 +272,7 @@ test('S3-06 | 两个独立应收及同一目标占用，手改、重复点击、
   const form = modal(page);
   const one = section(form, 1);
   const two = section(form, 2);
+  await page.getByRole('button', {name:'关联更多订单或结汇单'}).click();
   await field(one, '分配金额').fill('600');
   await collect(one);
   await btn(form, '添加订单分配').click();
@@ -337,7 +338,7 @@ test('S3-06 | 已有水单使用实时余额，分配内多行扣除占用，无
   await seed(page, info, 'S3-06-existing', s);
   await open(page, '销售管理', 'S3-A');
   const form = modal(page);
-  await btn(main(page), '关联已有水单').click();
+  await btn(main(page), '关联已有收款').click();
   await field(form, '待处理水单').selectOption(id);
   await field(form, '分配金额').fill('411');
   await field(form, '待处理水单').selectOption('');
@@ -360,6 +361,7 @@ test('S3-06 | 已有水单使用实时余额，分配内多行扣除占用，无
   await expect(form).toBeHidden();
   await open(page, '销售管理', 'S3-B');
   await btn(main(page), '登记收款').click();
+  await page.getByRole('button', {name:'关联更多订单或结汇单'}).click();
   await expect(btn(form, '添加应收核销')).toBeDisabled();
   await expect(form).toContainText('待结汇确认后再核销');
   await page.keyboard.press('Escape');
@@ -464,6 +466,11 @@ test('S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追
     await expect(form).toBeHidden();
     await expect(btn(main(page), '保存结算')).toBeDisabled();
     await btn(main(page), '重新提取').click();
+  await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '自定义范围' }).click();
+  await page.locator('[data-settlement-fund] [name=include]').uncheck();
+  await page.getByRole('button', { name: '更新预览' }).click();
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
   }
   await expect(page.getByTestId('settlement-theoretical-refund')).toHaveText('¥10,400.00');
   await tax('TAX-1', '9500');
@@ -473,6 +480,7 @@ test('S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追
   await btn(main(page), '更新预览').click();
   await expect(panel(page, '本次核算')).toContainText(reason);
   await shot(page, info, 'S3-08-positive');
+  await page.getByRole('tab', { name: '收支明细', exact: true }).click();
   await link(panel(page, '本次资金来源'), 'TAX-1').click();
   await expect(main(page)).toContainText('合成到账凭证 TAX-1');
   expect(await download(page, main(page), proof.name)).toEqual(proof.buffer);
@@ -497,6 +505,7 @@ test('S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追
   await page.reload();
   await open(page, '出口结算', 'S3-V1');
   await expect(difference).toHaveText('¥900.00');
+  await page.locator('summary').filter({ hasText: '查看核算依据' }).click();
   await expect(panel(page, '本次核算')).toContainText(reason);
   await expect(panel(page, '本次核算')).not.toContainText('已核对第二次到账');
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥24,980.00');

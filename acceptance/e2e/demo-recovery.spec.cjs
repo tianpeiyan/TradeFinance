@@ -153,6 +153,7 @@ async function addDraftWithAttachment(page) {
 async function assertDownloadedAttachment(page) {
   await openRecord(page, '销售管理', DRAFT_SALE);
   const event = page.waitForEvent('download');
+  await page.getByRole('tab', { name: '合同资料与记录' }).click();
   await button(main(page), attachment.name).click();
   const download = await event;
   expect(download.suggestedFilename()).toBe(attachment.name);
@@ -220,12 +221,13 @@ test('D6: a restored stale settlement can produce a new version, survive reopeni
   await reloadAsOwner(reopened);
   await openRecord(reopened, '出口结算', NEW_SETTLEMENT);
   await amount(main(reopened), 'settlement-saved-result', 33000);
+  await reopened.getByRole('tab', { name: '历史版本' }).click();
   await main(reopened).getByRole('link', { name: OLD_SETTLEMENT, exact: true }).click();
   await amount(main(reopened), 'settlement-saved-result', 35000);
   await expect(main(reopened)).toContainText('待更新');
   await companyCash(reopened, 98000, 71000, 6000, 33000);
 
-  await button(reopened, '重置演示').click();
+  if (!await reopened.locator('.toolbox[open]').count()) await reopened.locator('.toolbox summary').click(); await button(reopened, '重置演示').click();
   await expect(modal(reopened)).toBeHidden();
   await saved(reopened);
   await reloadAsOwner(reopened);
@@ -289,12 +291,12 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
   await openRecord(page, '收款管理', 'DEMO-D6-BC-RECEIPT');
   await amount(main(page), 'receipt-unallocated-amount', 20000);
 
-  await button(page, '教学任务卡').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '教学任务卡').click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).getByRole('link', { name: SALE_B, exact: true })).toBeVisible();
   await button(modal(page), '关闭').click();
   await expect(modal(page)).toBeHidden();
-  await button(page, '教学任务卡').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '教学任务卡').click();
   await modal(page).getByRole('link', { name: SALE_B, exact: true }).click();
   await expect(modal(page)).toBeHidden();
   await expect(main(page).getByRole('heading', { name: '订单详情', exact: true })).toBeVisible();
@@ -305,10 +307,12 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
   await field(main(page), '资金起始日期').fill('2026-07-01');
   await field(main(page), '资金截止日期').fill('2026-07-31');
   await button(main(page), '查询').click();
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
   for (const title of ['有效合同金额', '累计出运', '确认应收']) {
     await expect(main(page).getByText(title).first()).toBeVisible();
   }
   await expect(main(page)).toContainText(/全量[\s\S]*不受资金日期筛选影响/);
+  await page.getByRole('tab', { name: '期间收支', exact: true }).click();
   await button(main(page), '清除筛选').click();
   await expect(field(main(page), '资金起始日期')).toHaveValue('');
   await expect(field(main(page), '资金截止日期')).toHaveValue('');

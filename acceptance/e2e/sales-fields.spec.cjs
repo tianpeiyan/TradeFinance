@@ -4,7 +4,7 @@ const btn=(page,name)=>page.getByRole('button',{name,exact:true});
 const label=(page,name)=>page.getByLabel(name,{exact:true});
 test('D1: retained core business fields persist from entry to approval and order detail',async({page})=>{
   await page.goto('/');
-  await btn(page,'重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();
   await label(page,'当前身份').selectOption({label:'员工A'});
   await nav(page,'客户管理').click();
   await btn(page,'新建客户').click();

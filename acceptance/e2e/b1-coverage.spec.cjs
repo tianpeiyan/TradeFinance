@@ -70,8 +70,8 @@ async function createDelivery(page, batch) {
 }
 
 async function confirm(page) {
-  await button(main(page), '确认结汇').click();
-  await button(dialog(page), '确认结汇').click();
+  await button(main(page), '确认应收').click();
+  await button(dialog(page), '确认应收').click();
   await expect(dialog(page)).toBeHidden();
 }
 
@@ -117,6 +117,7 @@ test('B1 UI 3: later delivery and its draft require review without rewriting the
   await field(dialog(page), '销售订单').selectOption({ label: sale });
   await button(dialog(page), '提取数据').click();
   await money(page, 'settlement-preview-result', 600);
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
   await expect(main(page).getByText('暂无未结事项', { exact: true })).toBeVisible();
   await saveSettlement(page, v1);
   await money(page, 'settlement-saved-result', 600);
@@ -139,6 +140,7 @@ test('B1 UI 3: later delivery and its draft require review without rewriting the
   await page.goBack();
   await button(main(page), '重新提取').click();
   await money(page, 'settlement-preview-result', 600);
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
   await expect(row(main(page), second.ship)).toContainText('400.00');
   await expect(row(main(page), second.receivable)).toContainText('400.00');
   await shot(page, testInfo, 'b1-coverage-preview-600-and-second-batch');
@@ -150,7 +152,9 @@ test('B1 UI 3: later delivery and its draft require review without rewriting the
   await openRecord(page, '出口结算', v1);
   await button(main(page), '重新提取').click();
   await money(page, 'settlement-preview-result', 1000);
+  await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
   await expect(main(page).getByText('暂无未结事项', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: '收支明细', exact: true }).click();
   await expect(row(main(page), first.receipt)).toContainText('600.00');
   await expect(row(main(page), second.receipt)).toContainText('400.00');
   await saveSettlement(page, v2);
@@ -161,6 +165,7 @@ test('B1 UI 3: later delivery and its draft require review without rewriting the
   await expect(link(main(page), second.receivable)).toBeVisible();
   await shot(page, testInfo, 'b1-coverage-v2-1000-restored');
 
+  await page.getByRole('tab', { name: '历史版本', exact: true }).click();
   await link(main(page), v1).click();
   await money(page, 'settlement-saved-result', 600);
   await expect(link(main(page), second.receivable)).toHaveCount(0);

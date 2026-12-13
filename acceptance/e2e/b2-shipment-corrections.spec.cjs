@@ -70,7 +70,10 @@ test('B2 U01: correct a shipment, re-review the same draft, and trace voids and 
   let draftUrl;
   await test.step('登记误录 10,000 并生成原结汇草稿', async () => {
     await createShipment(page, original, 10000);
+  await page.getByRole('tab', { name: '收付款', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
     await money(page, 'shipped-amount', 10000);
+  await page.getByRole('tab', { name: '出运与结汇', exact: true }).click();
     await link(panel(page, '关联出运单'), original).click();
     await button(main(page), '生成结汇').click();
     await field(dialog(page), '结汇编号').fill(invoice);
@@ -92,18 +95,25 @@ test('B2 U01: correct a shipment, re-review the same draft, and trace voids and 
     await expect(panel(page, '结汇引用')).toContainText('受影响的结汇草稿需要重新核对来源');
     await attach(page, testInfo, 'b2-u01-corrected-shipment-with-history');
     await openRecord(page, '销售管理', sale);
+  await page.getByRole('tab', { name: '收付款', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
     await money(page, 'shipped-amount', 1000);
+    await expect(main(page)).toContainText('最终应收尚未确认');
+    await nav(page, '财务看板');
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
     await money(page, 'receivable-amount', 0);
+    await openRecord(page, '销售管理', sale);
   });
 
   await test.step('原草稿旧来源确认被拦截，重新核对并确认同一单据', async () => {
+  await page.getByRole('tab', { name: '出运与结汇', exact: true }).click();
     await link(panel(page, '关联结汇单'), invoice).click();
     await expect(page).toHaveURL(draftUrl);
     const comparison = panel(page, '来源待重新核对');
     await expect(comparison).toContainText('10,000.00');
     await expect(comparison).toContainText('1,000.00');
-    await button(main(page), '确认结汇').click();
-    await button(dialog(page), '确认结汇').click();
+    await button(main(page), '确认应收').click();
+    await button(dialog(page), '确认应收').click();
     await expect(dialog(page).getByRole('alert')).toContainText('结汇来源已变化');
     await attach(page, testInfo, 'b2-u01-stale-confirmation-blocked');
     await button(dialog(page), '取消').click();
@@ -114,8 +124,8 @@ test('B2 U01: correct a shipment, re-review the same draft, and trace voids and 
     await expect(page).toHaveURL(draftUrl);
     await expect(panel(page, '来源核对历史')).toContainText('来源版本 1');
     await expect(panel(page, '来源核对历史')).toContainText('来源版本 2');
-    await button(main(page), '确认结汇').click();
-    await button(dialog(page), '确认结汇').click();
+    await button(main(page), '确认应收').click();
+    await button(dialog(page), '确认应收').click();
     await expect(dialog(page)).toBeHidden();
     await expect(panel(page, '结汇信息')).toContainText('已确认');
     await attach(page, testInfo, 'b2-u01-same-receivable-confirmed');
@@ -140,7 +150,10 @@ test('B2 U01: correct a shipment, re-review the same draft, and trace voids and 
 
   await test.step('作废另一份未引用出运，累计移除且新单无法引用作废来源', async () => {
     await createShipment(page, invalid, 500);
+  await page.getByRole('tab', { name: '收付款', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
     await money(page, 'shipped-amount', 1500);
+  await page.getByRole('tab', { name: '出运与结汇', exact: true }).click();
     await link(panel(page, '关联出运单'), invalid).click();
     await button(main(page), '作废出运').click();
     await field(dialog(page), '作废原因').fill('合成验收单据作废');
@@ -151,16 +164,21 @@ test('B2 U01: correct a shipment, re-review the same draft, and trace voids and 
     await expect(button(main(page), '生成结汇')).toHaveCount(0);
     await attach(page, testInfo, 'b2-u01-void-with-retained-history');
     await openRecord(page, '销售管理', sale);
+  await page.getByRole('tab', { name: '收付款', exact: true }).click();
+  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
     await money(page, 'shipped-amount', 1000);
     await money(page, 'receivable-amount', 1000);
     await button(main(page), '生成结汇').click();
     await field(dialog(page), '来源方式').selectOption('shipment');
     await expect(dialog(page).getByRole('checkbox', { name: new RegExp(original) })).toBeVisible();
+    await expect(dialog(page).getByRole('checkbox', { name: new RegExp(original) })).toBeDisabled();
     await expect(dialog(page).getByRole('checkbox', { name: new RegExp(invalid) })).toHaveCount(0);
     await button(dialog(page), '取消').click();
     await nav(page, '财务看板');
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
     await money(page, 'shipped-amount', 1000);
     await money(page, 'receivable-amount', 1000);
+  await page.getByRole('tab', { name: '期间收支', exact: true }).click();
     await money(page, 'cash-receipts', 0);
   });
 });

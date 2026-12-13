@@ -71,7 +71,7 @@ test('S1-03/07: same receipt cannot duplicate cash, order allocations or collect
   const input = { ...receipt, submissionId: 'S1-ONCE', attachments: [proof],
     allocations: [{ saleId, amount: 2500, collections: [{ receivableId, amount: 2000 }] }] };
   const id = s.createReceipt(input);
-  const saved = s.saveSettlement(saleId, { number: 'S1-SET', date, expectedSourceRevision: s.getSettlementSourceRevision(saleId) });
+  const saved = s.saveSettlement(saleId, { includedUncollected: [], number: 'S1-SET', date, expectedSourceRevision: s.getSettlementSourceRevision(saleId) });
   const duplicate = { ...input, number: 'S1-IN-2', submissionId: 'S1-OTHER', ...compact };
   for (const change of [
     { amount: 2600 }, { currency: 'USD', rate: 7.2, allocations: [] },

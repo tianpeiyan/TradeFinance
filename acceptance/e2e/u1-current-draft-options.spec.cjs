@@ -22,7 +22,7 @@ test('U1 R1: a preserved sales draft uses current customer choices after another
   const file = { name: 'u1-r1-synthetic-contract.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic U1 R1 attachment only') };
   await page.goto('/');
   await page.getByLabel('当前身份').selectOption({ label: '老板' });
-  await button(page, '重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
   await createCustomer(page, 'U1 R1 合成客户 A', 'U1-R1-A');
   await nav(page, '销售管理').click();
   await button(main(page), '新建销售订单').click();
@@ -51,6 +51,7 @@ test('U1 R1: a preserved sales draft uses current customer choices after another
   await expect(row).toContainText('U1 R1 合成客户 B');
   await row.getByRole('link', { name: 'U1-R1-ORDER', exact: true }).click();
   const pending = page.waitForEvent('download');
+  await page.getByRole('tab', { name: '合同资料与记录', exact: true }).click();
   await button(main(page), file.name).click();
   const downloaded = await pending;
   expect(await readFile(await downloaded.path())).toEqual(file.buffer);

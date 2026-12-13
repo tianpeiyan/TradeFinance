@@ -13,6 +13,7 @@ const cny = { date: '2026-08-01', currency: 'CNY', rate: 1 };
 
 async function nav(page, name, number) {
   await page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+  if(number==='R1-AP-1') await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   if (number) await main(page).getByRole('link', { name: number, exact: true }).click();
 }
 
@@ -70,8 +71,8 @@ async function collectOnA(page, amount) {
   await button(main(page), '登记收款').click();
   const form = modal(page);
   await receipt(form, 'R1-SETTLE-' + amount, amount);
-  await field(form, '分配金额').fill(amount);
-  await field(form, '核销金额').fill(amount);
+  await expect(field(form, '到账金额')).toHaveValue(amount);
+  await expect(field(form, '本次核销金额')).toHaveValue(amount);
   await button(form, '保存收款').click();
   await expect(form).toBeHidden();
 }
@@ -86,6 +87,7 @@ test('R1 receipt draft keeps order rows and amounts, uses fresh approvals and ba
   const second = form.getByRole('group', { name: '订单分配 2', exact: true });
   await open();
   await receipt(form, 'R1-IN', '150');
+  await page.getByRole('button', {name:'关联更多订单或结汇单'}).click();
   for (const [row, number, value] of [[first, 'R1-S-A', '100'], [second, 'R1-S-B', '50']]) {
     await button(form, '添加订单分配').click();
     await field(row, '销售订单').selectOption({ label: number });
@@ -100,8 +102,8 @@ test('R1 receipt draft keeps order rows and amounts, uses fresh approvals and ba
 
   await approve(page, 'R1-S-C');
   await nav(page, '结汇管理', 'R1-AR-B');
-  await button(main(page), '确认结汇').click();
-  await button(form, '确认结汇').click();
+  await button(main(page), '确认应收').click();
+  await button(form, '确认应收').click();
   await expect(form).toBeHidden();
   await collectOnA(page, '300');
   await open();
@@ -202,7 +204,7 @@ test('R1 existing receipt reloads current unassigned funds, preserves the intend
   }
   async function open() {
     await nav(page, '销售管理', 'R1-S-A');
-    await button(main(page), '关联已有水单').click();
+    await button(main(page), '关联已有收款').click();
   }
   async function allocate(amount) {
     await nav(page, '收款管理', 'R1-BANK-1');
@@ -277,7 +279,7 @@ test('R1 purchase application rebuilds dependent rows, recomputes totals and dis
   await expect(field(form, '申请金额 3')).toBeVisible();
   await button(form, '放弃未保存编辑').click();
   await expect(lines).toHaveCount(1);
-  await expect(field(form, '付款申请编号')).toHaveValue('');
+  await expect(field(form, '付款申请编号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
   await expect(field(form, '收款方')).toContainText('另一家合成供应商');
   await close(page);
   await open();
