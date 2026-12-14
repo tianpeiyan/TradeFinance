@@ -39,14 +39,15 @@ test('L01 L06 L11 | 代付资料随草稿恢复，核销保留实际到账，间
   await field('收款金额').fill('1000');
   await shot('L01-order-receipt');
   await form.getByText('银行信息与凭证', { exact: true }).click();
-  await field('付款人名称').fill('合成代付方');
+  await form.getByText('他人代付', { exact: true }).click();
+  await field('代付人名称').fill('合成代付方');
   await field('银行流水号').fill('L37-REF');
   await field('银行回单').setInputFiles({
     name: 'l37.txt', mimeType: 'text/plain', buffer: Buffer.from('L37-REF'),
   });
   await page.keyboard.press('Escape');
   await button(main, '登记收款').click();
-  await expect(field('付款人名称')).toHaveValue('合成代付方');
+  await expect(field('代付人名称')).toHaveValue('合成代付方');
   await expect(field('银行流水号')).toHaveValue('L37-REF');
   await expect(field('银行回单')).toHaveValue(/l37\.txt$/);
   await button(form, '保存收款').click();

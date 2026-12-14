@@ -31,14 +31,14 @@ function collectionRow() {
   </div>`;
 }
 
-function fundingRow(kind, needsReason) {
+function fundingRow(kind) {
   return `<fieldset class="sale-form-group funding-row" data-funding-row data-draft-row>
     <legend></legend><div class="form-grid">
       ${kind === 'payment' ? select('付款类型', 'type') : ''}
       ${select('销售订单', 'saleId')}${kind === 'receipt'
         ? shortcutAmount('分配金额', 'allocationAmount', '分配全部剩余') : amountInput('分配金额', 'allocationAmount')}
       ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) + paymentPreview() +
-        `<label class="full-width">${requiredLabel('关联说明', needsReason)}<textarea data-funding-field="reason" rows="2" maxlength="500"${needsReason ? ' required' : ' placeholder="留空沿用补录说明"'}></textarea></label>` : ''}
+        '<label class="full-width">关联说明<textarea data-funding-field="reason" rows="2" maxlength="500"></textarea></label>' : ''}
     </div>
     ${kind === 'receipt' ? `<small data-amount-hint role="status" hidden></small>
       <p class="muted" data-receipt-waiting hidden></p><div data-funding-collections></div>
@@ -225,7 +225,7 @@ export function fundingInput(form) {
     })) };
     const [applicationId, lineId] = field(row, 'applicationLine').value.split('/');
     return { saleId: field(row, 'saleId').disabled ? '' : saleId, amount, type: field(row, 'type').value,
-      purchaseId: field(row, 'purchaseId').disabled ? '' : field(row, 'purchaseId').value, applicationId, lineId, reason: field(row, 'reason').value || form.elements.reason?.value };
+      purchaseId: field(row, 'purchaseId').disabled ? '' : field(row, 'purchaseId').value, applicationId, lineId, reason: field(row, 'reason').value };
   });
 }
 
@@ -255,7 +255,7 @@ function updateTotals(form, editor, funds) {
 function insertRow(form, session, data = {}) {
   const editor = editorFor(form);
   const list = editor.querySelector('[data-funding-rows]');
-  list.insertAdjacentHTML('beforeend', fundingRow(editor.dataset.fundingEditor, form.dataset.form!=='exceptional-payment'));
+  list.insertAdjacentHTML('beforeend', fundingRow(editor.dataset.fundingEditor));
   const row = list.lastElementChild;
   if (data.receivableId && session.getReceivableFinancials(data.receivableId).outstandingAmount > 0) {
     row.querySelector('[data-funding-collections]').insertAdjacentHTML('beforeend', collectionRow());

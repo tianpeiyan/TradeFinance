@@ -299,6 +299,12 @@ summary,
 .toolbox a {
   text-align: center;
 }
+[data-form="correct-fund"] :is(.field-error, [data-impact]) {
+  white-space: pre-line;
+}
+.dialog-actions [data-action="discard-editor-draft"] {
+  margin-right: auto;
+}
 .dialog-actions {
   position: sticky;
   bottom: 0;

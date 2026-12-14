@@ -58,11 +58,16 @@ async function restart(page, info, name) {
 }
 
 async function collect(page, info, number, amount, receipt) {
-  const share = main(page).locator('[data-collection-task]').filter({ hasText: number });
-  await expect(share).toHaveCount(1);
-  await expect(share).toContainText(receipt ? '待核销收款' : '可关联结汇单');
-  if (await share.isHidden()) await page.locator('summary').filter({ hasText: '预收预付' }).click();
-  await btn(share, receipt ? '核销收款 · S2-AR' : '关联结汇单 · S2-AR').click();
+  if (receipt) {
+    const due = main(page).locator('[data-receivable-task]').filter({ hasText: number });
+    await expect(due).toHaveCount(1);
+    await expect(due).toContainText('待核销收款');
+    await btn(due, '核销收款').click();
+  } else {
+    await expect(main(page).locator('[data-collection-task]').filter({ hasText: number })).toHaveCount(0);
+    await open(page, '结汇管理', 'S2-AR');
+    await btn(main(page), '关联结汇单').click();
+  }
   const form = modal(page);
   await expect(form.locator('[data-fund]')).toHaveCount(1);
   await expect(form).toContainText(number);
@@ -312,7 +317,8 @@ test('S2-01/03/10/11/12: distinguish freight from a supplement, pay 400, collect
   await field(form, '付款账户').fill('S2-OUT');
   await btn(form, '保存付款').click();
   await expect(pending).toContainText('600.00');
-  await expect(pending).toContainText('未关联结汇单');
+  await expect(pending).toContainText('已付 ¥400.00');
+  await expect(pending).not.toContainText('未关联结汇单');
   await verifyPayment(page, info, '未关联结汇单', 'S2-03-before');
   await nav(page, '工作台');
   await collect(page, info, 'S2-EXTRA-BANK', 400, false);
@@ -338,8 +344,10 @@ test('S2-01/03/10/11/12: distinguish freight from a supplement, pay 400, collect
   await expect(form.getByRole('checkbox', { name: /已核对补差/ })).not.toBeChecked();
   await page.keyboard.press('Escape');
   await nav(page, '工作台');
-  await expect(pending).toContainText('未关联结汇单');
-  await expect(main(page).locator('[data-collection-task]')).toContainText('S2-EXTRA-BANK');
+  await expect(pending).toContainText('600.00');
+  await expect(pending).toContainText('已付 ¥400.00');
+  await expect(pending).not.toContainText('未关联结汇单');
+  await expect(main(page).locator('[data-collection-task]').filter({ hasText: 'S2-EXTRA-BANK' })).toHaveCount(0);
   await shot(page, info, 'S2-12-restored-workbench');
   await open(page, '出口结算', 'S2-APPROVAL');
   await expect(main(page)).toContainText('待更新');
@@ -371,18 +379,23 @@ test('S2-06: choose between two USD targets for one CNY cost and separate inelig
   const pending = main(page).locator('[data-receivable-task]');
   for (const reminder of await pending.all()) await expect(reminder).not.toContainText(/逾期|待核销收款/);
   await expect(pending.getByText('未约定收款日', { exact: true })).toHaveCount(2);
-  await page.locator('summary').filter({ hasText: '预收预付' }).click();
   const funds = main(page);
-  await expect(funds.locator('[data-collection-task]')).toHaveCount(3);
-  await expect(row(funds, 'S2-NO-AR')).toContainText('等待应收确认');
-  await expect(row(funds, 'S2-FX')).toContainText('币种不同');
-  for (const number of ['S2-NO-AR', 'S2-FX']) await expect(row(funds, number).getByRole('button')).toHaveCount(0);
+  await expect(funds.locator('[data-collection-task]')).toHaveCount(1);
+  await expect(row(funds, 'S2-NO-AR')).toHaveCount(0);
+  await expect(row(funds, 'S2-FX')).toContainText('收款币种待核对');
+  await expect(row(funds, 'S2-FX').getByRole('button')).toHaveCount(0);
   const cost = row(funds, 'S2-CNY-COST');
-  await expect(cost).toHaveCount(1);
-  await cost.getByText('选择结汇单（2）').click();
-  await expect(btn(cost, '关联结汇单 · S2-AR-1')).toBeVisible();
+  await expect(cost).toHaveCount(0);
+  await shot(page, info, 'S2-06-actual-tasks');
+  await open(page, '结汇管理', 'S2-AR-1');
+  await btn(main(page), '关联结汇单').click();
+  await expect(modal(page)).toContainText('S2-CNY-COST');
+  await expect(modal(page)).toContainText('S2-AR-1');
+  await page.keyboard.press('Escape');
+  await open(page, '结汇管理', 'S2-AR-2');
+  await btn(main(page), '关联结汇单').click();
+  await expect(modal(page)).toContainText('S2-CNY-COST');
   await shot(page, info, 'S2-06-choose-once');
-  await btn(cost, '关联结汇单 · S2-AR-2').click();
   await expect(modal(page)).toContainText('S2-AR-2');
   await field(modal(page), '选择该款项').check();
   await expect(field(modal(page), '关联金额')).toHaveValue('');
@@ -392,5 +405,7 @@ test('S2-06: choose between two USD targets for one CNY cost and separate inelig
   await expect(page.getByTestId('receivable-outstanding-amount')).toHaveText(/200\.00$/);
   await nav(page, '工作台');
   await expect(cost).toHaveCount(0);
-  await expect(funds.locator('[data-collection-task]')).toHaveCount(2);
+  await expect(funds.locator('[data-collection-task]')).toHaveCount(1);
+  await open(page, '结汇管理', 'S2-AR-1');
+  await expect(btn(main(page), '关联结汇单')).toHaveCount(0);
 });

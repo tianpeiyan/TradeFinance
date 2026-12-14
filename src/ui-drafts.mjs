@@ -75,13 +75,17 @@ function restoreDraft(form, saved, options) {
   form.querySelectorAll('details').forEach((item, index) => {
     if (saved.expanded[index]) item.open = true;
   });
-  const notice = document.createElement('div');
-  notice.className = 'approval-note';
-  notice.dataset.editorDraft = '';
-  notice.setAttribute('role', 'status');
-  notice.innerHTML = '<span>已恢复本次会话的编辑，尚未保存。</span> <button class="button quiet" type="button" data-action="discard-editor-draft">放弃未保存编辑</button>';
-  if (changes.size) notice.querySelector('span').append([...changes].join(''));
-  form.before(notice);
+  if (changes.size) {
+    const notice = document.createElement('div');
+    notice.className = 'approval-note';
+    notice.dataset.editorDraft = '';
+    notice.setAttribute('role', 'status');
+    notice.textContent = [...changes].join('');
+    form.before(notice);
+  }
+  const actions = form.querySelector('.dialog-actions') ?? form;
+  actions.insertAdjacentHTML('afterbegin',
+    '<button class="button quiet" type="button" data-action="discard-editor-draft">放弃未保存编辑</button>');
 }
 
 export function createEditorDrafts(dialog, getRole) {
@@ -140,6 +144,7 @@ export function createEditorDrafts(dialog, getRole) {
           remember(true);
           form.reset();
           dialog.querySelector('[data-editor-draft]')?.remove();
+          form.querySelector('[data-action="discard-editor-draft"]')?.remove();
           form.querySelector('#dialog-field-error')?.remove();
           form.querySelector('[aria-invalid]')?.removeAttribute('aria-invalid');
           form.querySelector('.form-error').hidden = true;

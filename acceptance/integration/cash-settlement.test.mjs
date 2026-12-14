@@ -385,15 +385,16 @@ test('D4-D5: exceptional allocation validates approval, matching lines, limits a
     date, purpose: '待补审批', lines: [{ type: 'goods', saleId: a.id, purchaseId, amount: 400 }] }, { submit: true });
   const lineId = (await s.getPaymentApplication(app)).lines[0].id;
   const input = { number: 'DEMO-GUARD-BANK', payeeId: supplierId, date, amount: 1000, currency: 'CNY', rate: 1,
-    reason: '真实已发生但尚未完成审批' };
+    reason: ' ' };
   const paymentId = await s.recordExceptionalPayment(input);
+  assert.equal((await s.getActualPayment(paymentId)).reason, '');
+  await amounts(s.getActualPayment(paymentId), { amount: 1000, unallocatedAmount: 1000 });
   const read = async () => ({ actuals: await s.listActualPayments(), receipts: await s.listReceipts(), finance: await s.getFinancials(),
     app: await s.getPaymentApplication(app) });
   const allocationInput = { type: 'goods', saleId: a.id, purchaseId, applicationId: app, lineId,
     amount: 400, reason: '补充付款依据' };
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, allocationInput), read);
   await unchanged(async () => s.recordExceptionalPayment(input), read);
-  await unchanged(async () => s.recordExceptionalPayment({ ...input, number: 'DEMO-NO-REASON', reason: ' ' }), read);
   await s.approvePaymentApplication(app);
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, { ...allocationInput, amount: 400.01 }), read);
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, { ...allocationInput, lineId: 'no-such-line' }), read);
@@ -416,12 +417,26 @@ test('D4-D5: exceptional allocation validates approval, matching lines, limits a
   const unknownId = await s.createReceipt({ ...unknownReceipt, reason: '先保留实际到账，再核对客户' });
   await amounts(s.getReceipt(unknownId), { amount: 10, unallocatedAmount: 10 });
   const unknownPayment = await s.recordExceptionalPayment({ number: 'DEMO-UNKNOWN-PAYEE', payeeName: '待识别收款人',
-    date, amount: 20, currency: 'CNY', rate: 1, reason: '补录银行已发生支出' });
+    date, amount: 20, currency: 'CNY', rate: 1, reason: '补录银行已发生支出',
+    account: 'D45-OUT', bankReference: 'D45-UNKNOWN-BANK',
+    attachments: [new File(['synthetic original payee evidence'], 'unknown-payee.txt', { type: 'text/plain' })] });
   await amounts(s.getActualPayment(unknownPayment), { amount: 20, unallocatedAmount: 20 });
   await s.allocateExceptionalPayment(unknownPayment, { type: 'direct', saleId: a.id, amount: 20,
     payeeId: supplierId, reason: '已人工核实收款人为该供应商，保留原名称' });
-  assert.equal((await s.getActualPayment(unknownPayment)).payeeName, '待识别收款人');
-  assert.equal((await s.getActualPayment(unknownPayment)).date, date);
+  const identified = await s.getActualPayment(unknownPayment);
+  assert.equal(identified.payeeName, 'D45演示供应商');
+  assert.equal(identified.confirmedPayeeId, supplierId);
+  assert.equal(identified.date, date);
+  assert.equal(identified.amount, 20);
+  assert.equal(identified.account, 'D45-OUT');
+  assert.equal(identified.bankReference, 'D45-UNKNOWN-BANK');
+  assert.equal(await identified.attachments[0].text(), 'synthetic original payee evidence');
+  const history = s.correctionHistory(unknownPayment);
+  assert.equal(history[0].before.payeeName, '待识别收款人');
+  assert.equal(history[0].role, 'owner');
+  assert.ok(history[0].date);
+  assert.equal(history[0].before.bankReference, 'D45-UNKNOWN-BANK');
+  assert.equal(await history[0].before.attachments[0].text(), 'synthetic original payee evidence');
 });
 
 async function completeA() {

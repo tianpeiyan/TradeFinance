@@ -93,7 +93,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const customerId = clean(input.customerId);
     const customer = customerId ? getCustomer(customerId) : null;
     if (customerId && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
-    const payerName = requiredText(clean(input.payerName) || customer?.name, '请填写付款人名称。');
+    const payerName = customer ? clean(input.thirdPartyPayer) || customer.name : requiredText(input.payerName, '请填写付款人名称。');
     const reason = customer ? clean(input.reason) : requiredText(input.reason, '请填写尚未确认客户的原因。');
     const fields = cashFields(input, '收款金额', '收款日期');
     const record = {
@@ -136,7 +136,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     if (record.customerId) throw new Error('此收款单已有确认客户。');
     const customerId = clean(input.customerId);
     if (getCustomer(customerId)?.type !== 'customer') throw new Error('请选择有效的客户。');
-    const reason = requiredText(input.reason, '请填写客户认领依据。');
+    const reason = clean(input.reason);
     const related = [...new Set(record.allocations.filter(active).map((share) => share.saleId))].map(readSale);
     const conflicts = related.filter((sale) => sale.customerId !== customerId);
     if (conflicts.length) {

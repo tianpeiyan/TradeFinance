@@ -46,7 +46,7 @@ function clearFieldError(field) {
   }
 }
 
-export function showFieldError(field, message) {
+export function showFieldError(field, message, { inlineOnly = false } = {}) {
   const previous = field.form.querySelector('[aria-invalid="true"]');
   if (previous) clearFieldError(previous);
 
@@ -55,7 +55,7 @@ export function showFieldError(field, message) {
   error.className = 'field-error';
   error.textContent = message;
   const summary = field.form.querySelector('.form-error');
-  if (summary) {
+  if (summary && !inlineOnly) {
     summary.textContent = message;
     summary.hidden = false;
     summary.dataset.fieldSummary = '';

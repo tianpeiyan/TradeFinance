@@ -265,11 +265,10 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await done('确认应收');
   const ready = await backup('ready');
   await nav('工作台');
-  await main.locator('summary').filter({ hasText: '预收预付' }).click();
-  await expect(main.locator('tr').filter({ hasText: 'SK-31-A' })).toContainText('收 · 明川客户');
-  await expect(
-    main.locator('[data-collection-task]').filter({ hasText: '30,000.00' }).filter({ hasText: '付 · 启禾供应商' }),
-  ).toHaveCount(1);
+  await expect(main.locator('[data-receivable-task]').filter({ hasText: 'SK-31-A' })).toContainText('收 · 明川客户');
+  await expect(main.locator('[data-receivable-task]').filter({ hasText: 'SK-31-A' })).toContainText('待核销收款 ¥30,000.00');
+  await expect(main.locator('[data-collection-task]').filter({ hasText: '付 · 启禾供应商' })).toHaveCount(0);
+  await expect(main).not.toContainText('预收预付及分批追溯');
   await attach('D02-parties');
   await link('JH-31');
   await act('核销收款');

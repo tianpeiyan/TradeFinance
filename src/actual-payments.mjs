@@ -4,6 +4,7 @@ import {
   fundingRow, fundingRows, fundingSubmission, moneyFields, normalizeBankText,
 } from './cash-values.mjs';
 import { checkPaymentIdentity } from './payment-identity.mjs';
+import { copyBusinessData } from './copy-business-data.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
 export const collectionLabels = Object.freeze({
@@ -14,7 +15,7 @@ export const collectionLabels = Object.freeze({
 function exceptionalAllocationInput(input) {
   return {
     amountCents: decimalUnits(input.amount, 2, '分配金额'),
-    reason: requiredText(input.reason, '请填写关联说明。'),
+    reason: clean(input.reason),
     type: clean(input.type), saleId: clean(input.saleId), purchaseId: clean(input.purchaseId),
     applicationId: clean(input.applicationId), lineId: clean(input.lineId), payeeId: clean(input.payeeId),
   };
@@ -174,8 +175,8 @@ export function createActualPayments({
     const payeeId = clean(input.payeeId);
     const payee = payeeId ? getCustomer(payeeId) : null;
     if (payeeId && !payee) throw new Error('请选择有效的收款方。');
-    const payeeName = requiredText(clean(input.payeeName) || payee?.name, '请填写收款方名称。');
-    const reason = requiredText(input.reason, '请填写补录说明。');
+    const payeeName = payee?.name ?? requiredText(input.payeeName, '请填写收款方名称。');
+    const reason = clean(input.reason);
     const number = bankNumber(input.number, '付款单号');
     const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
@@ -213,8 +214,51 @@ export function createActualPayments({
 
   function confirmPayee(record, payeeId, edit) {
     if (payeeId && !record.payeeId && !record.confirmedPayeeId) {
+      const name = getCustomer(payeeId).name;
+      if (record.id && name !== record.payeeName) {
+        // Keep the bank name that was recorded before the party was identified.
+        // The live allocations still own their IDs, including any prior links.
+        const id = nextId('change');
+        tables.changes.set(id, {
+          id, kind: 'payments', action: 'correct', ...edit,
+          before: copyBusinessData({ ...record, allocations: [] }), collections: [], linksRetained: true,
+        });
+      }
+      record.payeeName = name;
       record.confirmedPayeeId = payeeId;
       record.payeeConfirmation = edit;
+    }
+  }
+
+  function checkPaymentLink(row, item, index, app, line) {
+    const purchase = !app && item.purchaseId ? readPurchase(item.purchaseId) : null;
+    if (!app && !purchase) return;
+    const target = app ? '付款申请明细' : '采购合同';
+    if (app && (!line || app.status !== 'approved')) {
+      throw Object.assign(new Error('请选择已批准的付款申请明细。'), {
+        paymentMismatch: { index, field: 'applicationId' },
+      });
+    }
+    const problems = [];
+    function compare(field, label, entered, expected, format = String) {
+      if (entered === expected) return;
+      problems.push({ field, label, actual: format(entered), required: format(expected) });
+    }
+    compare('payeeId', '收款方', row.payeeId || row.confirmedPayeeId, app ? app.payeeId : purchase.supplierId,
+      id => tables.customers.get(id)?.name || '待核对（' + row.payeeName + '）');
+    compare('currency', '币种', row.currency, (app || purchase).currency);
+    compare('saleId', '归属订单', item.saleId || '', (line || purchase).saleId,
+      id => tables.sales.get(id)?.number || '无订单');
+    compare('type', '付款类型', item.type, line ? line.type : 'goods', type => paymentTypes[type] || '未选择');
+    if (line) compare('purchaseId', '采购合同', item.purchaseId || '', line.purchaseId,
+      id => tables.purchases.get(id)?.number || '无合同');
+    if (problems.length) {
+      const { field, label, actual, required } = problems[0];
+      const message = problems.length === 1
+        ? `付款单的${label}为${actual}，所选${target}的${label}为${required}，请核对。`
+        : `请核对付款单与${target} ${(app || purchase).number} 的差异。\n` +
+          problems.map(p => `${p.label}为${p.actual}，${target}为${p.required}`).join('\n');
+      throw Object.assign(new Error(message), { paymentMismatch: { index, field } });
     }
   }
 
@@ -229,20 +273,20 @@ export function createActualPayments({
     const saleId = input.saleId || purchase?.saleId || match?.line.saleId || '';
     if (type === 'indirect' ? saleId || purchaseId : !saleId) throw new Error('请核对付款类型及销售订单。');
     if (saleId) readSale(saleId);
-    if (purchase && (type !== 'goods' || purchase.saleId !== saleId ||
-      purchase.currency !== record.currency || purchase.supplierId !== payeeId)) {
-      throw new Error('采购合同须与实际付款的类型、订单、币种及收款方一致。');
-    }
+    const facts = { ...record, payeeId };
+    const links = { type, saleId, purchaseId };
+    if (match) checkPaymentLink(facts, links, planned.length, match.application, match.line);
+    if (purchase) checkPaymentLink(facts, links, planned.length);
     if (match) {
       const { application, line } = match;
-      if (application.payeeId !== payeeId || application.currency !== record.currency ||
-        line.type !== type || line.saleId !== saleId || line.purchaseId !== purchaseId) {
-        throw new Error('付款申请明细须与实际付款的收款方、币种、类型、订单及采购合同一致。');
-      }
       const matchesLine = (share) => share.applicationId === application.id && share.lineId === line.id;
       const released = previous && matchesLine(previous) ? previous.amountCents : 0n;
       const reserved = sumCents(planned.filter(matchesLine), (share) => share.amountCents);
-      if (amountCents > line.remaining + released - reserved) throw new Error('关联金额超过付款申请明细的剩余可付额度。');
+      if (amountCents > line.remaining + released - reserved) {
+        throw Object.assign(new Error('关联金额超过付款申请明细的剩余可付额度。'), {
+          paymentMismatch: { index: planned.length, field: 'amount' },
+        });
+      }
     }
     return { type, saleId, purchaseId, applicationId: applicationId || '', lineId: lineId || '', payeeId };
   }
@@ -280,7 +324,7 @@ export function createActualPayments({
       throw new Error('该分配已经关联采购合同，无法改为其他合同。');
     }
     if (!input.applicationId && input.purchaseId === allocation.purchaseId) throw new Error('该分配已关联此采购合同。');
-    const edit = activity(getRole, requiredText(input.reason, '请填写关联说明。'));
+    const edit = activity(getRole, clean(input.reason));
     const links = resolveLinks(record, {
       type: allocation.type, saleId: allocation.saleId, purchaseId: input.purchaseId || allocation.purchaseId,
       applicationId: input.applicationId || allocation.applicationId, lineId: input.lineId || allocation.lineId,
@@ -301,15 +345,22 @@ export function createActualPayments({
       throw new Error('这笔付款已关联结汇单，请先在结汇单详情撤销关联，再拆分。');
     }
     const record = read(previous.sourceId);
-    const edit = activity(getRole, requiredText(input.reason, '请填写拆分依据。'));
+    const edit = activity(getRole, clean(input.reason));
     if (!Array.isArray(input.portions) || !input.portions.length) throw new Error('请添加至少一条分配明细。');
     const planned = [];
     let payeeId = record.payeeId || record.confirmedPayeeId || '';
+    let remaining = previous.amountCents;
     for (const portion of input.portions) {
       if ((portion.type && portion.type !== previous.type) || (portion.saleId && portion.saleId !== previous.saleId)) {
         throw new Error('拆分时请保留原付款类型和销售订单。');
       }
       const amount = decimalUnits(portion.amount, 2, '分配金额');
+      if (amount > remaining) {
+        throw Object.assign(new Error('这一行最多可分配 ' + record.currency + ' ' + toAmount(remaining) + '。'), {
+          paymentMismatch: { index: planned.length, field: 'amount' },
+        });
+      }
+      remaining -= amount;
       const links = resolveLinks({ ...record, confirmedPayeeId: payeeId }, {
         ...portion, type: previous.type, saleId: previous.saleId,
         purchaseId: portion.purchaseId ?? (portion.applicationId ? '' : previous.purchaseId),
@@ -317,7 +368,11 @@ export function createActualPayments({
       payeeId = links.payeeId;
       planned.push({ ...cashSlice(previous, planned, amount), ...links, splitFromId: previous.id });
     }
-    if (cashBalance(previous, planned).amountCents !== 0n) throw new Error('拆分后的金额合计须等于原分配金额。');
+    if (remaining) {
+      throw Object.assign(new Error('拆分后的金额合计须等于原分配金额，还差 ' + record.currency + ' ' + toAmount(remaining) + '。'), {
+        paymentMismatch: { index: planned.length - 1, field: 'amount' },
+      });
+    }
     const unchanged = planned.length === 1 && ['purchaseId', 'applicationId', 'lineId'].every((key) =>
       (planned[0][key] || '') === (previous[key] || ''));
     if (unchanged) throw new Error('请调整分配金额或关联单据后再保存。');
@@ -357,7 +412,7 @@ export function createActualPayments({
   }
 
   return {
-    read, records, allocations, allAllocations, addApprovedPayment, applicationRecords, collectionStatus,
+    read, records, allocations, allAllocations, checkPaymentLink, addApprovedPayment, applicationRecords, collectionStatus,
     usesParty: (id) => records().some((record) => record.payeeId === id || record.confirmedPayeeId === id),
     mutations: { recordExceptionalPayment, allocateExceptionalPayment, linkPaymentAllocation, splitPaymentAllocation },
   };

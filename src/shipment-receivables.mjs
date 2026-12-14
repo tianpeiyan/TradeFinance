@@ -165,7 +165,6 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
 
   function updateShipment(id, { changes, reason, expectedVersion, currencyReviewed } = {}) {
     const doc = requireActiveShipment(id, expectedVersion);
-    const why = requiredText(reason, '请填写出运更正原因。');
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('请提供有效的出运更正内容。');
     if (Object.hasOwn(changes, 'attachments') && !Array.isArray(changes.attachments)) throw new Error('请提供有效的补充附件。');
     const before = shipmentValues(doc);
@@ -196,7 +195,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     withinRange(shippedCents() - before.cnyCents + fields.cnyCents, '累计出运折算金额超出可统计范围。');
     const after = { ...fields, status: before.status, version: bumpVersion(before.version),
       sourceVersion: changedSource ? bumpVersion(before.sourceVersion) : before.sourceVersion };
-    return recordShipmentChange(doc, before, after, why, changedSource);
+    return recordShipmentChange(doc, before, after, clean(reason), changedSource);
   }
 
   function voidShipment(id, { reason, expectedVersion } = {}) {

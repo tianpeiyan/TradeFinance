@@ -118,12 +118,15 @@ test('S2-03/12: mixed order and company payment follows active portions through 
   state('uncollected');
   assert.equal(s.getPaymentApplication(other).collectionStatus, 'collected');
   assert.equal(s.getActualPayment(share.sourceId).collectionStatus, 'partial');
-  assert.deepEqual(s.listFinanceTasks().collections.map(i => i.fundAllocationId), [a]);
+  assert.deepEqual(s.listFinanceTasks().collections, []);
+  assert.deepEqual(s.getCollectionCandidates(receivableId).filter(i => i.kind === 'payment').map(i => [i.fundAllocationId, i.availableAmount, i.eligible]), [[a, 250, true]]);
   for (const restored of await recover(s)) {
     assert.equal(restored.getPaymentApplication(other).collectionStatus, 'collected');
     const original = restored.getActualPayment(share.sourceId);
     assert.equal(await original.attachments[0].text(), 'S2 synthetic order evidence');
     assert.equal(original.amount, 600);
+    assert.deepEqual(restored.listFinanceTasks().collections, []);
+    assert.deepEqual(restored.getCollectionCandidates(receivableId).filter(i => i.kind === 'payment').map(i => [i.fundAllocationId, i.availableAmount, i.eligible]), [[a, 250, true]]);
   }
 });
 
@@ -149,7 +152,8 @@ test('S2-04/05: 20200 USD less 6000 leaves 14200. Only same-order, same-currency
   s.confirmCollections([{ fundAllocationId: s.getReceipt(id).allocations[0].id, receivableId, amount: 14200 }]);
   check(0, 0);
   assert.deepEqual(s.listFinanceTasks().receivables, []);
-  assert.deepEqual(s.listFinanceTasks().collections.map(i => i.status).sort(), ['currency', 'eligible', 'waiting']);
+  assert.deepEqual(s.listFinanceTasks().collections.map(i => [i.status, i.number]), [['currency', 'S2-CNY']]);
+  assert.deepEqual(s.listFinanceTasks().unassigned.map(i => [i.status, i.number, i.unallocatedAmount]), [['allocate', 'S2-UNASSIGNED', 14200]]);
   await recover(s);
 });
 
@@ -163,15 +167,19 @@ test('S2-06: two possible targets count once per share, with pending claims, mis
   s.allocateReceipt(unknown, { saleId, amount: 80 });
   receipt('S2-OPEN', 250, [{ saleId, amount: 250 }]);
   const app = application('COST', [{ type: 'direct', saleId, amount: 1800 }]);
-  pay(app, 1800, 'CNY-COST');
+  const cost = pay(app, 1800, 'CNY-COST');
   const tasks = s.listFinanceTasks();
   assert.deepEqual(tasks.receivables.map(i => i.dueStatus), ['overdue', 'unset']);
   assert.deepEqual(tasks.unassigned.map(i => i.status), ['claim']);
-  assert.deepEqual(tasks.collections.map(i => [i.amount, i.targets.map(t => t.id)]), [[250, docs], [1800, docs]]);
+  assert.deepEqual(tasks.collections.map(i => [i.amount, i.targets.map(t => t.id)]), [[250, docs]]);
+  for (const doc of docs) {
+    const candidates = s.getCollectionCandidates(doc).filter(i => i.kind === 'payment');
+    assert.deepEqual(candidates.map(i => [i.fundAllocationId, i.availableAmount, i.eligible]), [[cost.id, 1800, true]]);
+  }
   assert.equal(s.getOrderReceivableBalances(saleId)[0].uncollectedAmount, 250);
-  const [cash, cost] = tasks.collections;
+  const [cash] = tasks.collections;
   s.confirmCollections([...docs.map(receivableId => ({ receivableId, amount: 100, fundAllocationId: cash.fundAllocationId })),
-    { receivableId: docs[0], amount: 1800, fundAllocationId: cost.fundAllocationId }]);
+    { receivableId: docs[0], amount: 1800, fundAllocationId: cost.id }]);
   assert.deepEqual(s.listFinanceTasks().collections.map(i => [i.status, i.amount]), [['surplus', 50]]);
   s.claimReceipt(unknown, { customerId, reason: '合成银行回执核对' });
   assert.deepEqual(s.listFinanceTasks().unassigned, []);
@@ -180,7 +188,7 @@ test('S2-06: two possible targets count once per share, with pending claims, mis
 });
 
 test('S2-07/08/09/12: only explicitly included slices reduce exclusions. Later receipts and reversals leave historical disclosures intact', async () => {
-  const { s, saleId, share, receipt, collectionId } = stage();
+  const { s, saleId, share, receipt, collectionId, receivableId } = stage();
   const full = s.previewSettlement(saleId);
   assert.deepEqual([full.receipts, full.goodsPayments, full.result, full.scope.excludedPayments], [42600, 90400, -47800, 0]);
   const v1 = save(s, saleId, 'S2-V1', { includedUncollected: [] });
@@ -200,7 +208,9 @@ test('S2-07/08/09/12: only explicitly included slices reduce exclusions. Later r
   s.reverseCollection(collectionId, { reason: '重新分配' });
   for (const copy of [s, ...await recover(s)]) {
     for (const doc of [v1, v2, v3]) assert.deepEqual(copy.getSettlement(doc.id), { ...doc, status: 'stale' });
-    assert.equal(copy.listFinanceTasks().collections.find(i => i.kind === 'payment').amount, 90400);
+    assert.equal(copy.listFinanceTasks().collections.some(i => i.kind === 'payment'), false);
+    assert.deepEqual(copy.getCollectionCandidates(receivableId).filter(i => i.kind === 'payment').map(i => [i.fundAllocationId, i.availableAmount, i.eligible]), [[share.id, 90400, true]]);
+    assert.equal(copy.previewSettlement(saleId).scope.cashDifference, -40700);
   }
 });
 

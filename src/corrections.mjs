@@ -30,7 +30,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
       before: copyBusinessData(row),
       collections: [],
       action,
-      ...activity(getRole, requiredText(reason, '请填写更正或作废原因。')),
+      ...activity(getRole, action === 'void' ? requiredText(reason, '请填写作废原因。') : clean(reason)),
     };
     changes.set(id, event);
     return event;
@@ -164,11 +164,10 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
     if (!match || decimalUnits(amount, 2, '关联金额') > decimalUnits(match.amount, 2, '可关联金额')) {
       throw new Error('请重新核对原付款及申请的可关联余额。');
     }
-    const link = { applicationId: id, lineId, amount, reason: '从申请核对并关联已有付款' };
+    const link = { applicationId: id, lineId, amount };
     const rest = decimalUnits(match.available, 2) - decimalUnits(amount, 2);
     if (!rest) return actual.mutations.linkPaymentAllocation(shareId, link);
     return actual.mutations.splitPaymentAllocation(shareId, {
-      reason: link.reason,
       portions: [link, { amount: toAmount(rest) }],
     });
   }
@@ -179,24 +178,13 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
     const previous = row.applicationId;
     row.origin = 'exceptional';
     delete row.applicationId;
-    row.reason ||= reason;
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const amount = decimalUnits(item.amount, 2, '分配金额');
+      const app = item.applicationId ? purchasing.operations.getPaymentApplication(item.applicationId) : null;
+      const line = app?.lines.find(l => l.id === item.lineId);
+      actual.checkPaymentLink(row, item, index, app, line);
       let authorized = amount;
-      if (item.applicationId) {
-        const app = purchasing.operations.getPaymentApplication(item.applicationId);
-        const line = app.lines.find((l) => l.id === item.lineId);
-        if (
-          !line ||
-          app.status !== 'approved' ||
-          app.payeeId !== party(row) ||
-          app.currency !== row.currency ||
-          line.saleId !== item.saleId ||
-          line.type !== item.type ||
-          line.purchaseId !== (item.purchaseId || '')
-        ) {
-          throw new Error('申请与更正后的订单、合同、付款类型、币种或收款方不符，请解除原关联或重选。');
-        }
+      if (app) {
         const capacity = decimalUnits(line.remainingAmount, 2, '批准余额', { allowZero: true });
         if (amount > capacity) authorized = capacity;
       }
@@ -208,6 +196,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         if (!portion) continue;
         const shareId = actual.mutations.allocateExceptionalPayment(row.id, {
           ...item,
+          payeeId: party(row),
           amount: toAmount(portion),
           reason,
           ...(!approved && { applicationId: '', lineId: '' }),
@@ -275,7 +264,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
     return transact(() => {
       const row = tables[kind].get(id);
       if (!row || row.voided) throw new Error('流水不存在或已作废。');
-      const { reason } = input;
+      const reason = clean(input.reason);
       const event = remember(kind, row, reason, voiding ? 'void' : 'correct');
       const prior = event.before;
       const orders = (r) =>
@@ -315,9 +304,30 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         }
         if (kind === 'payments') {
           Object.assign(row, feeFields(input.fee ?? toAmount(row.feeCents), row.rateUnits));
-          if (input.payeeName !== undefined) row.payeeName = requiredText(input.payeeName, '请填写收款方名称。');
-        } else if (kind === 'receipts' && input.payerName !== undefined) {
-          row.payerName = requiredText(input.payerName, '请填写付款人名称。');
+          const id = clean(input.payeeId ?? party(row));
+          const payee = tables.customers.get(id);
+          if (id && !payee) throw new Error('请选择有效的收款方。');
+          if (id !== (party(row) || '')) {
+            row.payeeId = id;
+            delete row.confirmedPayeeId;
+            delete row.payeeConfirmation;
+          }
+          if (input.payeeId !== undefined || input.payeeName !== undefined) {
+            row.payeeName = payee?.name ?? requiredText(input.payeeName, '请填写收款方名称。');
+          }
+        } else if (kind === 'receipts') {
+          const id = clean(input.customerId ?? row.customerId);
+          const customer = tables.customers.get(id);
+          if (id && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
+          if (id !== row.customerId) {
+            row.customerId = id;
+            delete row.claim;
+          }
+          if (!id && (prior.customerId || input.payerName !== undefined)) {
+            row.payerName = requiredText(input.payerName, '请填写付款人名称。');
+          } else if (id && (id !== prior.customerId || input.thirdPartyPayer !== undefined)) {
+            row.payerName = clean(input.thirdPartyPayer) || customer.name;
+          }
         }
         if (kind === 'taxReceipts') {
           if (row.currency !== 'CNY') throw new Error('请用人民币登记退税。');
@@ -345,23 +355,9 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
             }));
           if (!Array.isArray(rows)) throw new Error('请核对分配。');
           if (kind === 'receipts') {
-            if (input.customerId !== undefined && row.customerId !== input.customerId) {
-              row.customerId = clean(input.customerId);
-              row.payerName =
-                tables.customers.get(row.customerId)?.name ?? requiredText(input.payerName, '请填写付款人。');
-              row.reason = reason;
-              delete row.claim;
-            }
             if (!row.customerId && rows.length) throw new Error('请先认领客户或解除原分配。');
             for (const item of rows) cash.mutations.allocateReceipt(id, { ...item, reason });
           } else {
-            if (input.payeeId !== undefined && party(row) !== input.payeeId) {
-              row.payeeId = clean(input.payeeId);
-              row.payeeName =
-                tables.customers.get(row.payeeId)?.name ?? requiredText(input.payeeName, '请填写收款方。');
-              delete row.confirmedPayeeId;
-              delete row.payeeConfirmation;
-            }
             reassignPayment(row, rows, reason);
           }
         }
