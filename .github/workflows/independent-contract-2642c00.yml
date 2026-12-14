@@ -10,14 +10,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 197f45fed6cf4323602be5dbd0221253ef7c3bcb
+          ref: 4def05b3ba9c413b970f626bb12cfa25d8bc1575
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify policy and actual reviewed candidate
+      - name: Test the corrected trusted verifier against the actual delivery
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 197f45fed6cf4323602be5dbd0221253ef7c3bcb
-          git fetch --no-tags origin refs/heads/audit/contract-2642c00
-          git cat-file -e 55dd088595710aab2677a55cca9b948342d057b5^{commit}
+          test "$(git rev-parse HEAD)" = 4def05b3ba9c413b970f626bb12cfa25d8bc1575
           python3 -I scripts/check_delivery31_contract.py --self-test
-          python3 -I scripts/check_delivery31_contract.py d55cf76c198072819143dbffa32aa8214bac5314 55dd088595710aab2677a55cca9b948342d057b5
+          cp scripts/check_delivery31_contract.py "$RUNNER_TEMP/verifier.py"
+          git fetch --no-tags origin refs/heads/codex/31-finance
+          git checkout --detach 0449e8e4219f960a9708102dc2f69e6bafe93b9f
+          python3 -I "$RUNNER_TEMP/verifier.py" 393d670021841d0caa92a6cc05d5cb4bbecea6f6 HEAD
+          python3 -I "$RUNNER_TEMP/verifier.py" 393d670021841d0caa92a6cc05d5cb4bbecea6f6 0449e8e4219f960a9708102dc2f69e6bafe93b9f
