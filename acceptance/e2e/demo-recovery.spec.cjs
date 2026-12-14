@@ -339,6 +339,12 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
     await addUnassignedReceipt(page);
     await expect(saveStatus(page)).toHaveText('保存失败', { timeout: 15_000 });
     await expect(button(page, '重试保存')).toBeVisible();
+    await expect(page.locator('[data-notice]')).toHaveText('');
+    const warning = page.locator('[data-save-detail]');
+    await expect(warning).toBeVisible();
+    const rect = await warning.boundingBox();
+    expect(rect.y + rect.height).toBeLessThanOrEqual((await main(page).boundingBox()).y);
+    await test.info().attach('L07-failed-write', { body: await page.screenshot(), contentType: 'image/png' });
     await amount(main(page), 'receipt-unallocated-amount', 123.45);
     await companyCash(page, 100123.45, 51000, 0, 49123.45);
     await expect(saveStatus(page)).toHaveText('保存失败');
