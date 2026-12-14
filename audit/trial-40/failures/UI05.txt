@@ -1,0 +1,8 @@
+click internal:role=navigation >> internal:role=link[name="工作台"s]
+expect internal:role=main >> section.panel >> internal:has="internal:role=heading[name=\"待办事项\"s]" >> internal:role=row >> internal:has-text="S2-NO-CLAIM"i
+expect internal:role=main >> section.panel >> internal:has="internal:role=heading[name=\"待办事项\"s]" >> internal:role=row >> internal:has-text="S2-NO-ORDER"i
+queryCount internal:role=main >> [data-receivable-task]
+expect internal:role=main >> [data-receivable-task] >> nth=0
+expect internal:role=main >> [data-receivable-task] >> nth=1
+expect internal:role=main >> [data-receivable-task] >> internal:text="未约定收款日"s
+click summary >> internal:has-text="预收预付"i

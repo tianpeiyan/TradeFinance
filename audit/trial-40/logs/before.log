@@ -1,0 +1,27 @@
+01-draft #/sales
+01a-attachment #/sales
+01b-discarded #/sales
+02-deposit #/sales/sale-4
+03-deposit-tasks #/workbench
+04-contract #/purchasing/purchase-7
+05-payment #/payments
+06-pending #/workbench
+07-associate #/workbench
+08-prior #/payments/payment-9
+08a-switch #/payments/actual-13
+09-mismatch #/payments/actual-13
+10-correct #/payments/actual-13
+11-history #/payments/actual-13
+12-list #/payments
+13-logistics #/payments/payment-12
+14-goods #/payments/payment-9
+15-order #/sales/sale-4
+16-ready #/workbench
+17-cleared #/receivables/receivable-20
+18-receipt #/receipts/receipt-22
+19-tax #/settlement/tax-26
+20-unlinked #/settlement/sale-4
+21-no-false-tasks #/workbench
+22-partial #/sales/sale-4
+23-version #/settlement/settlement-29
+PASS 98000 50000 2500 5000 50500

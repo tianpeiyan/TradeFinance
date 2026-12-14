@@ -1,0 +1,8 @@
+expect internal:role=dialog
+expect internal:role=dialog >> internal:role=group[name="订单分配 1"s] >> internal:label="核销金额"s
+keyboardPress
+expect internal:role=dialog
+expect internal:role=main >> internal:testid=[data-testid="receivable-outstanding-amount"s]
+innerText internal:role=main >> internal:testid=[data-testid="receivable-outstanding-amount"s]
+click internal:role=main >> internal:role=button[name="关联已有收款"s]
+expect internal:role=dialog

@@ -1,0 +1,8 @@
+fill internal:role=dialog >> internal:label="付款金额"s
+fill internal:role=dialog >> internal:label="付款日期"s
+click internal:role=dialog >> internal:text="银行信息与凭证"s
+fill internal:role=dialog >> internal:label="银行流水号"s
+fill internal:role=dialog >> internal:label="付款账户"s
+click internal:role=dialog >> internal:role=button[name="保存付款"s]
+expect internal:testid=[data-testid="pending-payment-S2-EXTRA"s]
+expect internal:testid=[data-testid="pending-payment-S2-EXTRA"s]

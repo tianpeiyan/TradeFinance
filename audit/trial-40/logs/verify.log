@@ -1,0 +1,3 @@
+Verifier self-test: exact set and unchanged accepted; 6 tampering cases rejected.
+Acceptance integrity passed: 41 protected changes; exact reviewed contract required.
+Acceptance integrity passed: 0 protected changes; exact reviewed contract required.

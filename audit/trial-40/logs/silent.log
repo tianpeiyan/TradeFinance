@@ -1,0 +1,4 @@
+41-restored #/receivables/receivable-5
+42-multi #/receipts/receipt-11
+43-receipts #/dashboard
+PASS restored 500 only saved once, 1200=700+300+200, 1700 actually received

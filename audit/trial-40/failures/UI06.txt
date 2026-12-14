@@ -1,0 +1,8 @@
+expect internal:role=main >> [data-pane="0"] table >> nth=0 >> internal:role=row >> internal:has="internal:role=link[name=\"FK-20261210-001\"s]" >> internal:role=link[name="S2-AR"s] >> nth=0
+expect internal:role=main >> [data-pane="0"] table >> nth=0 >> internal:role=row >> internal:has="internal:role=link[name=\"FK-20261210-001\"s]" >> internal:role=link[name="S2-PAID"s] >> nth=0
+evaluateExpression
+screenshot
+click internal:role=main >> internal:text="变更记录"s
+expect internal:role=main >> details[open] >> internal:has-text="变更记录"i
+expect internal:role=main >> details[open] >> internal:has-text="变更记录"i
+expect internal:role=main >> details[open] >> internal:has-text="变更记录"i

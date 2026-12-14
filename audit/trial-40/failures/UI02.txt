@@ -1,0 +1,8 @@
+expect internal:role=dialog
+expect internal:testid=[data-testid="demo-save-status"s]
+click internal:role=button[name="演示数据"s]
+__waitInfo__
+click internal:role=dialog >> internal:role=button[name="导出当前演示"s]
+keyboardPress
+click internal:role=navigation >> internal:role=link[name="工作台"s]
+click internal:role=main >> summary >> internal:has-text="预收预付"i

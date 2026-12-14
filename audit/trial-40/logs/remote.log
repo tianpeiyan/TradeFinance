@@ -1,0 +1,1004 @@
+demo-gate	Independent integration acceptance	﻿2026-12-14T06:40:03.8977433Z ##[group]Run node --test acceptance/integration/*.test.mjs
+demo-gate	Independent integration acceptance	2026-12-14T06:40:03.8977961Z ^[[36;1mnode --test acceptance/integration/*.test.mjs^[[0m
+demo-gate	Independent integration acceptance	2026-12-14T06:40:03.8999478Z shell: /usr/bin/bash -e {0}
+demo-gate	Independent integration acceptance	2026-12-14T06:40:03.8999962Z ##[endgroup]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:03.9562712Z TAP version 13
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0536889Z # Subtest: B1-10: delivery coverage stales only its order, preserves saved results, and clears by actual source
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0542325Z ok 1 - B1-10: delivery coverage stales only its order, preserves saved results, and clears by actual source
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0543436Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0544371Z   duration_ms: 27.006182
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0545133Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0545983Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0547229Z # Subtest: B1-11: whole-sale coverage survives later delivery and other orders do not stale it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0578321Z ok 2 - B1-11: whole-sale coverage survives later delivery and other orders do not stale it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0579678Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0646268Z   duration_ms: 4.092295
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0646976Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.0647404Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1166764Z # Subtest: B1 R1: manual import reveals legacy delivery pending review and preserves both settlement histories
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1174873Z ok 3 - B1 R1: manual import reveals legacy delivery pending review and preserves both settlement histories
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1179162Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1179927Z   duration_ms: 42.623777
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1180529Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1181126Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1182277Z # Subtest: B1 R1: startup recovery reveals legacy delivery pending review and preserves both settlement histories
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1183828Z ok 4 - B1 R1: startup recovery reveals legacy delivery pending review and preserves both settlement histories
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1184837Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1185518Z   duration_ms: 29.260495
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1186158Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1186761Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1861302Z # Subtest: B1-05: 5,000 assigned completely to an order can later pay two approved applications
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1883196Z ok 5 - B1-05: 5,000 assigned completely to an order can later pay two approved applications
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1884589Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1885184Z   duration_ms: 28.997415
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1886121Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1886701Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1887653Z # Subtest: B1-06: two later applications can split the same completely paid purchase
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1888963Z ok 6 - B1-06: two later applications can split the same completely paid purchase
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1889778Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1890413Z   duration_ms: 2.036151
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1891432Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1892080Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1893117Z # Subtest: B1-07: formal collection blocks splitting, and invalid multi-row plans roll back atomically
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1894585Z ok 7 - B1-07: formal collection blocks splitting, and invalid multi-row plans roll back atomically
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1895657Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1896334Z   duration_ms: 79.79265
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1896946Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1897503Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1898597Z # Subtest: B1-07: foreign-currency split preserves uneven rounded cent ranges and the original remainder
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1899998Z ok 8 - B1-07: foreign-currency split preserves uneven rounded cent ranges and the original remainder
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1900977Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1901600Z   duration_ms: 3.015068
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1902210Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1902844Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1903915Z # Subtest: B1-08: both entry points identify one bank fact and allow reuse rather than paying again
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1905631Z ok 9 - B1-08: both entry points identify one bank fact and allow reuse rather than paying again
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1906691Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1907287Z   duration_ms: 5.314116
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1907889Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1909139Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1910434Z # Subtest: B1-09: account scope, incomplete or conflicting bank facts, reviewed overrides, and retry identities
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1912275Z ok 10 - B1-09: account scope, incomplete or conflicting bank facts, reviewed overrides, and retry identities
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1913367Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1914019Z   duration_ms: 5.213491
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1914692Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1915575Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1916774Z # Subtest: B1-12: application principal and original fee, account and credential are separately traceable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1918603Z ok 11 - B1-12: application principal and original fee, account and credential are separately traceable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1919846Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1920666Z   duration_ms: 1.489301
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1921457Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.1922118Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2777222Z # Subtest: B1-01: unidentified bank cash can be recorded and allocated provisionally, but cannot settle any receivable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2827352Z ok 12 - B1-01: unidentified bank cash can be recorded and allocated provisionally, but cannot settle any receivable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2846882Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2847790Z   duration_ms: 53.100056
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2848719Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2849615Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2851162Z # Subtest: B1-02: an owner-claimed receipt keeps the original payer, covers 700 and 300 across the same customer and rejects customer B
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2853771Z not ok 13 - B1-02: an owner-claimed receipt keeps the original payer, covers 700 and 300 across the same customer and rejects customer B
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2855022Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2855730Z   duration_ms: 4.982661
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2856221Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2857224Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/b1-receipts.test.mjs:85:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2858274Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2858921Z   error: 'Missing expected exception.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2859502Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2860043Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2860585Z   expected:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2861065Z   operator: 'throws'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2861638Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2862721Z     rejectedWithoutChanges (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/b1-receipts.test.mjs:42:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2864426Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/b1-receipts.test.mjs:99:3)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2865996Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2866882Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2868182Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2869257Z # Subtest: B1-03: sale customer changes respect draft and confirmed receivables, unidentified allocated cash and shipments
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2870717Z ok 14 - B1-03: sale customer changes respect draft and confirmed receivables, unidentified allocated cash and shipments
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2871730Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2872143Z   duration_ms: 19.036034
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2872668Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2873136Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2874058Z # Subtest: B1-04: renaming the same customer preserves its ID, confirmed receivable and original receipt history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2877377Z ok 15 - B1-04: renaming the same customer preserves its ID, confirmed receivable and original receipt history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2878342Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2878791Z   duration_ms: 3.958462
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2879265Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2879791Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2880737Z # Subtest: B1-14: a conflicting provisional allocation must be reversed with a reason before claiming the customer
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2882051Z ok 16 - B1-14: a conflicting provisional allocation must be reversed with a reason before claiming the customer
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2883129Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2883515Z   duration_ms: 8.733898
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2884038Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2884492Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2885513Z # Subtest: B1-15: restore reversed customer A history after the surviving draft sale moves to customer B
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2886819Z ok 17 - B1-15: restore reversed customer A history after the surviving draft sale moves to customer B
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2887685Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2888104Z   duration_ms: 15.632373
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2888571Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.2889002Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3038171Z # Subtest: B1-13: a claimed water slip, reversal history, attachment bytes and settlement remain usable after import
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3040066Z ok 18 - B1-13: a claimed water slip, reversal history, attachment bytes and settlement remain usable after import
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3041247Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3041793Z   duration_ms: 21.267692
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3042471Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3043032Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3200318Z # Subtest: B1-16: manual and automatic recovery accept legal old identities and retain original invalid backups
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3202050Z ok 19 - B1-16: manual and automatic recovery accept legal old identities and retain original invalid backups
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3203095Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3203669Z   duration_ms: 42.383168
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3204275Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3204917Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3496999Z # Subtest: B2 C13: a customer adjustment invalidates the same-order preview and preserves a different order
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3501055Z ok 20 - B2 C13: a customer adjustment invalidates the same-order preview and preserves a different order
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3502221Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3502782Z   duration_ms: 14.824902
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3503569Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3504107Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3505364Z # Subtest: B2 C14: employee operations are scoped, with runtime identity and no partial writes on rejection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3506894Z ok 21 - B2 C14: employee operations are scoped, with runtime identity and no partial writes on rejection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3507891Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3508528Z   duration_ms: 9.482396
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3509121Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3509722Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3510715Z # Subtest: B2 C11 and C14: a signed reversal retains the original adjustment, proof, and link
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3512552Z ok 22 - B2 C11 and C14: a signed reversal retains the original adjustment, proof, and link
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3513478Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3514110Z   duration_ms: 13.967416
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3514753Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3515783Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3516906Z # Subtest: B2 C08: effective FX balance rounds the adjusted principal once at the confirmation rate
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3518301Z ok 23 - B2 C08: effective FX balance rounds the adjusted principal once at the confirmation rate
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3519292Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3519866Z   duration_ms: 5.437349
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3520539Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.3521200Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.4807293Z # Subtest: B2 C01-C02: correct an unreferenced shipment in place, then void without deleting history or counting it again
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.4926921Z ok 24 - B2 C01-C02: correct an unreferenced shipment in place, then void without deleting history or counting it again
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.4956082Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.4963530Z   duration_ms: 15.297988
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.4964176Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5016325Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5030711Z # Subtest: B2 C03/C15: changing a draft source invalidates confirmation until the original draft is reviewed again, including after recovery
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5076815Z ok 25 - B2 C03/C15: changing a draft source invalidates confirmation until the original draft is reviewed again, including after recovery
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5090838Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5091584Z   duration_ms: 5.375729
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5092712Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5093238Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5094413Z # Subtest: B2 C04: voided source cannot be confirmed; the same draft can explicitly switch to a valid replacement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5096133Z ok 26 - B2 C04: voided source cannot be confirmed; the same draft can explicitly switch to a valid replacement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5097165Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5097731Z   duration_ms: 0.943242
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5098281Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5098866Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5099958Z # Subtest: B2 C05/C05b: only actual confirmed shipment references freeze key fields; whole-sale coverage alone does not
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5101492Z ok 27 - B2 C05/C05b: only actual confirmed shipment references freeze key fields; whole-sale coverage alone does not
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5102575Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5103088Z   duration_ms: 3.42143
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5103684Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5104262Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5105660Z # Subtest: B2 C06/C07/C13: after a 900 receipt, 100 allowance and 50 surcharge affect receivable, never cash twice or prior settlement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5107453Z ok 28 - B2 C06/C07/C13: after a 900 receipt, 100 allowance and 50 surcharge affect receivable, never cash twice or prior settlement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5108456Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5108990Z   duration_ms: 12.706096
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5109610Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5110219Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5111180Z # Subtest: B2 C08: FX allowance changes effective original-currency debt, not the historical cash conversion
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5112702Z ok 29 - B2 C08: FX allowance changes effective original-currency debt, not the historical cash conversion
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5113646Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5114201Z   duration_ms: 1.42408
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5114808Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5115548Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5116864Z # Subtest: B2 C09/C10: over-narrow adjustment rejects atomically; revoke collection, adjust, re-collect, keep remaining customer money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5118678Z ok 30 - B2 C09/C10: over-narrow adjustment rejects atomically; revoke collection, adjust, re-collect, keep remaining customer money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5119727Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5120289Z   duration_ms: 9.726364
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5120806Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5121349Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5122482Z # Subtest: B2 C11/C12: valid zero, invalid negative and zero adjustments, duplicate requests and same-source protection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5124079Z ok 31 - B2 C11/C12: valid zero, invalid negative and zero adjustments, duplicate requests and same-source protection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5125135Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5126318Z   duration_ms: 1.981542
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5126952Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5127493Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5936373Z # Subtest: B2 C15: draft review, immutable attachments, corrections and cash history survive import and startup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5937522Z ok 32 - B2 C15: draft review, immutable attachments, corrections and cash history survive import and startup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5938129Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5938452Z   duration_ms: 85.445469
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5938810Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5939145Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5939729Z # Subtest: B2 C16: illegal archives preserve the current session and the original unreadable local backup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5940536Z ok 33 - B2 C16: illegal archives preserve the current session and the original unreadable local backup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5941173Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5941459Z   duration_ms: 65.513293
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5941823Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5942146Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5942785Z # Subtest: B2 C13/C15: moving an unreferenced shipment preserves the prior order settlement source after recovery
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5950391Z ok 34 - B2 C13/C15: moving an unreferenced shipment preserves the prior order settlement source after recovery
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5968374Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5969323Z   duration_ms: 4.858473
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5970044Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.5970733Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6146548Z # Subtest: D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6148169Z ok 35 - D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6176510Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6206034Z   duration_ms: 18.095492
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6287813Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6315526Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6361356Z # Subtest: D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6365944Z ok 36 - D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6367103Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6367901Z   duration_ms: 9.253731
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6368541Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6369101Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6370388Z # Subtest: D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6372107Z ok 37 - D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6373219Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6373871Z   duration_ms: 4.054683
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6374551Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6375099Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6376480Z # Subtest: D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6433956Z ok 38 - D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6496190Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6536112Z   duration_ms: 9.07458
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6546504Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6566128Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6568349Z # Subtest: D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6570149Z ok 39 - D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6571141Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6571823Z   duration_ms: 11.171704
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6572440Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6573028Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6574135Z # Subtest: D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6575896Z ok 40 - D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6577006Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6577513Z   duration_ms: 4.723346
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6578151Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6579068Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6580282Z # Subtest: D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6582016Z not ok 41 - D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6583166Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6583792Z   duration_ms: 4.029986
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6584436Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6585682Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/cash-settlement.test.mjs:381:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6586886Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6587773Z   error: 'Missing expected rejection.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6588450Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6589054Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6589802Z   operator: 'rejects'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6590394Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6591635Z     async unchanged (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/cash-settlement.test.mjs:98:3)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6593471Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/cash-settlement.test.mjs:396:3)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6594837Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6596596Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6597415Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6598201Z # Subtest: D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6599341Z ok 42 - D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6599890Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6600237Z   duration_ms: 12.678406
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6600644Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6600958Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6601589Z # Subtest: D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6602555Z ok 43 - D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6603096Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6603434Z   duration_ms: 5.416489
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6603806Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6604552Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6605496Z # Subtest: D4-D5: settlement defaults to all assigned amounts; explicit uncollected inclusion and signed adjustments leave cash alone
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6607086Z ok 44 - D4-D5: settlement defaults to all assigned amounts; explicit uncollected inclusion and signed adjustments leave cash alone
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6608113Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6608563Z   duration_ms: 11.810716
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6609152Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6609654Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6610683Z # Subtest: D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6612158Z ok 45 - D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6613001Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6613530Z   duration_ms: 7.208311
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6614032Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6614452Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6615678Z # Subtest: D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6617091Z ok 46 - D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6617945Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6618358Z   duration_ms: 2.069667
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6618915Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6619305Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6620095Z # Subtest: D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6621384Z ok 47 - D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6622135Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6622612Z   duration_ms: 1.65037
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6623123Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6623875Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6624704Z # Subtest: D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6626252Z ok 48 - D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6627092Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6627533Z   duration_ms: 1.378512
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6628123Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6628554Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6629463Z # Subtest: D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6630761Z ok 49 - D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6631641Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6632130Z   duration_ms: 4.694543
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6632612Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6633119Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6634013Z # Subtest: D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6635495Z ok 50 - D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6636381Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6636856Z   duration_ms: 1.831212
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6637361Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.6638016Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9764828Z # Subtest: 31 independent correction service 1800
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9772106Z not ok 51 - 31 independent correction service 1800
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9773033Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9773991Z   duration_ms: 70.773644
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9774659Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9775923Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:67:3'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9777108Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9777913Z   error: 'Missing expected exception.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9778651Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9779285Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9779969Z   operator: 'throws'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9780574Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9781765Z     unchanged (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:18:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9783478Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:75:5)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9784950Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9786175Z     async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9787164Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9804583Z # Subtest: 31 independent correction tail 67000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9805787Z not ok 52 - 31 independent correction tail 67000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9806726Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9807377Z   duration_ms: 27.595512
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9808019Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9809190Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:67:3'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9810341Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9811166Z   error: 'Missing expected exception.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9811972Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9812645Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9813306Z   operator: 'throws'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9813945Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9815019Z     unchanged (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:18:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9816990Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:75:5)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9818316Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9819279Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9820168Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9820881Z # Subtest: 31 independent correction service null
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9821834Z ok 53 - 31 independent correction service null
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9825033Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9825840Z   duration_ms: 81.880015
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9826587Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9827177Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9827897Z # Subtest: 31 independent correction tax 4500
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9828717Z not ok 54 - 31 independent correction tax 4500
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9829510Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9830131Z   duration_ms: 21.435859
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9830745Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9831823Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:67:3'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9832958Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9833766Z   error: 'Missing expected exception.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9834525Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9835154Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9836082Z   operator: 'throws'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9836691Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9837887Z     unchanged (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:18:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9839444Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:75:5)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9840789Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9841913Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9843083Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9843905Z # Subtest: 31 independent correction tax null
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9844750Z ok 55 - 31 independent correction tax null
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9845639Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9846261Z   duration_ms: 61.293314
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9846820Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9847476Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9848224Z # Subtest: 31 independent correction service 2300
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9849090Z not ok 56 - 31 independent correction service 2300
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9849796Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9850485Z   duration_ms: 8.141082
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9851086Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9852164Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:67:3'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9853369Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9854122Z   error: 'Missing expected exception.'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9854938Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9855805Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9856427Z   operator: 'throws'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9857100Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9858141Z     unchanged (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:18:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9859835Z     async TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/delivery31.test.mjs:75:5)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9861209Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9862329Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9863231Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9864106Z # Subtest: 31 contracts, stale sources, reassign and atomic multi-split
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9865835Z ok 57 - 31 contracts, stale sources, reassign and atomic multi-split
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9866911Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9867585Z   duration_ms: 99.562665
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9868410Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:04.9869095Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0132958Z # Subtest: 31 d55cf76 s2
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0136918Z ok 58 - 31 d55cf76 s2
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0137762Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0138318Z   duration_ms: 44.590274
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0138989Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.0139633Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1225075Z # Subtest: 31 d55cf76 b2
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1236334Z ok 59 - 31 d55cf76 b2
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1254633Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1267365Z   duration_ms: 9.721848
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1286586Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1287421Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1288500Z # Subtest: 31 metadata-only correction preserves IDs, original timestamps and converted slices
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1293723Z ok 60 - 31 metadata-only correction preserves IDs, original timestamps and converted slices
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1294872Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1295856Z   duration_ms: 16.198476
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1296717Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1297405Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1299126Z # Subtest: 31 no revision, allocation, cash or mutation on preview; void a collected receipt and reject double void
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1301001Z ok 61 - 31 no revision, allocation, cash or mutation on preview; void a collected receipt and reject double void
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1302116Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1302882Z   duration_ms: 64.372855
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1303615Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1304287Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1305731Z # Subtest: 31 guards: corrected wire cannot occupy another bank transaction; employees cannot view or change funds
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1307663Z ok 62 - 31 guards: corrected wire cannot occupy another bank transaction; employees cannot view or change funds
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1308831Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1309500Z   duration_ms: 15.737915
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1310342Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.1311028Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6603618Z # Subtest: D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6618897Z ok 63 - D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6620067Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6620607Z   duration_ms: 256.743933
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6621186Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6621751Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6622934Z # Subtest: D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6624571Z ok 64 - D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6625747Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6626321Z   duration_ms: 393.141737
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6626911Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6627491Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6628633Z # Subtest: D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6630221Z ok 65 - D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6631260Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6631812Z   duration_ms: 206.571342
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6632402Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6632967Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6634037Z # Subtest: D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6635806Z ok 66 - D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6636923Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6637532Z   duration_ms: 13.912636
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6638129Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6638716Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6639845Z # Subtest: D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6655385Z ok 67 - D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6666342Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6667199Z   duration_ms: 41.327308
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6668467Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6668996Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6670070Z # Subtest: D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6671682Z ok 68 - D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6672546Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6672969Z   duration_ms: 58.029776
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6673476Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6673870Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6977071Z # Subtest: D3.1: an unapproved sale can support a purchase draft with visible current source status
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.6996602Z ok 69 - D3.1: an unapproved sale can support a purchase draft with visible current source status
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7003074Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7003772Z   duration_ms: 13.220825
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7004494Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7005065Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7006365Z # Subtest: D3.1: ordinary purchase approval rejects a draft sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7026705Z ok 70 - D3.1: ordinary purchase approval rejects a draft sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7027775Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7028528Z   duration_ms: 2.278276
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7086266Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7118027Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7125452Z # Subtest: D3.1: ordinary purchase approval rejects a pending sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7127156Z ok 71 - D3.1: ordinary purchase approval rejects a pending sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7128237Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7128838Z   duration_ms: 2.135516
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7129579Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7130233Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7131300Z # Subtest: D3.1: ordinary purchase approval rejects a rejected sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7132997Z ok 72 - D3.1: ordinary purchase approval rejects a rejected sale without changing records or money
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7134115Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7134790Z   duration_ms: 1.055566
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7135622Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7136241Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7137289Z # Subtest: D3.1: the same pending purchase can be approved normally after its sale is approved
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7138724Z ok 73 - D3.1: the same pending purchase can be approved normally after its sale is approved
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7139815Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7140629Z   duration_ms: 1.423265
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7141364Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7141950Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7142912Z # Subtest: D3.1: an exception requires owner authority, an explicit choice and a nonblank reason
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7145074Z ok 74 - D3.1: an exception requires owner authority, an explicit choice and a nonblank reason
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7153313Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7153714Z   duration_ms: 1.381538
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7154091Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7154451Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7155108Z # Subtest: D3.1: advance approval preserves its reason, actor, time and original sale status after later changes
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7156408Z ok 75 - D3.1: advance approval preserves its reason, actor, time and original sale status after later changes
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7157012Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7157340Z   duration_ms: 1.511326
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7157660Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7157990Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7158620Z # Subtest: D3.1: advance procurement and payment approval do not create cash; only the actual payment does
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7159464Z ok 76 - D3.1: advance procurement and payment approval do not create cash; only the actual payment does
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7160057Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7160410Z   duration_ms: 4.38121
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7160762Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7161067Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7161732Z # Subtest: D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7162628Z ok 77 - D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7163175Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7163523Z   duration_ms: 2.077718
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7163838Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7164200Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7164840Z # Subtest: D2: two approved purchases, shared payment, partial allocation, exact balances and no double count
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7166034Z ok 78 - D2: two approved purchases, shared payment, partial allocation, exact balances and no double count
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7166809Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7167474Z   duration_ms: 14.350596
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7167938Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7168317Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7169202Z # Subtest: D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7170364Z ok 79 - D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7171113Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7171577Z   duration_ms: 2.061864
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7171978Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7172435Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7173252Z # Subtest: D2: original-currency purchase balance and actual CNY rate are independent
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7174381Z ok 80 - D2: original-currency purchase balance and actual CNY rate are independent
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7175054Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7176959Z   duration_ms: 2.120359
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7177452Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7177909Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7178922Z # Subtest: S1-03/07: same receipt cannot duplicate cash, order allocations or collections after a format change
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7180369Z ok 81 - S1-03/07: same receipt cannot duplicate cash, order allocations or collections after a format change
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7181303Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7181737Z   duration_ms: 129.907376
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7182434Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7182916Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7184082Z # Subtest: S1-03: preserve leading zeros, punctuation and internal reference spaces, keep receipt and payment directions separate
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7186012Z ok 82 - S1-03: preserve leading zeros, punctuation and internal reference spaces, keep receipt and payment directions separate
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7186973Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7187385Z   duration_ms: 16.34994
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7187810Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7188183Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7188991Z # Subtest: S1-03: moving a bank receipt to another order is a conflict even without a submission ID
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7190063Z ok 83 - S1-03: moving a bank receipt to another order is a conflict even without a submission ID
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7190868Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7191351Z   duration_ms: 15.298272
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7191797Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7192260Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7193213Z # Subtest: S1-03/04: equal dates and amounts do not identify a bank transaction or require extra confirmation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7194519Z ok 84 - S1-03/04: equal dates and amounts do not identify a bank transaction or require extra confirmation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7195438Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7195997Z   duration_ms: 45.117867
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7196523Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7196895Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7197578Z # Subtest: S1-04: a full-width internal tax number cannot turn 6,000 into 12,000 or a saved 35,000 into 41,000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7198447Z ok 85 - S1-04: a full-width internal tax number cannot turn 6,000 into 12,000 or a saved 35,000 into 41,000
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7198986Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7199327Z   duration_ms: 75.318107
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7199838Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7200156Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7200765Z # Subtest: S1-04/07: same submission is idempotent, different bank references permit two genuine 6,000 credits
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7201684Z ok 86 - S1-04/07: same submission is idempotent, different bank references permit two genuine 6,000 credits
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7202218Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7202514Z   duration_ms: 44.504675
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7202893Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7203180Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7203871Z # Subtest: S1-03/04: one complete incoming bank identity cannot be used in both receipt and tax ledgers in either order
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7204781Z ok 87 - S1-03/04: one complete incoming bank identity cannot be used in both receipt and tax ledgers in either order
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7205622Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7206013Z   duration_ms: 11.432089
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7206394Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7206855Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7207654Z # Subtest: S1-03/07: normalized payment matches block both entry points, audited B1 exceptions remain recoverable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7208529Z ok 88 - S1-03/07: normalized payment matches block both entry points, audited B1 exceptions remain recoverable
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7209122Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7209457Z   duration_ms: 43.447846
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7209802Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7210128Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7210789Z # Subtest: S1-07: historical cash without bank identifiers remains counted and permits independent new registrations
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7211680Z ok 89 - S1-07: historical cash without bank identifiers remains counted and permits independent new registrations
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7212317Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7212614Z   duration_ms: 23.281479
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7212923Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7213288Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7213891Z # Subtest: S1-07: normalized collisions reject import atomically and preserve the exact unreadable local backup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7214795Z ok 90 - S1-07: normalized collisions reject import atomically and preserve the exact unreadable local backup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7215537Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7215941Z   duration_ms: 44.169089
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7216415Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7216930Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7217624Z # Subtest: S1-07: all seven teaching stages retain cash, settlement history and original credentials through import and startup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7218574Z ok 91 - S1-07: all seven teaching stages retain cash, settlement history and original credentials through import and startup
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7219221Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7219524Z   duration_ms: 136.027382
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7219906Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7220626Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7221495Z # Subtest: S1-03/04/07: a retry cannot replace evidence with different bytes under identical metadata
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7222596Z ok 92 - S1-03/04/07: a retry cannot replace evidence with different bytes under identical metadata
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7223290Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7223685Z   duration_ms: 55.051733
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7224110Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7224505Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7225453Z # Subtest: S1-03/07: an old exceptional payment can be retried without inventing a new bank reference
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7226725Z ok 93 - S1-03/07: an old exceptional payment can be retried without inventing a new bank reference
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7227525Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7227909Z   duration_ms: 9.610848
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7228342Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7228889Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7262054Z # Subtest: S1-03/05: retries cannot divert the same approved payment from B to A
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7263434Z ok 94 - S1-03/05: retries cannot divert the same approved payment from B to A
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7264289Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7264818Z   duration_ms: 40.901854
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7265661Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7266212Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7267223Z # Subtest: S1-03/07: an unknown payee and an internal number are not external bank identities
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7268734Z ok 95 - S1-03/07: an unknown payee and an internal number are not external bank identities
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7269469Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7269932Z   duration_ms: 9.496021
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7270303Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7270652Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7271271Z # Subtest: S1-05/07: pay only B and reject contradictory links through creation, allocation, linking and split
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7272204Z ok 96 - S1-05/07: pay only B and reject contradictory links through creation, allocation, linking and split
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7272740Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7273034Z   duration_ms: 111.562875
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7273442Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7273735Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7274359Z # Subtest: S1-06/07: changing sale preserves purchase units, currency changes require current explicit review
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7275395Z ok 97 - S1-06/07: changing sale preserves purchase units, currency changes require current explicit review
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7276510Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7276923Z   duration_ms: 27.91351
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7277516Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7278136Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7766703Z # Subtest: S1-01: changing shipment currency requires explicit principal, rate and review even for a legitimate rate of 1
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7767866Z ok 98 - S1-01: changing shipment currency requires explicit principal, rate and review even for a legitimate rate of 1
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7768707Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7769075Z   duration_ms: 55.825674
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7769429Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7769815Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7770463Z # Subtest: S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, with CNY 71,280 and no cash
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7772320Z ok 99 - S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, with CNY 71,280 and no cash
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7778106Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7778658Z   duration_ms: 87.209507
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7779299Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7779742Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7789783Z # Subtest: S1-01: closing without saving does not bypass review on the first reference to a corrected shipment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7791550Z ok 100 - S1-01: closing without saving does not bypass review on the first reference to a corrected shipment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7792443Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7792968Z   duration_ms: 6.894466
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7793449Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7793887Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7803849Z # Subtest: S1-02: saved receivables reject both same-customer and cross-customer order movement and retain the attachment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7812773Z ok 101 - S1-02: saved receivables reject both same-customer and cross-customer order movement and retain the attachment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7814034Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7814557Z   duration_ms: 6.170006
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7815121Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:05.7815870Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0385744Z # Subtest: S2-01/12: a supplement leaves 600 authorized, 0 owed, 400 over the contract and 10400 actually paid
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0417169Z ok 102 - S2-01/12: a supplement leaves 600 authorized, 0 owed, 400 over the contract and 10400 actually paid
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0446253Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0468804Z   duration_ms: 114.483362
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0484415Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0485148Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0489340Z # Subtest: S2-02: a 1000 contract and matching 1000 authorization remain separate and never create cash or a second debt
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0490985Z ok 103 - S2-02: a 1000 contract and matching 1000 authorization remain separate and never create cash or a second debt
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0492199Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0492734Z   duration_ms: 1.341551
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0493400Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0493934Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0506969Z # Subtest: S2-01/02: foreign payment, approval and contract use separate rates and distinct line balances
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0508614Z ok 104 - S2-01/02: foreign payment, approval and contract use separate rates and distinct line balances
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0509591Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0510086Z   duration_ms: 19.501761
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0510612Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0511049Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0512080Z # Subtest: S2-03/12: mixed order and company payment follows active portions through reversal and reallocation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0513505Z not ok 105 - S2-03/12: mixed order and company payment follows active portions through reversal and reallocation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0514343Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0514862Z   duration_ms: 12.584223
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0515689Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0516653Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:90:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0517698Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0518246Z   error: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0519236Z     Expected values to be strictly deep-equal:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0519892Z     + actual - expected
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0520365Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0520762Z     + []
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0521196Z     - [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0521613Z     -   'fund-13'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0522031Z     - ]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0522463Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0522961Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0523426Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0523909Z   expected:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0524379Z     0: 'fund-13'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0524866Z   actual:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0525516Z   operator: 'deepStrictEqual'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0526101Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0527214Z     TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:121:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0528253Z     Test.runInAsyncScope (node:async_hooks:214:14)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0529069Z     Test.run (node:internal/test_runner/test:1047:25)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0529925Z     Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0530766Z     Test.postRun (node:internal/test_runner/test:1173:19)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0531540Z     Test.run (node:internal/test_runner/test:1101:12)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0532420Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0533476Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0534476Z # Subtest: S2-04/05: 20200 USD less 6000 leaves 14200. Only same-order, same-currency confirmed receipts can clear it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0536637Z not ok 106 - S2-04/05: 20200 USD less 6000 leaves 14200. Only same-order, same-currency confirmed receipts can clear it
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0537602Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0538083Z   duration_ms: 5.349046
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0538538Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0539354Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:130:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0540389Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0540929Z   error: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0541500Z     Expected values to be strictly deep-equal:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0542121Z     + actual - expected
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0542594Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0543034Z       [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0543471Z         'currency',
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0544012Z     -   'eligible',
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0544456Z     -   'waiting'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0544987Z       ]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0545709Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0546185Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0546768Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0547302Z   expected:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0547769Z     0: 'currency'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0548231Z     1: 'eligible'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0548776Z     2: 'waiting'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0549234Z   actual:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0549663Z     0: 'currency'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0550185Z   operator: 'deepStrictEqual'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0550649Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0551683Z     TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:152:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0552956Z     Test.runInAsyncScope (node:async_hooks:214:14)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0553658Z     Test.run (node:internal/test_runner/test:1047:25)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0554474Z     Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0555569Z     Test.postRun (node:internal/test_runner/test:1173:19)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0569675Z     Test.run (node:internal/test_runner/test:1101:12)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0570847Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0571888Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0573185Z # Subtest: S2-06: two possible targets count once per share, with pending claims, missing dates, FX cost and overcollection isolated
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0575081Z not ok 107 - S2-06: two possible targets count once per share, with pending claims, missing dates, FX cost and overcollection isolated
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0576567Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0577640Z   duration_ms: 3.330762
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0578369Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0579592Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:156:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0580758Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0581476Z   error: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0582166Z     Expected values to be strictly deep-equal:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0583032Z     + actual - expected
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0583734Z     ... Skipped lines
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0584304Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0584747Z       [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0585171Z         [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0594488Z           250,
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0594981Z           [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0595696Z             'receivable-6',
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0596203Z     ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0596661Z         ],
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0597136Z     -   [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0597571Z     -     1800,
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0598085Z     -     [
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0598528Z     -       'receivable-6',
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0599041Z     -       'receivable-8'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0599571Z     -     ]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0599956Z     -   ]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0600347Z       ]
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0600759Z
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0601218Z   code: 'ERR_ASSERTION'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0601738Z   name: 'AssertionError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0602477Z   expected:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0602933Z     0:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0603360Z       0: 250
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0603790Z       1:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0604313Z         0: 'receivable-6'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0604785Z         1: 'receivable-8'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0624376Z     1:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0625019Z       0: 1800
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0625932Z       1: <Circular>
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0626453Z   actual:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0626867Z     0:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0627405Z       0: 250
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0627842Z       1:
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0628344Z         0: 'receivable-6'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0628926Z         1: 'receivable-8'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0629419Z   operator: 'deepStrictEqual'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0629921Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0630892Z     TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:170:10)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0632073Z     Test.runInAsyncScope (node:async_hooks:214:14)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0632803Z     Test.run (node:internal/test_runner/test:1047:25)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0633687Z     Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0634513Z     Test.postRun (node:internal/test_runner/test:1173:19)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0635847Z     Test.run (node:internal/test_runner/test:1101:12)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0636837Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0637507Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0638687Z # Subtest: S2-07/08/09/12: only explicitly included slices reduce exclusions. Later receipts and reversals leave historical disclosures intact
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0640354Z not ok 108 - S2-07/08/09/12: only explicitly included slices reduce exclusions. Later receipts and reversals leave historical disclosures intact
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0641417Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0641921Z   duration_ms: 37.718575
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0642458Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0643469Z   location: '/home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:182:1'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0644419Z   failureType: 'testCodeFailure'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0645526Z   error: "Cannot read properties of undefined (reading 'amount')"
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0646134Z   code: 'ERR_TEST_FAILURE'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0646647Z   name: 'TypeError'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0647072Z   stack: |-
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0647999Z     TestContext.<anonymous> (file:///home/runner/work/TradeFinance/TradeFinance/acceptance/integration/s2-finance.test.mjs:203:85)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0649211Z     async Test.run (node:internal/test_runner/test:1054:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0650055Z     async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0651389Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0652389Z # Subtest: S2-09/12: no included dates without funding and no inferred historic reminders or extraction time
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0653733Z ok 109 - S2-09/12: no included dates without funding and no inferred historic reminders or extraction time
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0654571Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0655029Z   duration_ms: 5.399295
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0655798Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0656193Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0657058Z # Subtest: S2-01/12: a legacy snapshot missing the supplement stays untouched but requires a fresh extraction
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0658207Z ok 110 - S2-01/12: a legacy snapshot missing the supplement stays untouched but requires a fresh extraction
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0658933Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0659587Z   duration_ms: 19.671267
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0660245Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0660656Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0661568Z # Subtest: S2-10/12: purchasing defaults are independent of sales and employee access remains scoped
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0662835Z ok 111 - S2-10/12: purchasing defaults are independent of sales and employee access remains scoped
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0663660Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0664139Z   duration_ms: 1.922586
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0664664Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0665518Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0694193Z # Subtest: S3-01/02: a first supplier becomes available immediately, without resetting the purchase agreement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0746565Z ok 112 - S3-01/02: a first supplier becomes available immediately, without resetting the purchase agreement
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0766465Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0811998Z   duration_ms: 18.702465
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0812919Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0814079Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0815481Z # Subtest: S3-03/04: propose only a common, nonempty invoice, keep an explicit invoice through confirmation and import
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0817000Z ok 113 - S3-03/04: propose only a common, nonempty invoice, keep an explicit invoice through confirmation and import
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0818015Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0818467Z   duration_ms: 18.564927
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0819007Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0819540Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0820454Z # Subtest: S3-05: 1200 allocated against 1000 leaves 200 in the same share, including retry and restart
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0821762Z ok 114 - S3-05: 1200 allocated against 1000 leaves 200 in the same share, including retry and restart
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0822628Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0823126Z   duration_ms: 11.512821
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0823675Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0824204Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0825344Z # Subtest: S3-06: two independent rows, then shared receivable and shared allocation, always exclude self
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0826677Z ok 115 - S3-06: two independent rows, then shared receivable and shared allocation, always exclude self
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0827644Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0828088Z   duration_ms: 0.525297
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0828612Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0829113Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0830107Z # Subtest: S3-06: prior allocation and collection count once, invalid rows leave no receipt, collection or revision
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0831598Z ok 116 - S3-06: prior allocation and collection count once, invalid rows leave no receipt, collection or revision
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0832478Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0832975Z   duration_ms: 21.713721
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0833476Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0834275Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0835426Z # Subtest: S3-06: suggestions confer no right to collect against an unrelated, draft or foreign-currency target
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.0837237Z ok 117 - S3-06: suggestions confer no right to collect against an unrelated, draft or foreign-currency target
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1008563Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1008971Z   duration_ms: 3.158499
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1009360Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1009678Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1010552Z # Subtest: S3-07: different accounts may share a bank reference, never an identity or duplicate payment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1012054Z ok 118 - S3-07: different accounts may share a bank reference, never an identity or duplicate payment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1012772Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1013095Z   duration_ms: 29.37609
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1013459Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1013772Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1014666Z # Subtest: S3-07: recover historic reference-only sources by stable ID, leave the original settlement snapshot untouched
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1016258Z ok 119 - S3-07: recover historic reference-only sources by stable ID, leave the original settlement snapshot untouched
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1017018Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1017346Z   duration_ms: 27.442231
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1017711Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1018020Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1018949Z # Subtest: S3-08/09: 10400 less 9500 is informational. New notes, receipts, zero and negative differences cannot revise history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1020215Z ok 120 - S3-08/09: 10400 less 9500 is informational. New notes, receipts, zero and negative differences cannot revise history
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1020969Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1021275Z   duration_ms: 26.063898
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1021671Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1021960Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1023356Z # Subtest: D1: role separation, pending → approved, shared state, financial amount only after approval
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1024693Z ok 121 - D1: role separation, pending → approved, shared state, financial amount only after approval
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1025662Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1025994Z   duration_ms: 6.302083
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1026375Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1026721Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1027571Z # Subtest: D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1028843Z ok 122 - D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1029558Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1029894Z   duration_ms: 0.827897
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1030255Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1030567Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1385931Z # Subtest: 31 B1-13: a pending payer is a lead, never recognized order income before claim
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1387179Z ok 123 - 31 B1-13: a pending payer is a lead, never recognized order income before claim
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1387936Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1388371Z   duration_ms: 52.298705
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1388868Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1389266Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1394526Z # Subtest: 31 D4-D5: the extra 25 affects new full-order previews, without copying a prior adjustment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1403482Z ok 124 - 31 D4-D5: the extra 25 affects new full-order previews, without copying a prior adjustment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1416233Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1416707Z   duration_ms: 2.961379
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1417233Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1418041Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1418924Z # Subtest: 31 S1: one assigned receipt for 2500 with 2000 collected stays one receipt in both scopes
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1420101Z ok 125 - 31 S1: one assigned receipt for 2500 with 2000 collected stays one receipt in both scopes
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1420784Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1421121Z   duration_ms: 8.795438
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1421515Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1421834Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1422598Z # Subtest: 31 D4-D5: 400 uncollected is included once and assigned expenses need no second allocation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1431047Z ok 126 - 31 D4-D5: 400 uncollected is included once and assigned expenses need no second allocation
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1431702Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1432024Z   duration_ms: 5.614712
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1432393Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1432701Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1433511Z # Subtest: 31 S2/S3: keep both historical scopes and tax notes apart from the current full-order result
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1434654Z ok 127 - 31 S2/S3: keep both historical scopes and tax notes apart from the current full-order result
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1435878Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1436213Z   duration_ms: 42.28746
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1436551Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1436836Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1508513Z # Subtest: D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1510301Z ok 128 - D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1511393Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1512054Z   duration_ms: 10.356585
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1512382Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1512613Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1513192Z # Subtest: D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1513982Z ok 129 - D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1514447Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1514670Z   duration_ms: 2.017594
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1514939Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1515155Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1515999Z # Subtest: D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1516898Z ok 130 - D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1517609Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1517837Z   duration_ms: 2.214041
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1518086Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.1518308Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2216555Z # Subtest: U1 F01: record 1200 and allocate 1200 while collecting only 1000 in one submission
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2217442Z ok 131 - U1 F01: record 1200 and allocate 1200 while collecting only 1000 in one submission
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2217874Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2218116Z   duration_ms: 20.033627
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2218389Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2218617Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2229294Z # Subtest: U1 F01: one receipt can have two same-customer order shares, including a prepayment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2230446Z ok 132 - U1 F01: one receipt can have two same-customer order shares, including a prepayment
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2230980Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2231417Z   duration_ms: 1.581406
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2231859Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2232329Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2233297Z # Subtest: U1 F01: unknown cash can be saved and later claimed, allocated and collected without creating another receipt
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2234326Z ok 133 - U1 F01: unknown cash can be saved and later claimed, allocated and collected without creating another receipt
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2234825Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2235051Z   duration_ms: 1.77433
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2235436Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2235669Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2236235Z # Subtest: U1 F01: combined receipt rejects invalid second rows atomically; a deliberate cash-only retry remains possible
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2237073Z ok 134 - U1 F01: combined receipt rejects invalid second rows atomically; a deliberate cash-only retry remains possible
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2237570Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2237791Z   duration_ms: 19.685501
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2238037Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2238256Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2238815Z # Subtest: U1 F01: known exceptional payment and purchase attribution are one cash fact; invalid later rows leave nothing
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2239658Z ok 135 - U1 F01: known exceptional payment and purchase attribution are one cash fact; invalid later rows leave nothing
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2240162Z   ---
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2240373Z   duration_ms: 12.042261
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2240626Z   type: 'test'
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2240845Z   ...
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2297525Z 1..135
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2297997Z # tests 135
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2298282Z # suites 0
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2298499Z # pass 125
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2298728Z # fail 10
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2298985Z # cancelled 0
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2299220Z # skipped 0
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2299741Z # todo 0
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2300000Z # duration_ms 2297.269748
+demo-gate	Independent integration acceptance	2026-12-14T06:40:06.2357302Z ##[error]Process completed with exit code 1.

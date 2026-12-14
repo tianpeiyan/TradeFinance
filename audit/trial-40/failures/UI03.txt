@@ -1,0 +1,8 @@
+isVisible internal:role=dialog
+evaluateExpression
+screenshot
+click internal:role=navigation >> internal:role=link[name="工作台"s]
+selectOption internal:label="当前身份"s
+expect internal:role=main
+selectOption internal:label="当前身份"s
+expect internal:role=main >> [data-collection-task] >> internal:has-text="S2-REST"i

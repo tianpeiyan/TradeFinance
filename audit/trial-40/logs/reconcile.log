@@ -1,0 +1,18 @@
+PASS exact backup reimport before/order.json
+PASS exact backup reimport after/order.json
+PASS exact backup reimport extra/extra.json
+PASS service 1800 net/settlement/order 48700 unpaid 200 AR 0 history 50500/48500
+PASS service 2300 net/settlement/order 48200 unpaid 0 AR 0 history 50500/48500
+PASS tail 67000 net/settlement/order 47500 unpaid 0 AR 1000 history 50500/48500
+PASS tax 4500 net/settlement/order 48000 unpaid 0 AR 0 history 50500/48500
+PASS service void net/settlement/order 50500 unpaid 2000 AR 0 history 50500/48500
+PASS tax void net/settlement/order 43500 unpaid 0 AR 0 history 50500/48500
+PASS exact bank ID, invalid party, amounts, rollback, contract overpayment 1000, optional reason and attachments
+PASS 1000=400+600; reject 400.01, wrong line and excess, historical payee retained
+PASS claim 2000=700+300+1000, original remitter and file retained, cross-customer blocked
+PASS USD 20200-6000-14200=0, payment 90400 remains traceable, historical versions 15480/5480, full -47800
+PASS two eligible targets; 250-100-100=50; optional 1800 does not enter the workbench
+PASS 600=250+250+100, order 500, reversed and relinked 250, attachment intact on restore
+PASS only same-order USD clears 14200; currency review and unassigned money retained
+PASS 50 + 80 = 130 after verification, optional note retained, no unassigned claim
+PASS snapshots 15480, 5480 and 18340 unchanged after reversal; 90400 remains available; 1000 new receipt actionable

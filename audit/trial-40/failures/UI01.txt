@@ -1,0 +1,8 @@
+expect internal:role=dialog >> internal:label="付款人名称"s
+expect internal:role=dialog >> [data-simple-summary]
+expect internal:role=dialog >> internal:label="收款单号"s
+fill internal:role=dialog >> internal:label="收款单号"s
+fill internal:role=dialog >> internal:label="收款金额"s
+screenshot
+click internal:role=dialog >> internal:text="银行信息与凭证"s
+fill internal:role=dialog >> internal:label="付款人名称"s

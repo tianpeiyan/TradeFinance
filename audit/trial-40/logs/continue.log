@@ -1,0 +1,11 @@
+31-deposit-cleared #/receivables/receivable-13
+32-action #/workbench
+33-cleared #/workbench
+34-fx-and-tasks #/workbench
+35-optional #/receivables/receivable-8
+36-payable #/workbench
+37-unchanged #/settlement/settlement-22
+38-agent #/receipts/receipt-23
+39-net #/dashboard
+40-real-changes #/settlement/settlement-15
+PASS UI supplemental checks for six interrupted scenarios
