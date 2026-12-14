@@ -1,0 +1,23 @@
+name: Independent contract audit
+on:
+  push:
+    branches: [audit/contract-2642c00]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 197f45fed6cf4323602be5dbd0221253ef7c3bcb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify policy and actual reviewed candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 197f45fed6cf4323602be5dbd0221253ef7c3bcb
+          git fetch --no-tags origin refs/heads/audit/contract-2642c00
+          git cat-file -e 55dd088595710aab2677a55cca9b948342d057b5^{commit}
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py d55cf76c198072819143dbffa32aa8214bac5314 55dd088595710aab2677a55cca9b948342d057b5
