@@ -132,16 +132,16 @@ async function importBackup(page, name, bytes) {
 async function addDraftWithAttachment(page) {
   const customer = 'D6备份模拟客户';
   await nav(page, '客户管理').click();
-  await button(page, '新建客户').click();
-  await field(modal(page), '客户名称').fill(customer);
-  await field(modal(page), '客户代码').fill('DEMO-D6-E2E-CUSTOMER');
-  await field(modal(page), '客户类型').selectOption({ label: '客户' });
+  await button(page, '新建往来单位').click();
+  await field(modal(page), '单位名称').fill(customer);
+  await field(modal(page), '单位代码').fill('DEMO-D6-E2E-CUSTOMER');
+  await field(modal(page), '往来类型').selectOption({ label: '客户' });
   await button(modal(page), '保存').click();
   await expect(modal(page)).toBeHidden();
   await nav(page, '销售管理').click();
   await button(page, '新建销售订单').click();
   await field(modal(page), '客户').selectOption({ label: customer });
-  await field(modal(page), '合同编号').fill(DRAFT_SALE);
+  await field(modal(page), '订单号').fill(DRAFT_SALE);
   await field(modal(page), '合同金额').fill('4321');
   await field(modal(page), '币种').selectOption({ label: 'CNY' });
   await field(modal(page), '合同附件').setInputFiles(attachment);
@@ -153,6 +153,7 @@ async function addDraftWithAttachment(page) {
 async function assertDownloadedAttachment(page) {
   await openRecord(page, '销售管理', DRAFT_SALE);
   const event = page.waitForEvent('download');
+  await page.getByRole('tab', { name: '合同资料与记录' }).click();
   await button(main(page), attachment.name).click();
   const download = await event;
   expect(download.suggestedFilename()).toBe(attachment.name);
@@ -162,12 +163,12 @@ async function assertDownloadedAttachment(page) {
 async function addUnassignedReceipt(page) {
   await nav(page, '收款管理').click();
   await button(page, '登记收款').click();
-  await field(modal(page), '水单编号').fill(RETRY_RECEIPT);
+  await field(modal(page), '收款单号').fill(RETRY_RECEIPT);
   await field(modal(page), '客户').selectOption('');
   await field(modal(page), '付款人名称').fill('D6模拟待核实付款人');
   await field(modal(page), '未确认原因').fill('模拟保存失败后的重试，尚未确认订单归属。');
-  await field(modal(page), '到账金额').fill('123.45');
-  await field(modal(page), '实际到账日期').fill('2026-06-26');
+  await field(modal(page), '收款金额').fill('123.45');
+  await field(modal(page), '收款日期').fill('2026-06-26');
   await field(modal(page), '币种').selectOption({ label: 'CNY' });
   await button(modal(page), '保存收款').click();
   await expect(modal(page)).toBeHidden();
@@ -210,7 +211,7 @@ test('D6: a restored stale settlement can produce a new version, survive reopeni
   await button(reopened, '重新提取').click();
   await amount(main(reopened), 'settlement-preview-result', 33000);
   await button(reopened, '保存结算').click();
-  await field(modal(reopened), '结算编号').fill(NEW_SETTLEMENT);
+  await field(modal(reopened), '结算单号').fill(NEW_SETTLEMENT);
   await field(modal(reopened), '结算日期').fill('2026-06-26');
   await button(modal(reopened), '保存结算').click();
   await expect(modal(reopened)).toBeHidden();
@@ -220,12 +221,13 @@ test('D6: a restored stale settlement can produce a new version, survive reopeni
   await reloadAsOwner(reopened);
   await openRecord(reopened, '出口结算', NEW_SETTLEMENT);
   await amount(main(reopened), 'settlement-saved-result', 33000);
+  await reopened.getByRole('tab', { name: '历史版本' }).click();
   await main(reopened).getByRole('link', { name: OLD_SETTLEMENT, exact: true }).click();
   await amount(main(reopened), 'settlement-saved-result', 35000);
   await expect(main(reopened)).toContainText('待更新');
   await companyCash(reopened, 98000, 71000, 6000, 33000);
 
-  await button(reopened, '重置演示').click();
+  if (!await reopened.locator('.toolbox[open]').count()) await reopened.locator('.toolbox summary').click(); await button(reopened, '重置演示').click();
   await expect(modal(reopened)).toBeHidden();
   await saved(reopened);
   await reloadAsOwner(reopened);
@@ -289,12 +291,12 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
   await openRecord(page, '收款管理', 'DEMO-D6-BC-RECEIPT');
   await amount(main(page), 'receipt-unallocated-amount', 20000);
 
-  await button(page, '教学任务卡').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '教学任务卡').click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).getByRole('link', { name: SALE_B, exact: true })).toBeVisible();
   await button(modal(page), '关闭').click();
   await expect(modal(page)).toBeHidden();
-  await button(page, '教学任务卡').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '教学任务卡').click();
   await modal(page).getByRole('link', { name: SALE_B, exact: true }).click();
   await expect(modal(page)).toBeHidden();
   await expect(main(page).getByRole('heading', { name: '订单详情', exact: true })).toBeVisible();
@@ -305,10 +307,14 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
   await field(main(page), '资金起始日期').fill('2026-07-01');
   await field(main(page), '资金截止日期').fill('2026-07-31');
   await button(main(page), '查询').click();
+  await page.getByRole('tab', { name: '当前往来', exact: true }).click();
   for (const title of ['有效合同金额', '累计出运', '确认应收']) {
     await expect(main(page).getByText(title).first()).toBeVisible();
   }
-  await expect(main(page)).toContainText(/全量[\s\S]*不受资金日期筛选影响/);
+  await expect(field(main(page), '资金起始日期')).toBeHidden();
+  await expect(field(main(page), '资金截止日期')).toBeHidden();
+  await amount(main(page), 'effective-contract-amount', 80000);
+  await page.getByRole('tab', { name: '期间收支', exact: true }).click();
   await button(main(page), '清除筛选').click();
   await expect(field(main(page), '资金起始日期')).toHaveValue('');
   await expect(field(main(page), '资金截止日期')).toHaveValue('');
@@ -333,6 +339,12 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
     await addUnassignedReceipt(page);
     await expect(saveStatus(page)).toHaveText('保存失败', { timeout: 15_000 });
     await expect(button(page, '重试保存')).toBeVisible();
+    await expect(page.locator('[data-notice]')).toHaveText('');
+    const warning = page.locator('[data-save-detail]');
+    await expect(warning).toBeVisible();
+    const rect = await warning.boundingBox();
+    expect(rect.y + rect.height).toBeLessThanOrEqual((await main(page).boundingBox()).y);
+    await test.info().attach('L07-failed-write', { body: await page.screenshot(), contentType: 'image/png' });
     await amount(main(page), 'receipt-unallocated-amount', 123.45);
     await companyCash(page, 100123.45, 51000, 0, 49123.45);
     await expect(saveStatus(page)).toHaveText('保存失败');

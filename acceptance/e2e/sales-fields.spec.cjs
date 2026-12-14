@@ -4,14 +4,14 @@ const btn=(page,name)=>page.getByRole('button',{name,exact:true});
 const label=(page,name)=>page.getByLabel(name,{exact:true});
 test('D1: retained core business fields persist from entry to approval and order detail',async({page})=>{
   await page.goto('/');
-  await btn(page,'重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();
   await label(page,'当前身份').selectOption({label:'员工A'});
   await nav(page,'客户管理').click();
-  await btn(page,'新建客户').click();
-  await label(page,'客户名称').fill('演示客户字段A');
-  await label(page,'客户代码').fill('DEMO-C-FIELDS');
-  await label(page,'客户类型').selectOption({label:'客户'});
-  await label(page,'客户简称').fill('演示简称A');
+  await btn(page,'新建往来单位').click();
+  await label(page,'单位名称').fill('演示客户字段A');
+  await label(page,'单位代码').fill('DEMO-C-FIELDS');
+  await label(page.getByRole('dialog'),'往来类型').selectOption({label:'客户'});
+  await label(page,'单位简称').fill('演示简称A');
   await btn(page,'保存').click();
   const customerRow=page.getByRole('row').filter({hasText:'DEMO-C-FIELDS'});
   await customerRow.getByRole('button',{name:'查看',exact:true}).click();
@@ -20,13 +20,13 @@ test('D1: retained core business fields persist from entry to approval and order
   await nav(page,'销售管理').click();
   await btn(page,'新建销售订单').click();
   await label(page,'客户').selectOption({label:'演示客户字段A'});
-  await label(page,'合同编号').fill('DEMO-S-FIELDS');
+  await label(page,'订单号').fill('DEMO-S-FIELDS');
   await label(page,'客户合同号').fill('DEMO-CUSTOMER-ORDER');
   await label(page,'合同金额').fill('100000');
   await label(page,'币种').selectOption({label:'CNY'});
-  await label(page,'预收款比例').fill('30');
+  await label(page,'定金比例').fill('30');
   // Amount may be calculated automatically or entered by the user; the resulting contract must show 30,000.
-  const advance=label(page,'预收款金额');
+  const advance=label(page,'约定定金');
   if(await advance.isEditable()) await advance.fill('30000');
   await btn(page,'添加商品明细').click();
   const item=page.getByTestId('sale-item-row').last();

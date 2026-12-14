@@ -118,12 +118,12 @@ async function expectRestoredPosition(link, before) {
 }
 
 async function fillUnassignedReceipt(page, number, value = '123.45') {
-  await field(modal(page), '水单编号').fill(number);
+  await field(modal(page), '收款单号').fill(number);
   await field(modal(page), '客户').selectOption('');
   await field(modal(page), '付款人名称').fill('U1 合成付款人');
   await field(modal(page), '未确认原因').fill('独立界面验收，稍后核实订单归属。');
-  await field(modal(page), '到账金额').fill(value);
-  await field(modal(page), '实际到账日期').fill('2026-06-12');
+  await field(modal(page), '收款金额').fill(value);
+  await field(modal(page), '收款日期').fill('2026-06-12');
 }
 
 async function startMotionCapture(page) {
@@ -265,7 +265,7 @@ test('U1-02: drilling into a source returns to the same historical settlement an
   await source.scrollIntoViewIfNeeded();
   const before = await sourcePosition(source);
   await source.click();
-  await expect(main(page).getByRole('heading', { name: '收款详情', exact: true })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: '收款单详情', exact: true })).toBeVisible();
   await main(page).getByRole('link', { name: '返回本次结算', exact: true }).click();
   await expect(page).toHaveURL(originalUrl);
   await amount(main(page), 'settlement-saved-result', 35000);
@@ -278,15 +278,16 @@ test('U1-03: recording actual tax keeps unapplied settlement edits and requires 
   await openRecord(page, '出口结算', oldVersion);
   await button(main(page), '重新提取').click();
   await amount(main(page), 'settlement-preview-result', 35000);
+  await page.getByRole('tab', { name: '调整与退税' }).click();
   await field(main(page), '退税乘数').fill('0.08');
   await button(main(page), '添加核算调整').click();
   await field(main(page), '调整金额').fill('-100');
   await field(main(page), '调整原因').fill('U1 尚未更新预览的核算草稿');
   // Deliberately DO NOT click 更新预览. This is the edit-loss boundary.
   await button(main(page), '登记实际退税').click();
-  await field(modal(page), '退税流水号').fill('U1-TAX-100');
-  await field(modal(page), '到账金额').fill('100');
-  await field(modal(page), '实际到账日期').fill('2026-07-10');
+  await field(modal(page), '退税单号').fill('U1-TAX-100');
+  await field(modal(page), '收款金额').fill('100');
+  await field(modal(page), '收款日期').fill('2026-07-10');
   await button(modal(page), '保存退税').click();
   await expect(modal(page)).toBeHidden();
   await expect(field(main(page), '退税乘数')).toHaveValue('0.08');
@@ -309,7 +310,7 @@ test('U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sampl
   await navigate(page, '销售管理');
   await button(main(page), '新建销售订单').click();
   await field(modal(page), '客户').selectOption({ label: '样例 A 出口客户' });
-  await field(modal(page), '合同编号').fill('U1-RECOVER-ORDER');
+  await field(modal(page), '订单号').fill('U1-RECOVER-ORDER');
   await field(modal(page), '合同金额').fill('4321.23');
   await field(modal(page), '货物概述').fill('关闭后仍应恢复的订单内容');
   await field(modal(page), '合同附件').setInputFiles(attachment);
@@ -321,7 +322,7 @@ test('U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sampl
   await expect(modal(page)).toBeHidden();
   await expect(main(page).getByRole('link', { name: 'U1-RECOVER-ORDER', exact: true })).toHaveCount(0);
   await button(main(page), '新建销售订单').click();
-  await expect(field(modal(page), '合同编号')).toHaveValue('U1-RECOVER-ORDER');
+  await expect(field(modal(page), '订单号')).toHaveValue('U1-RECOVER-ORDER');
   await expect(field(modal(page), '合同金额')).toHaveValue('4321.23');
   await expect(field(modal(page), '货物概述')).toHaveValue('关闭后仍应恢复的订单内容');
   await expect(field(modal(page), '商品名称')).toHaveValue('U1 合成商品');
@@ -331,34 +332,35 @@ test('U1-04: Esc recovers unsaved sales fields and attachment bytes; save, sampl
   await expect(modal(page)).toBeHidden();
   await openRecord(page, '销售管理', 'U1-RECOVER-ORDER');
   const pending = page.waitForEvent('download');
+  await page.getByRole('tab', { name: '合同资料与记录' }).click();
   await button(main(page), attachment.name).click();
   const download = await pending;
   expect(await readFile(await download.path())).toEqual(attachment.buffer);
   await navigate(page, '销售管理');
   await button(main(page), '新建销售订单').click();
-  await expect(field(modal(page), '合同编号')).toHaveValue('');
-  await field(modal(page), '合同编号').fill('U1-CLEAR-ON-REPLACE');
+  await expect(field(modal(page), '订单号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
+  await field(modal(page), '订单号').fill('U1-CLEAR-ON-REPLACE');
   await page.keyboard.press('Escape');
   await loadSample(page, 'FX', 'settled');
   await navigate(page, '销售管理');
   await button(main(page), '新建销售订单').click();
-  await expect(field(modal(page), '合同编号')).toHaveValue('');
-  await field(modal(page), '合同编号').fill('U1-CLEAR-ON-RESET');
+  await expect(field(modal(page), '订单号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
+  await field(modal(page), '订单号').fill('U1-CLEAR-ON-RESET');
   await page.keyboard.press('Escape');
-  await button(page, '重置演示').click();
+  if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
   await navigate(page, '客户管理');
-  await button(main(page), '新建客户').click();
-  await field(modal(page), '客户名称').fill('U1 重置后的合成客户');
+  await button(main(page), '新建往来单位').click();
+  await field(modal(page), '单位名称').fill('U1 重置后的合成客户');
   await button(modal(page), '保存').click();
   await expect(modal(page)).toBeHidden();
   await navigate(page, '销售管理');
   await button(main(page), '新建销售订单').click();
-  await expect(field(modal(page), '合同编号')).toHaveValue('');
+  await expect(field(modal(page), '订单号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
 });
 
 test('U1-05: ten uninterrupted open/Esc cycles retain focus and leave no blocking overlay', async ({ page }) => {
   await navigate(page, '客户管理');
-  const trigger = button(main(page), '新建客户');
+  const trigger = button(main(page), '新建往来单位');
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (let index = 0; index < 10; index++) {
@@ -372,14 +374,14 @@ test('U1-05: ten uninterrupted open/Esc cycles retain focus and leave no blockin
   await expect(modal(page)).toBeVisible();
   await page.waitForTimeout(280);
   await expect(modal(page)).toHaveCount(1);
-  await expect(field(modal(page), '客户名称')).toBeFocused();
+  await expect(field(modal(page), '单位名称')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(modal(page)).toBeHidden();
   await expect(trigger).toBeFocused();
   // A genuine click after closing detects stray backdrops/inertness; do not force.
   await navigate(page, '收款管理');
   await button(main(page), '登记收款').click();
-  await expect(field(modal(page), '水单编号')).toBeEditable();
+  await expect(field(modal(page), '收款单号')).toBeEditable();
   expect(errors).toEqual([]);
 });
 
@@ -388,10 +390,10 @@ test('U1-06: normal dialog feedback is finite and consistent; reduced motion pre
   const results = [];
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await page.emulateMedia({ reducedMotion });
-    await button(page, '重置演示').click();
+    if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
     await navigate(page, '客户管理');
     await startMotionCapture(page);
-    await button(main(page), '新建客户').click();
+    await button(main(page), '新建往来单位').click();
     const customerEnter = await stopMotionCapture(page);
     await startMotionCapture(page);
     await button(modal(page), '关闭窗口').click();
@@ -424,12 +426,12 @@ test('U1-06: normal dialog feedback is finite and consistent; reduced motion pre
   // Runtime preference changes must not require a reload to regain normal use.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await navigate(page, '客户管理');
-  await button(main(page), '新建客户').click();
+  await button(main(page), '新建往来单位').click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.keyboard.press('Escape');
   await expect(modal(page)).toBeHidden();
-  await button(main(page), '新建客户').click();
-  await expect(field(modal(page), '客户名称')).toBeFocused();
+  await button(main(page), '新建往来单位').click();
+  await expect(field(modal(page), '单位名称')).toBeFocused();
 });
 
 test('U1-07: an invalid amount keeps its form context; correction displays only the true saved amount', async ({ page }) => {
@@ -437,15 +439,15 @@ test('U1-07: an invalid amount keeps its form context; correction displays only 
   await button(main(page), '登记收款').click();
   await fillUnassignedReceipt(page, 'U1-ERROR-RECEIPT', '-123.45');
   await button(modal(page), '保存收款').click();
-  await expect(field(modal(page), '到账金额')).toBeFocused();
-  await expect(field(modal(page), '到账金额')).toHaveAttribute('aria-invalid', 'true');
+  await expect(field(modal(page), '收款金额')).toBeFocused();
+  await expect(field(modal(page), '收款金额')).toHaveAttribute('aria-invalid', 'true');
   await expect(modal(page).getByRole('alert')).toBeVisible();
-  await expect(modal(page).getByRole('alert')).toContainText('到账金额');
+  await expect(modal(page).getByRole('alert')).toContainText('收款金额');
   await expect(modal(page).getByRole('alert')).toContainText(/大于|正数|至少|不小于/);
   await expect(modal(page).getByRole('alert')).not.toContainText(/Value must|Please (?:fill|select|enter)|greater than|less than|valid value/i);
-  await expect(field(modal(page), '水单编号')).toHaveValue('U1-ERROR-RECEIPT');
+  await expect(field(modal(page), '收款单号')).toHaveValue('U1-ERROR-RECEIPT');
   await expect(field(modal(page), '付款人名称')).toHaveValue('U1 合成付款人');
-  await field(modal(page), '到账金额').fill('123.45');
+  await field(modal(page), '收款金额').fill('123.45');
   await page.evaluate(() => {
     const observations = { values: [] };
     const sample = () => {
@@ -492,6 +494,7 @@ test('U1-08: 1280, 1440 and 390 pixel views contain their layout and keep money 
     await navigate(page, '财务看板');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: width + ': no page-level horizontal overflow' }).toBeLessThanOrEqual(1);
     for (const testId of ['effective-contract-amount', 'shipped-amount', 'receivable-amount', 'cash-receipts', 'cash-balance']) {
+      await page.getByRole('tab', { name: testId.startsWith('cash-') ? '期间收支' : '当前往来' }).click();
       const value = main(page).getByTestId(testId);
       await value.scrollIntoViewIfNeeded();
       const layout = await value.evaluate((element) => {

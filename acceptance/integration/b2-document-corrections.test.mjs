@@ -246,12 +246,18 @@ test('B2 C09/C10: over-narrow adjustment rejects atomically; revoke collection, 
   assert.equal(s.getFinancials().actualReceipts, 900);
   assert.equal(s.getFinancials().actualPayments, 0);
   assert.equal(saleFinance(w).actualReceipts, 900);
-  assert.equal(s.previewSettlement(saleId).result, 800);
+  assert.equal(s.previewSettlement(saleId, { includedUncollected: [] }).result, 800);
+  assert.equal(s.previewSettlement(saleId).result, 900);
+  assert.ok(s.previewSettlement(saleId).scope.provisional);
+  assert.ok(s.previewSettlement(saleId).unresolved.some(row => row.amount === 100 && /多收/.test(row.message)));
   assert.equal(s.previewSettlement(saleId).uncollectedReceipts, 100);
   const fresh = await roundTrip(s);
   assert.deepEqual(fresh.getReceipt(receiptId), s.getReceipt(receiptId));
   assert.deepEqual(fresh.getReceivableFinancials(ar.id), s.getReceivableFinancials(ar.id));
-  assert.equal(fresh.previewSettlement(saleId).result, 800);
+  assert.equal(fresh.previewSettlement(saleId, { includedUncollected: [] }).result, 800);
+  assert.equal(fresh.previewSettlement(saleId).result, 900);
+  assert.ok(fresh.previewSettlement(saleId).scope.provisional);
+  assert.ok(fresh.previewSettlement(saleId).unresolved.some(row => row.amount === 100 && /多收/.test(row.message)));
 });
 
 test('B2 C11/C12: valid zero, invalid negative and zero adjustments, duplicate requests and same-source protection', () => {

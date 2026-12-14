@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
 const modules = [
   ['workbench', '工作台'], ['dashboard', '财务看板'], ['customers', '客户管理'], ['sales', '销售管理'],
   ['purchasing', '采购管理'], ['shipping', '出运管理'], ['receivables', '结汇管理'], ['receipts', '收款管理'],
-  ['payments', '付款管理'], ['settlement', '出口结算'], ['customs', '报关管理'], ['permissions', '权限管理'],
+  ['payments', '付款管理'], ['settlement', '出口结算'],
 ];
 const details = [
   ['sales', 'DEMO-D6-A'], ['purchasing', 'DEMO-D6-A-PURCHASE-1'], ['shipping', 'DEMO-D6-A-SHIPMENT'],
@@ -18,8 +18,8 @@ const details = [
   ['settlement', 'DEMO-D6-A-SET-1'], ['settlement', 'DEMO-D6-A-SET-2'],
 ];
 const forms = [
-  ['customers', '新建客户'], ['sales', '新建销售订单'], ['purchasing', '新增采购'], ['shipping', '新增出运'],
-  ['receivables', '新建结汇'], ['receipts', '登记收款'], ['payments', '新建付款申请'], ['payments', '补录实际付款'],
+  ['customers', '新建往来单位'], ['sales', '新建销售订单'], ['purchasing', '新增采购'], ['shipping', '新增出运'],
+  ['receivables', '新建结汇单'], ['receipts', '登记收款'], ['payments', '新建付款申请'], ['payments', '登记付款'],
   ['settlement', '发起结算'],
 ];
 
@@ -78,12 +78,24 @@ export async function visualReview(page, output, { viewport, label = 'zoom200', 
   const observations = [];
   const shot = async (name) => observations.push(await capture(page, output, label + '-' + name));
   await sample(page, 'A', 'updated');
+  // Retired placeholders must remain absent from both navigation and tools.
+  for (const route of ['customs', 'permissions']) {
+    if (await page.locator('a[href="#/' + route + '"]').count()) throw new Error('Unexpected placeholder: ' + route);
+    await page.goto('/#/' + route);
+    await page.waitForURL('**/#/workbench');
+    await shot('return-from-' + route);
+  }
   for (const [route] of modules) {
     await navigate(page, route);
     await shot(route);
   }
   for (const [route, number] of representative ? details : details.filter(([route]) => route === 'sales' || route === 'settlement').slice(0, 2)) {
     await navigate(page, route);
+    if (route === 'payments') {
+      // The fixed D6 payment is identified here by its bank reference.
+      await main(page).getByRole('searchbox', { name: '搜索', exact: true }).fill(number);
+      await button(main(page), '查询').click();
+    }
     await main(page).getByRole('link', { name: number, exact: true }).first().click();
     await page.waitForURL((url) => url.hash.split('/').length === 3);
     await shot(number);
@@ -113,6 +125,7 @@ export async function visualReview(page, output, { viewport, label = 'zoom200', 
     await button(page, '演示数据').click();
     await shot('demo-tools');
     await page.keyboard.press('Escape');
+    await page.locator('.toolbox summary').click();
     await button(page, '教学任务卡').click();
     await shot('teaching');
     await page.keyboard.press('Escape');

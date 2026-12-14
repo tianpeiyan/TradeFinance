@@ -7,7 +7,7 @@ import { readDraftFields } from './ui-drafts.mjs';
 import { playMotion } from './ui-motion.mjs';
 import {
   actualPaymentForm, earlyPurchaseForm, eligiblePurchases, paymentForm, paymentLineForm, purchaseForm,
-  paymentScopeText, purchaseOptions, purchaseSaleStatus, purchasingContext,
+  purchaseOptions, purchaseSaleStatus, purchasingContext,
 } from './purchasing-views.mjs';
 import { money } from './view-components.mjs';
 
@@ -82,7 +82,7 @@ function updatePaymentTotal(form) {
   const lines = paymentLines(form).filter((line) => line.amount);
   try {
     const cents = sumCents(lines, (line) => decimalUnits(line.amount, 2, '申请金额'));
-    total.textContent = '本次申请合计（未保存）' + money(toAmount(cents), form.elements.currency.value);
+    total.textContent = '申请合计 ' + money(toAmount(cents), form.elements.currency.value);
   } catch {
     total.textContent = '请核对申请金额';
   }
@@ -98,7 +98,7 @@ function showLineSource(row) {
     select.disabled = !active;
     setFieldRequired(select, active);
   }
-  row.querySelector('[data-payment-line-scope]').textContent = paymentScopeText(type);
+  row.querySelector('[data-payment-line-scope]').hidden = true;
 }
 
 function previewApprovedLines(form) {
@@ -126,9 +126,9 @@ function updateSuggestedAllocations(form) {
   const amount = form.elements.amount;
   let rest = 0n;
   if (amount.validity.valid && /^\d*(?:\.\d{1,2})?$/.test(amount.value)) {
-    rest = decimalUnits(amount.value, 2, '实付金额');
+    rest = decimalUnits(amount.value, 2, '付款金额');
   }
-  const partial = inputs.length > 1 && rest > 0n && rest < decimalUnits(amount.max, 2, '批准待付');
+  const partial = inputs.length > 1 && rest > 0n && rest < decimalUnits(amount.max, 2, '申请待付');
   fieldset.hidden = !partial;
   form.elements.allocationConfirmed.disabled = !partial;
   form.elements.allocationConfirmed.required = partial;
@@ -216,9 +216,10 @@ export function createPurchasingUi(session, { openDialog, finish }) {
     }));
     notice.hidden = check.disabled = !paid.size;
     check.required = !check.disabled;
+    setFieldRequired(form.elements.purpose, !check.disabled);
     check.checked = false;
     notice.querySelector('[data-paid-contracts]').textContent = paid.size
-      ? '采购合同 ' + [...paid].join('、') + ' 已付清。请核对补差或追加付款用途，避免重复申请。' : '';
+      ? '采购合同 ' + [...paid].join('、') + ' 已付清。请核对补差或追加用途，避免重复申请。' : '';
   }
 
   function refreshPurchases(form) {
@@ -233,8 +234,11 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       const current = select.value;
       select.innerHTML = purchaseOptions(available, current);
       if (select.hasAttribute('data-draft-reselect')) select.selectedIndex = -1;
+      const notice = select.closest('[data-payment-line]').querySelector('[data-payment-line-scope]');
+      if (select.value) notice.hidden = true;
       if (current && !select.value) {
-        select.closest('[data-payment-line]').querySelector('[data-payment-line-scope]').textContent =
+        notice.hidden = false;
+        notice.textContent =
           '原采购合同与当前收款方或币种不匹配，已清除选择。请选择对应采购合同。';
       }
     }
@@ -270,7 +274,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
       'record-payment'({ dataset }) {
         const doc = session.getPaymentApplication(dataset.id);
         if (session.role === 'owner' && doc.status === 'approved' && doc.remainingAmount > 0) {
-          openDialog('登记实付', actualPaymentForm(session, doc), {
+          openDialog('登记付款', actualPaymentForm(session, doc), {
             captureDraft: (form) => readDraftFields(form.querySelector('[data-manual-allocation]')),
             restoreDraft(form, allocations, fill, warn) {
               updateSuggestedAllocations(form);
@@ -408,7 +412,7 @@ export function createPurchasingUi(session, { openDialog, finish }) {
           if (showPaymentConflicts(form, error)) return;
           throw error;
         }
-        finish('实付已登记，付款进度与财务统计已更新。');
+        finish('付款已保存。');
       },
     },
   };

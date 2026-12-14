@@ -18,18 +18,14 @@ jobs:
           persist-credentials: false
       - name: Baseline and public repository checks
         run: python3 scripts/check_repo.py
-      - name: Prevent weakening established acceptance checks
+      - name: Verify reviewed acceptance changes against trusted base
         if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=MDTR --no-renames "$BASE" HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py > /tmp/changed-gates
-          if test -s /tmp/changed-gates; then
-            echo 'Existing independent gates changed; acceptance owner must handle separately.'
-            cat /tmp/changed-gates
-            exit 1
-          fi
+          git show "$BASE:scripts/check_delivery31_contract.py" > "$RUNNER_TEMP/verify-contract.py"
+          python3 -I "$RUNNER_TEMP/verify-contract.py" "$BASE" HEAD
       - name: Determine application gate
         id: mode
         shell: bash

@@ -9,7 +9,7 @@ import {
 
 export const receivableStatuses = Object.freeze({ draft: '草稿', confirmed: '已确认' });
 export const shipmentStatuses = Object.freeze({ active: '有效', voided: '已作废' });
-export const sourceTypes = Object.freeze({ sale: '销售合同', shipment: '出运单' });
+export const sourceTypes = Object.freeze({ sale: '销售订单', shipment: '出运单' });
 const rateNumber = (units) => Number(units) / Number(rateScale);
 const shipmentKeys = ['saleId', 'customerId', 'number', 'currency', 'rateUnits', 'amountCents', 'date'];
 const shipmentTextFields = ['invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm',
@@ -108,7 +108,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
   }
 
   function shipmentFields(input, sale, id) {
-    const number = uniqueNumber(input.number, shipments, id, '出运编号');
+    const number = uniqueNumber(input.number, shipments, id, '出运单号');
     const currency = input.currency ?? sale.currency;
     const rateUnits = exchangeRate(currency, input.rate ?? (currency === sale.currency ? sale.rate : undefined));
     const amountCents = decimalUnits(input.amount, 2, '出运金额');
@@ -118,7 +118,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     return {
       saleId: sale.id, customerId: sale.customerId, number, currency, rateUnits, amountCents, cnyCents,
       date: checkedDate(id ? input.date : input.date || today(), '制单日期'),
-      description: requiredText(input.description, '请填写交付概述。'),
+      description: clean(input.description),
       attachments: copyBusinessData(attachments),
       ...Object.fromEntries(shipmentTextFields.map((name) => [name, clean(input[name])])),
     };
@@ -242,7 +242,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     if (!Array.isArray(shipmentIds)) throw new Error('请选择有效的出运单。');
 
     if (input.sourceType === 'sale') {
-      if (shipmentIds.length) throw new Error('销售合同直引和出运引用须分开选择。');
+      if (shipmentIds.length) throw new Error('请选择销售订单或出运单作为来源。');
       return [saleSource(sale)];
     }
     if (input.sourceType !== 'shipment' || !shipmentIds.length) throw new Error('请选择至少一份出运单。');
@@ -301,7 +301,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     }
 
     const sale = readSale(input.saleId);
-    const number = uniqueNumber(input.number, receivables, id, '结汇编号');
+    const number = uniqueNumber(input.number, receivables, id, '结汇单号');
     const hasExpectedDate = clean(input.expectedReceiptDate);
     const date = checkedDate(input.date || today(), '结汇日期');
     const expectedReceiptDate = hasExpectedDate ? checkedDate(hasExpectedDate, '预计收款日期') : '';

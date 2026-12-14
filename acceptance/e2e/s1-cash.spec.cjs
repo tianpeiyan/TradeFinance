@@ -30,7 +30,6 @@ const slip = {
 const customer = 'S1 合成收款客户';
 const account = '6222 0000 1111 2222';
 const compact = '6222000011112222';
-const incomplete = '银行标识不完整，待核对';
 const reference = 'BANK-0001';
 
 async function amount(page, id, expected) {
@@ -67,10 +66,10 @@ async function loadA(page, stage = 'settled') {
 
 async function customerSetup(page) {
   await nav(page, '客户管理');
-  await button(main(page), '新建客户').click();
-  await field(page, '客户名称').fill(customer);
-  await field(page, '客户代码').fill('S1-C');
-  await field(page, '客户类型').selectOption({ label: '客户' });
+  await button(main(page), '新建往来单位').click();
+  await field(page, '单位名称').fill(customer);
+  await field(page, '单位代码').fill('S1-C');
+  await field(page, '往来类型').selectOption({ label: '客户' });
   await submit(page, '保存');
   await saved(page);
 }
@@ -78,19 +77,20 @@ async function customerSetup(page) {
 async function receive(page, number, accountNumber = '', bankReference = '') {
   await nav(page, '收款管理');
   await button(main(page), '登记收款').click();
-  await field(page, '水单编号').fill(number);
+  await field(page, '收款单号').fill(number);
   await field(page, '客户').selectOption({ label: customer });
-  await field(page, '到账金额').fill('2500');
-  await field(page, '实际到账日期').fill('2026-06-20');
-  await field(page, '到账账户').fill(accountNumber);
-  await field(page, '银行外部参考号').fill(bankReference);
+  await field(page, '收款金额').fill('2500');
+  await field(page, '收款日期').fill('2026-06-20');
+  await dialog(page).getByText('银行信息与凭证', { exact: true }).click();
+  await field(page, '收款账户').fill(accountNumber);
+  await field(page, '银行流水号').fill(bankReference);
 }
 
 test('S1-03/07: formatted account duplicate blocked after export, replacement, import, refresh and slip download', async ({ page }) => {
   await page.goto('/');
   await customerSetup(page);
   await receive(page, 'S1-IN-1', account, reference);
-  await field(page, '水单附件').setInputFiles(slip);
+  await field(page, '银行回单').setInputFiles(slip);
   await submit(page, '保存收款');
   await saved(page);
   const source = await backup(page, 'S1-03-receipt-2500.json');
@@ -106,6 +106,7 @@ test('S1-03/07: formatted account duplicate blocked after export, replacement, i
   await saved(page);
   await nav(page, '收款管理');
   await main(page).getByRole('link', { name: 'S1-IN-1', exact: true }).click();
+  await main(page).getByText('银行信息与凭证', { exact: true }).click();
   await expect(main(page)).toContainText(account);
   expect(await download(page, button(main(page), slip.name))).toEqual(slip.buffer);
   await proof(page, 'S1-03-restored-slip');
@@ -124,30 +125,36 @@ test('S1-03/07: formatted account duplicate blocked after export, replacement, i
   await proof(page, 'S1-03-single-credit-2500');
 });
 
-test('S1-03: two same-day receipts without references require an explicit, auditable distinction', async ({ page }) => {
+test('S1-03: two same-day 500 receipts save normally and remain 1000 after date correction and refresh', async ({ page }) => {
   await page.goto('/');
   await customerSetup(page);
   await receive(page, 'S1-UNKNOWN-1');
+  await field(page, '收款金额').fill('500');
   await submit(page, '保存收款');
   await saved(page);
-  await expect(main(page)).toContainText(incomplete);
   await receive(page, 'S1-UNKNOWN-2');
-  await submit(page, '保存收款');
-  await expect(dialog(page)).toContainText('疑似重复');
-  await expect(dialog(page)).toContainText('S1-UNKNOWN-1');
-  await proof(page, 'S1-03-weak-match');
-  const reason = '合成对账单显示两笔不同的客户到账，已逐项核对';
-  await dialog(page).getByRole('checkbox').check();
-  await field(page, '不同交易依据').fill(reason);
+  await field(page, '收款金额').fill('500');
   await submit(page, '保存收款');
   await saved(page);
+  for (const correctedDate of ['2026-06-21', '2026-06-20']) {
+    await button(main(page), '更正记录').click();
+    await field(page, '收款日期').fill(correctedDate);
+    await field(page, '更正原因').fill('核对原回单日期');
+    await submit(page, '确认更正');
+    await saved(page);
+  }
   await page.reload();
-  await expect(main(page)).toContainText(reason);
-  await expect(main(page)).toContainText(incomplete);
-  await proof(page, 'S1-03-review-recovered');
-  await backup(page, 'S1-03-reviewed-receipts.json');
+  await saved(page);
+  await proof(page, 'S1-03-independent-receipts');
+  const archived = await backup(page, 'S1-03-independent-receipts.json');
+  const rows = JSON.parse(archived.buffer.toString('utf8')).state.tables.receipts;
+  expect(rows).toHaveLength(2);
+  expect(rows.map(row => row.date)).toEqual(['2026-06-20', '2026-06-20']);
   await nav(page, '财务看板');
-  await amount(page, 'cash-receipts', 5000);
+  await amount(page, 'cash-receipts', 1000);
+  await expect(main(page).getByRole('link', { name: 'S1-UNKNOWN-1', exact: true })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'S1-UNKNOWN-2', exact: true })).toBeVisible();
+  await proof(page, 'L11-two-receipts');
 });
 
 async function extract(page) {
@@ -160,11 +167,12 @@ async function extract(page) {
 
 async function fillTax(page, number, date, accountNumber = '', bankReference = '') {
   await button(main(page), '登记实际退税').click();
-  await field(page, '退税流水号').fill(number);
-  await field(page, '到账金额').fill('6000');
-  await field(page, '实际到账日期').fill(date);
-  await field(page, '到账账户').fill(accountNumber);
-  await field(page, '银行外部参考号').fill(bankReference);
+  await field(page, '退税单号').fill(number);
+  await field(page, '收款金额').fill('6000');
+  await field(page, '收款日期').fill(date);
+  await dialog(page).getByText('银行信息与凭证', { exact: true }).click();
+  await field(page, '收款账户').fill(accountNumber);
+  await field(page, '银行流水号').fill(bankReference);
 }
 
 test('S1-04: A/settled rejects full-width tax retry and retains both saved and extracted 35,000', async ({ page }) => {
@@ -188,7 +196,10 @@ test('S1-04: A/settled rejects full-width tax retry and retains both saved and e
   await main(page).getByRole('link', { name: 'DEMO-D6-A-SET-1', exact: true }).click();
   await amount(page, 'settlement-saved-result', 35000);
   await main(page).getByRole('link', { name: 'DEMO-D6-A-TAX', exact: true }).click();
-  await expect(main(page)).toContainText(incomplete);
+  await main(page).getByText('银行信息与凭证', { exact: true }).click();
+  for (const name of ['收款账户', '银行流水号']) {
+    await expect(main(page).getByText(name, { exact: true }).locator('+ dd')).toHaveText('未填写');
+  }
 });
 
 test('S1-04/07: double click, refresh and retry with a new tax number cannot duplicate a complete bank identity', async ({ page }) => {
@@ -216,6 +227,7 @@ test('S1-04/07: double click, refresh and retry with a new tax number cannot dup
   await proof(page, 'S1-04-new-number-same-bank');
   await dialog(page).getByRole('link', { name: /S1-TAX-1/ }).click();
   await expect(main(page)).toContainText('TAX-BANK-01');
+  await main(page).getByText('银行信息与凭证', { exact: true }).click();
   await expect(main(page)).toContainText(account);
   await nav(page, '财务看板');
   await amount(page, 'cash-tax-refunds', 6000);

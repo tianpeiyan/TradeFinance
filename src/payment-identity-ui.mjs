@@ -21,10 +21,10 @@ export function showPaymentConflicts(form, error) {
   const checked = form.dataset.reviewedPaymentFacts === key ? new FormData(form).getAll('reviewedPaymentIds') : [];
   const matches = fields.querySelector('[data-payment-matches]');
   matches.innerHTML = existingId
-    ? `<li><a href="#/payments/${e(existingId)}" data-reopen-editor>查看已登记的原始资金</a></li>`
+    ? `<li><a href="#/payments/${e(existingId)}" data-reopen-editor>查看付款单</a></li>`
     : error.paymentMatches.map(({ id, number, bankReference, explanation }) =>
-      `<li>登记号 · <a href="#/payments/${e(id)}" data-reopen-editor>查看并复用实付 ${e(number)}</a>
-        ${bankReference ? ' · 银行参考号 ' + e(bankReference) : ''} · ${e(explanation)}
+      `<li>付款单号 · <a href="#/payments/${e(id)}" data-reopen-editor>查看并复用付款单 ${e(number)}</a>
+        ${bankReference ? ' · 银行流水号 ' + e(bankReference) : ''} · ${e(explanation)}
         <label class="check-label"><input type="checkbox" name="reviewedPaymentIds" value="${e(id)}"
           ${checked.includes(id) ? 'checked' : ''}>已核实与 ${e(number)} 为不同真实交易</label></li>`).join('');
   fields.hidden = false;
@@ -32,8 +32,9 @@ export function showPaymentConflicts(form, error) {
   form.elements.distinctReason.disabled = Boolean(existingId);
   form.elements.distinctReason.closest('label').hidden = Boolean(existingId);
   const alert = form.querySelector('.form-error');
-  alert.textContent = existingId ? error.message : '请逐项核对已有记录。登记不同真实交易时请确认并提供依据。';
+  alert.textContent = existingId ? error.message.replace('内部登记编号', '付款单号') : '该账户及银行流水号已有付款。请逐项核对原付款单。';
   alert.hidden = false;
+  fields.before(alert);
   fields.querySelector('a').focus();
   return true;
 }

@@ -60,18 +60,18 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       }
       await expect(open).toBeFocused();
       await open.click();
-      await field(dialog(page), '合同编号').fill('U1-MOTION-UNSAVED');
+      await field(dialog(page), '订单号').fill('U1-MOTION-UNSAVED');
       await button(dialog(page), '添加商品明细').click();
       await button(dialog(page), '添加商品明细').click();
       await button(dialog(page), '移除').first().click();
       await field(dialog(page), '商品名称').fill('合成商品');
       await page.keyboard.press('Escape');
       await open.click();
-      await expect(field(dialog(page), '合同编号')).toHaveValue('U1-MOTION-UNSAVED');
+      await expect(field(dialog(page), '订单号')).toHaveValue('U1-MOTION-UNSAVED');
       await expect(field(dialog(page), '商品名称')).toHaveValue('合成商品');
       await shot('session-draft');
       await button(dialog(page), '放弃未保存编辑').click();
-      await expect(field(dialog(page), '合同编号')).toHaveValue('');
+      await expect(field(dialog(page), '订单号')).toHaveValue(/^[A-Z]+-[A-F0-9]{8}$/);
       await page.keyboard.press('Escape');
 
       await nav(page, '出口结算').click();
@@ -83,21 +83,22 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       await expect(source).toBeFocused();
       await amount(main(page), 'settlement-saved-result', 35000);
       await shot('historical-source-return');
+  await page.getByRole('tab', { name: '历史版本', exact: true }).click();
       await link(main(page), 'DEMO-D6-A-SET-2').click();
       await amount(main(page), 'settlement-saved-result', 33000);
 
       await nav(page, '收款管理').click();
       await button(main(page), '登记收款').click();
-      await field(dialog(page), '水单编号').fill('U1-MOTION-CASH');
+      await field(dialog(page), '收款单号').fill('U1-MOTION-CASH');
       await field(dialog(page), '付款人名称').fill('合成未知付款人');
       await field(dialog(page), '未确认原因').fill('演练中暂未核对归属');
-      await field(dialog(page), '到账金额').fill('-123.45');
-      await field(dialog(page), '实际到账日期').fill('2026-07-11');
+      await field(dialog(page), '收款金额').fill('-123.45');
+      await field(dialog(page), '收款日期').fill('2026-07-11');
       await button(dialog(page), '保存收款').click();
-      await expect(field(dialog(page), '到账金额')).toBeFocused();
-      await expect(dialog(page).getByRole('alert')).toContainText('到账金额');
+      await expect(field(dialog(page), '收款金额')).toBeFocused();
+      await expect(dialog(page).getByRole('alert')).toContainText('收款金额');
       await shot('localized-error');
-      await field(dialog(page), '到账金额').fill('123.45');
+      await field(dialog(page), '收款金额').fill('123.45');
       await button(dialog(page), '保存收款').click();
       await amount(main(page), 'receipt-unallocated-amount', 123.45);
       await shot('cash-saved');

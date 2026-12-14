@@ -1,3 +1,5 @@
+import { tabs, pane } from './sections.mjs';
+import { settlementsTable } from './cash-views.mjs';
 import { currencies, customerTypes, roles, saleStatuses, today } from './demo-session.mjs';
 import {
   action, approvalForm, badge, contractAttachments, dataList, e, filterActions, filterResults, heading,
@@ -12,23 +14,13 @@ import { financeTasks, orderReceivables } from './finance-views.mjs';
 export { escapeHtml, money } from './view-components.mjs';
 
 const modules = [
-  ['总览', [
-    ['workbench', '工作台'],
-    ['dashboard', '财务看板'],
+  ['常用', [
+    ['workbench', '工作台'], ['sales', '销售管理'], ['receipts', '收款管理'], ['payments', '付款管理'],
+    ['settlement', '出口结算'], ['dashboard', '财务看板'],
   ]],
-  ['业务管理', [
-    ['customers', '客户管理'],
-    ['sales', '销售管理'],
-    ['purchasing', '采购管理'],
-    ['shipping', '出运管理'],
+  ['业务单据', [
+    ['customers', '客户管理'], ['purchasing', '采购管理'], ['shipping', '出运管理'], ['receivables', '结汇管理'],
   ]],
-  ['财务管理', [
-    ['receivables', '结汇管理'],
-    ['receipts', '收款管理'],
-    ['payments', '付款管理'],
-    ['settlement', '出口结算'],
-  ]],
-  ['暂未开放', [['customs', '报关管理', true], ['permissions', '权限管理', true]]],
 ];
 
 const iconPaths = {
@@ -48,7 +40,7 @@ const iconPaths = {
 const icon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon"><path d="${iconPaths[id]}"/></svg>`;
 
 export const moduleInfo = Object.fromEntries(modules.flatMap(([, links]) =>
-  links.map(([id, title, availability]) => [id, { title, availability }])));
+  links.map(([id, title]) => [id, { title }])));
 
 export function shell(session, route, html) {
   const isOwner = session.role === 'owner';
@@ -61,12 +53,12 @@ export function shell(session, route, html) {
       </a>
       <nav aria-label="模块导航">
         ${modules.map(([group, links]) => `
-          <section class="nav-group${links[0][2] ? ' nav-unavailable' : ''}">
+          <section class="nav-group">
             <p class="nav-caption">${group}</p>
-            ${links.filter(([id]) => isOwner || !['dashboard', 'receipts', 'settlement'].includes(id)).map(([id, title, availability]) => `
+            ${links.filter(([id]) => isOwner || !['dashboard', 'receipts', 'settlement'].includes(id)).map(([id, title]) => `
               <a class="nav-link" href="#/${id}"${id === route.page ? ' aria-current="page"' : ''}>
                 ${icon(id)}<span>${title}</span>
-                ${availability ? '<span class="nav-tag" aria-hidden="true">未开放</span>' : ''}
+
               </a>`).join('')}
           </section>`).join('')}
       </nav>
@@ -82,8 +74,10 @@ export function shell(session, route, html) {
           <label for="role">当前身份</label>
           <select id="role" data-role>${options(Object.entries(roles), session.role)}</select>
           ${isOwner ? action('演示数据', 'manage-demo', null, 'quiet') : ''}
+          <details class="toolbox"><summary>工具</summary><div>
           ${action('教学任务卡', 'view-teaching-card', null, 'quiet')}
           ${action('重置演示', 'reset', null, 'tool-reset')}
+          </div></details>
           ${demoControls(session.demoSaveStatus, isOwner)}
         </div>
       </header>
@@ -93,8 +87,40 @@ export function shell(session, route, html) {
     </div>`;
 }
 
-function salesTable(sales, customerName, emptyTitle, emptyDescription) {
-  return table(['合同编号', '客户', '合同日期', '提交人', '合同金额', '审批状态'], sales.map((sale) => `
+// Compare original currencies. An order allocation and its write-off describe
+// the same receipt. Only the unused part adds to the amount already matched.
+function collectionProgress(sale, balances) {
+  const native = balances.find(r => r.currency === sale.currency);
+  const received = (Math.round((native?.receivedAmount ?? 0) * 100) +
+    Math.round((native?.uncollectedAmount ?? 0) * 100)) / 100;
+  const gap = Math.max(0, Math.round(((sale.advanceAmount ?? 0) - received) * 100)) / 100;
+  const confirmed = balances.some(r => r.receivables.length);
+  const outstanding = balances.filter(r => r.outstandingAmount > 0);
+  const pending = outstanding.find(r => r.uncollectedAmount > 0);
+  const unmatched = balances.some(r => r.uncollectedAmount > r.outstandingAmount);
+  let status;
+  if (!confirmed) status = gap ? '定金尚差 ' + money(gap, sale.currency) : '待确认应收';
+  else if (pending) status = '待核销';
+  else if (unmatched) status = '余款待处理';
+  else if (outstanding.length) status = received || balances.some(r => r.receivedAmount) ? '部分收款' : '未核销';
+  else status = '已收齐';
+  return { received, gap, confirmed, outstanding, pending, status };
+}
+
+function salesTable(sales, customerName, emptyTitle, emptyDescription, owner) {
+  if (owner) {
+    const latest = new Map(owner.listLatestSettlements().map(d => [d.saleId,d]));
+    return table(['订单号', '客户', '合同日期', '合同金额', '币种', '收款状态', '审批状态', '结算状态'], sales.map(d => {
+      const progress = collectionProgress(d, owner.getOrderReceivableBalances(d.id));
+      return `<tr data-testid="sales-row-${e(d.number)}"><th scope="row">${orderLink(d)}</th>
+        <td>${e(customerName(d.customerId))}</td><td class="document-date">${e(d.date)}</td>
+        <td class="number">${money(d.amount,d.currency)}</td><td>${d.currency}</td>
+        <td>${progress.status}</td>
+        <td>${badge(d.status)}${d.rejectionReason ? '<span class="reason">'+e(d.rejectionReason)+'</span>':''}</td>
+        <td>${latest.has(d.id) ? settlementStatus(latest.get(d.id)) : '—'}</td></tr>`;
+    }), emptyTitle, emptyDescription);
+  }
+  return table(['订单号', '客户', '合同日期', '提交人', '合同金额', '审批状态'], sales.map((sale) => `
     <tr data-testid="sales-row-${e(sale.number)}">
       <th scope="row">${orderLink(sale)}</th><td>${e(customerName(sale.customerId))}</td>
       <td>${e(sale.date)}</td><td>${roles[sale.createdBy]}</td>
@@ -106,35 +132,17 @@ function salesTable(sales, customerName, emptyTitle, emptyDescription) {
 export function workbench(session, customerName) {
   const sales = session.listSales();
   if (session.role !== 'owner') {
-    return heading('工作台', '查看本人提交的合同、交付记录及申请。', action('新建销售订单', 'new-sale', null, 'primary')) +
-      panel('我的申请', '点击合同编号查看详情与处理记录。', salesTable(
+    return heading('工作台', '', action('新建销售订单', 'new-sale', null, 'primary')) +
+      panel('我的申请', '', salesTable(
         sales, customerName, '暂无销售申请', '可新建销售订单并提交审批。',
       )) + workbenchShipping(session) + workbenchPurchasing(session, customerName);
   }
 
-  const pending = session.pendingApprovals();
-  const purchasing = workbenchPurchasing(session, customerName);
-  const shipping = workbenchShipping(session);
-  const stale = session.listLatestSettlements().filter((version) => version.status === 'stale');
-  const changes = new Map(stale.map((version) => [version.saleId, version]));
-  const changedOrders = sales.filter(({ id }) => changes.has(id));
-  const pendingTable = table(['合同编号', '客户', '申请人', '合同金额', '状态', '操作'], pending.map((sale) => `
-    <tr data-testid="approval-row-${e(sale.number)}">
-      <th scope="row">${orderLink(sale)}</th><td>${e(customerName(sale.customerId))}</td>
-      <td>${roles[sale.createdBy]}</td><td class="number">${money(sale.amount, sale.currency)}</td>
-      <td>${badge(sale.status)}</td><td>${action('查看', 'review', sale.id)}</td>
-    </tr>`), '暂无待审批订单', '提交销售合同后，待办将显示在这里。');
-
-  const followUps = changedOrders.length ? panel('结算来源待复核', '以下订单的资金或交付依据有变化。可打开已保存的版本重新提取。',
-    `<ul class="task-links">${changedOrders.map((sale) => `<li>${orderLink(sale)} <span>${e(customerName(sale.customerId))}</span>
-      ${settlementLink(changes.get(sale.id))}</li>`).join('')}</ul>`) : '';
-  const tasks = (pending.length ? panel('销售审批待办', '核对合同金额与附件后处理。',
-    pendingTable, `<span class="count">${pending.length} 笔待处理</span>`) : '') +
-    purchasing + financeTasks(session, sales, customerName) + shipping + followUps;
+  const tasks = financeTasks(session,sales,customerName);
   const recent = sales.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-  return heading('工作台', '处理待办和变动，从近期订单继续办理。', action('新建销售订单', 'new-sale', null, 'primary')) +
+  return heading('工作台', '', action('新建销售订单', 'new-sale', null, 'primary')) +
     `<div class="workbench-tasks">${tasks || '<div class="task-clear"><strong>暂无待办</strong><p>可查阅近期订单或建立新订单。</p></div>'}</div>` +
-    panel('近期订单', '按合同日期显示最近 5 笔。', salesTable(recent, customerName, '暂无销售订单', '创建订单后，这里将显示合同、客户和审批状态。'),
+    panel('近期订单', '', salesTable(recent, customerName, '暂无销售订单', '创建订单后，这里将显示合同、客户和审批状态。', session),
       '<a class="button secondary" href="#/sales">查看全部订单</a>');
 }
 
@@ -149,8 +157,8 @@ function contractMetric(financials) {
 function cashPrincipalMetrics(financials, company = false) {
   const receipts = company ? cashDrill(financials.actualReceipts, '客户实收', 'receipt') : money(financials.actualReceipts);
   const payments = company ? cashDrill(financials.actualPayments, '付款本金', 'payment') : money(financials.actualPayments);
-  return metric('客户实收', receipts, company ? '原始水单本金（含未分配） · CNY' : '本订单实际到账分配 · CNY', 'cash-receipts', '', 'actual-receipts') +
-    metric('实际付款', payments, company ? '所有实付本金 · CNY' : '本订单货款及直接费用本金 · CNY', 'cash-payments', '', 'actual-payments');
+  return metric('客户实收', receipts, company ? '' : '本订单实际到账分配 · CNY', 'cash-receipts', '', 'actual-receipts') +
+    metric('实际付款', payments, company ? '' : '本订单货款及直接费用本金 · CNY', 'cash-payments', '', 'actual-payments');
 }
 
 function shippingMetricCards(financials) {
@@ -173,39 +181,42 @@ export function dashboard(session, customerName, filters, cashKind = '') {
       <td class="number">${money(finance.currentCashDifference)}</td>
       <td>${latest ? '<strong class="number">' + money(latest.result) + '</strong> ' + settlementStatus(latest) +
         '<small class="cash-cell-note">' + settlementLink(latest) + ' · 第 ' + latest.version + ' 版</small>' +
-        '<small class="cash-cell-note">记录日期 ' + e(latest.date) + '</small>' + settlementDisclosure(latest) : '—'}</td></tr>`;
+        '<small class="cash-cell-note">结算日期 ' + e(latest.date) + '</small>' + settlementDisclosure(latest) : '—'}</td></tr>`;
   });
   const dateFilters = `<form class="filters dashboard-filters" data-form="filter-dashboard">
-    <label>资金起始日期<input name="from" type="date" value="${e(filters.from)}"></label>
-    <label>资金截止日期<input name="to" type="date" value="${e(filters.to)}"></label>
-    <div class="field"><label for="dashboard-order-filter">订单视图</label><select id="dashboard-order-filter" name="saleId">${options([
+    <div class="application-filters" data-pane="0"><label>资金起始日期<input name="from" type="date" value="${e(filters.from)}"></label>
+    <label>资金截止日期<input name="to" type="date" value="${e(filters.to)}"></label></div>
+    <div class="field" data-pane="2"><label for="dashboard-order-filter">订单视图</label><select id="dashboard-order-filter" name="saleId">${options([
       ['', '全部订单'], ...sales.map((sale) => [sale.id, sale.number])], filters.saleId)}</select></div>
-    <label>仅搜索资金明细<input name="query" type="search" value="${e(filters.query)}" placeholder="登记号 / 银行参考号"></label>
+    <label data-pane="0">搜索收支明细<input name="query" type="search" value="${e(filters.query)}" placeholder="单据号 / 银行流水号"></label>
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
     ${filterActions()}</form>`;
   const period = filters.from || filters.to ? (filters.from || '不限起始日') + ' 至 ' + (filters.to || '不限截止日') : '全部资金日期';
-  return heading('财务看板', '资金按实际发生日筛选。当前待处理余额及订单全生命周期数据另列。') +
-    dateFilters + filterResults(`<section aria-labelledby="dashboard-business-scope">
-      <p class="cash-record-context" id="dashboard-business-scope"><strong>全量业务</strong><span class="muted">有效合同、累计出运和确认应收均不受资金日期筛选影响。</span></p>
+  return heading('财务看板', '') +
+    tabs(['期间收支','当前往来','订单结算']) + dateFilters + filterResults(
+    pane(0,`<p class="cash-record-context"><strong>公司资金</strong><span class="muted">${e(period)}</span></p>
+    <div class="metrics cash-metrics period-strip">
+      ${metric('实际收入',cashDrill(totals.cashReceipts,'收入'),'客户收款及实际退税')}
+      ${metric('含手续费支出',cashDrill(totals.cashPayments,'支出','payment'),'付款手续费 '+money(totals.paymentFees)+' · 间接费用 '+money(totals.indirectExpenses))}
+      ${metric('公司净收支',cashDrill(totals.netCash,'公司净收支'),'','cash-balance','featured-metric')}
+    </div>
+    <div class="period-facts">${cashPrincipalMetrics(totals,true)}
+      ${metric('实际退税',cashDrill(totals.actualTaxReceipts,'实际退税','tax'),'','cash-tax-refunds')}</div>` +
+      cashMovements(session,filters,cashKind))+
+    pane(1,`<section aria-labelledby="dashboard-business-scope">
+      <p class="cash-record-context" id="dashboard-business-scope"><strong>当前往来</strong>人民币</p>
       <div class="metrics dashboard-business-metrics">${contractMetric(totals)}${shippingMetricCards(totals)}</div>
-    </section><p class="cash-record-context"><strong>公司资金</strong><span class="muted">${e(period)}</span></p>` +
-    `<div class="metrics cash-metrics dashboard-cash-metrics">
-      ${cashPrincipalMetrics(totals, true)}
-      ${metric('实际退税', cashDrill(totals.actualTaxReceipts, '实际退税', 'tax'), '含退税总到账 ' + money(totals.cashReceipts), 'cash-tax-refunds')}
-      ${metric('公司净收支', cashDrill(totals.netCash, '公司净收支'), '实收及退税减含手续费支出', 'cash-balance', 'featured-metric')}
-      ${metric('含手续费支出', money(totals.cashPayments), '付款手续费 ' + money(totals.paymentFees))}
-      ${metric('已付间接费用', money(totals.indirectExpenses), '公司支出本金的一部分')}
-    </div>` + cashMovements(session, filters, cashKind) +
-    cashSection(panel('当前待处理余额', '全量当前余额，以现有资金及业务关系计算。', `<div class="panel-body">${dataList([
-      ['水单尚未分配', money(totals.unallocatedReceipts)], ['实付尚未分配', money(totals.unallocatedPayments)],
-      ['确认应收待核销（按结汇汇率折算）', money(totals.outstandingReceivablesCny)], ['采购合同未付', money(totals.unpaidGoods)],
-      ['货款批准未执行（不与合同未付相加）', money(totals.pendingGoodsPayments)], ['超合同已付（合同汇率）', money(totals.overpaidGoods)],
-      ['已批准直接费用待付', money(totals.pendingDirectPayments)], ['有效采购合同', money(totals.payableGoods)],
-    ])}</div>`)) +
-    panel('订单全生命周期', '点击合同进入订单明细。当前收支差额、保存的结算版本各自列示。', table(
-      ['合同编号', '客户 / 审批', '有效合同 CNY', '客户实收 CNY', '实付本金 CNY', '当前收支差额 CNY', '最新结算 CNY'],
+    </section>`+
+    cashSection(panel('当前待处理余额', '', `<div class="panel-body">${dataList([
+      ['未分配收款', money(totals.unallocatedReceipts)], ['未分配付款', money(totals.unallocatedPayments)],
+      ['未核销金额', money(totals.outstandingReceivablesCny)], ['采购合同未付', money(totals.unpaidGoods)],
+      ['申请待付 · 货款', money(totals.pendingGoodsPayments)], ['超付金额', money(totals.overpaidGoods)],
+      ['申请待付 · 直接费用', money(totals.pendingDirectPayments)], ['采购合同金额', money(totals.payableGoods)],
+    ])}</div>`))) + pane(2,
+    panel('订单收支与结算', '人民币', table(
+      ['订单号', '客户 / 审批', '合同金额', '本单已收', '已付款', '收支差额', '最新结算结果'],
       rows, '暂无销售订单', '可在销售管理建立订单。',
-    )));
+    ))));
 }
 
 export function customersPage(customers, filters) {
@@ -217,17 +228,17 @@ export function customersPage(customers, filters) {
       <td>${customerTypes[customer.type]}</td><td>${roles[customer.createdBy]}</td>
       <td>${action('查看', 'view-customer', customer.id)}</td></tr>`);
   const search = `<form class="filters" data-form="filter-customers">
-    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="名称 / 简称 / 客户代码"></label>
+    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="名称 / 简称 / 单位代码"></label>
     <div class="field"><label for="filter-customer-type">往来类型</label>
       <select id="filter-customer-type" name="type">${options([['', '全部类型'], ...Object.entries(customerTypes)], filters.type)}</select></div>
     <div class="field"><label for="filter-customer-role">业务员</label>
       <select id="filter-customer-role" name="createdBy">${options([['', '全部人员'], ...Object.entries(roles)], filters.createdBy)}</select></div>
     ${filterActions()}
   </form>`;
-  return heading('客户管理', '维护往来对象，并在销售订单中直接引用客户。', action('新建客户', 'new-customer', null, 'primary')) +
-    panel('往来对象', '客户、供应商、货代及其他往来单位。', search +
-      filterResults(table(['名称', '客户代码', '类型', '业务员', '操作'], rows,
-        customers.length ? '暂无匹配的往来对象' : '暂无往来对象', customers.length ? '可清除或调整筛选条件。' : '点击「新建客户」建立往来资料。')));
+  return heading('客户管理', '', action('新建往来单位', 'new-customer', null, 'primary')) +
+    panel('往来单位', '', search +
+      filterResults(table(['单位名称', '单位代码', '往来类型', '业务员', '操作'], rows,
+        customers.length ? '暂无匹配的往来单位' : '暂无往来单位', customers.length ? '可清除或调整筛选条件。' : '点击「新建往来单位」建立往来资料。')));
 }
 
 export function salesPage(session, customerName, filters) {
@@ -235,21 +246,21 @@ export function salesPage(session, customerName, filters) {
   const rows = sales.filter((sale) => matches(filters.query, sale.number, sale.customerContractNumber, customerName(sale.customerId)) &&
     (!filters.status || sale.status === filters.status) && (!filters.date || sale.date === filters.date));
   const search = `<form class="filters" data-form="filter-sales">
-    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="合同编号 / 客户合同号 / 客户名称"></label>
+    <label>搜索<input name="query" type="search" value="${e(filters.query)}" placeholder="订单号 / 客户合同号 / 客户名称"></label>
     <div class="field"><label for="filter-sale-status">审批状态</label>
       <select id="filter-sale-status" name="status">${options([['', '全部状态'], ...Object.entries(saleStatuses)], filters.status)}</select></div>
     <label>合同日期<input name="date" type="date" value="${e(filters.date)}"></label>
     ${filterActions()}
   </form>`;
-  return heading('销售管理', '创建销售合同、提交审批并追踪订单。', action('新建销售订单', 'new-sale', null, 'primary')) +
-    panel('销售订单', '点击合同编号查看订单详情。', search +
+  return heading('销售管理', '', action('新建销售订单', 'new-sale', null, 'primary')) +
+    panel('销售订单', '', search +
       filterResults(salesTable(rows, customerName, sales.length ? '暂无匹配的销售订单' : '暂无销售订单',
-        sales.length ? '可清除或调整筛选条件。' : '点击「新建销售订单」开始录入合同。')));
+        sales.length ? '可清除或调整筛选条件。' : '点击「新建销售订单」开始录入合同。', session.role==='owner'?session:null)));
 }
 
 export function customerDetails(customer) {
   const details = [
-    ['名称', e(customer.name)], ['客户简称', text(customer.shortName)], ['客户代码', text(customer.code)], ['类型', customerTypes[customer.type]],
+    ['单位名称', e(customer.name)], ['单位简称', text(customer.shortName)], ['单位代码', text(customer.code)], ['往来类型', customerTypes[customer.type]],
     ['业务员', roles[customer.createdBy]], ['联系人', text(customer.contact)],
   ];
   if (customer.editable) details.push(['开户行及账户', text(customer.bank)]);
@@ -259,13 +270,13 @@ export function customerDetails(customer) {
 
 export function customerForm(customer = {}, { fixedType = false } = {}) {
   const types = Object.entries(customerTypes).filter(([key]) => !fixedType || key === customer.type);
-  const party = fixedType ? customerTypes[customer.type] : '客户';
+  const party = fixedType ? customerTypes[customer.type] : '单位';
   return `<form data-form="save-customer" data-id="${e(customer.id)}">
     <div class="form-grid">
       <label>${requiredLabel(party + '名称')}<input name="name" required maxlength="120" value="${e(customer.name)}" autofocus></label>
       <label>${party}简称<input name="shortName" maxlength="60" value="${e(customer.shortName)}"></label>
       <label>${party}代码<input name="code" maxlength="40" value="${e(customer.code)}"></label>
-      <div class="field"><label for="customer-type">${requiredLabel(fixedType ? '往来类型' : '客户类型')}</label>
+      <div class="field"><label for="customer-type">${requiredLabel('往来类型')}</label>
         <select id="customer-type" name="type" required>${options(types, customer.type ?? 'customer')}</select></div>
       <label>联系人<input name="contact" maxlength="80" value="${e(customer.contact)}"></label>
       <label class="full-width">开户行及账户<input name="bank" maxlength="150" value="${e(customer.bank)}"></label>
@@ -302,8 +313,8 @@ export function saleForm(customers, role, sale = {}) {
       <div class="field"><label for="sale-customer">${requiredLabel('客户')}</label>
         <select id="sale-customer" name="customerId" required autofocus>${options(
         [['', '请选择客户'], ...clients.map((customer) => [customer.id, customer.name])], sale.customerId,
-      )}</select></div>
-      <label>${requiredLabel('合同编号')}<input name="number" required maxlength="80" value="${e(sale.number)}"></label>
+      )}</select>${action('新建客户','new-sale-customer',null,'quiet')}</div>
+      <label>${requiredLabel('订单号')}<input name="number" required maxlength="80" value="${e(sale.number)}"></label>
       <label>客户合同号<input name="customerContractNumber" maxlength="80" value="${e(sale.customerContractNumber)}"></label>
       <label>${requiredLabel('合同日期')}<input name="date" type="date" required value="${e(sale.date ?? today())}"></label>
       <div class="read-field"><span>业务员</span><strong>${roles[sale.createdBy ?? role]}</strong></div>
@@ -314,24 +325,24 @@ export function saleForm(customers, role, sale = {}) {
         value="${e(sale.rate ?? 1)}"${!sale.currency || sale.currency === 'CNY' ? ' readonly' : ''}></label>
       <label>付款约定<input name="paymentTerms" maxlength="200" value="${e(sale.paymentTerms)}"></label>
       <fieldset class="sale-form-group full-width">
-        <legend>预收约定</legend>
+        <legend>定金约定</legend>
         <div class="advance-fields">
           <div class="field"><label for="advance-basis">约定方式</label>
             <select id="advance-basis" name="advanceBasis">
               ${options([['percent', '按比例'], ['amount', '按金额']], sale.advanceBasis ?? 'percent')}
             </select></div>
-          <label>预收款比例<input name="advanceRate" type="number" inputmode="decimal" step="0.01" min="0" max="100"
+          <label>定金比例<input name="advanceRate" type="number" inputmode="decimal" step="0.01" min="0" max="100"
             aria-describedby="advance-note" value="${e(sale.advanceRate)}"${advanceByAmount ? ' readonly' : ''}></label>
-          <label>预收款金额<input name="advanceAmount" type="number" inputmode="decimal" step="0.01" min="0"
+          <label>约定定金<input name="advanceAmount" type="number" inputmode="decimal" step="0.01" min="0"
             aria-describedby="advance-note" value="${e(sale.advanceAmount)}"${advanceByAmount ? '' : ' readonly'}></label>
         </div>
-        <small id="advance-note">比例按 % 录入，金额使用合同币种。另一项自动换算。</small>
+        <small id="advance-note">比例单位为 %</small>
       </fieldset>
       <div class="field full-width"><label for="sale-description">货物概述</label>
         <textarea id="sale-description" name="description" rows="2" maxlength="500">${e(sale.description)}</textarea></div>
       <fieldset class="sale-form-group full-width">
         <legend>商品明细</legend>
-        <small>金额填写每行商品总额，使用合同币种。明细可留空。</small>
+
         <div class="sale-item-rows" data-sale-items>${(sale.items ?? []).map(saleItemRow).join('')}</div>
         ${action('添加商品明细', 'add-sale-item')}
         <p class="sale-item-total" role="status" data-item-total${sale.itemTotal == null ? ' hidden' : ''}>
@@ -345,8 +356,8 @@ export function saleForm(customers, role, sale = {}) {
       </fieldset>
       <div class="file-field full-width">
         <label for="contract-files">合同附件</label>
-        <input id="contract-files" type="file" name="attachments" multiple aria-describedby="file-note">
-        <small id="file-note">可选择多个文件。附件随已保存的演示保存在此浏览器，可导出备份。</small>
+        <input id="contract-files" type="file" name="attachments" multiple>
+
         ${attachments.length ? `<div class="existing-files">${attachments.map((file, index) => `
           <label><input type="checkbox" name="removeAttachment" value="${index}"> 移除 ${e(file.name)}</label>`).join('')}</div>` : ''}
       </div>
@@ -360,13 +371,13 @@ export function saleForm(customers, role, sale = {}) {
 
 function contractDetails(sale, customerName, includeIdentity = true) {
   return dataList([
-    ...(includeIdentity ? [['合同编号', e(sale.number)], ['客户', e(customerName)], ['审批状态', badge(sale.status)]] : []),
+    ...(includeIdentity ? [['订单号', e(sale.number)], ['客户', e(customerName)], ['审批状态', badge(sale.status)]] : []),
     ['客户合同号', text(sale.customerContractNumber)], ['业务员', roles[sale.createdBy]],
-    ['合同日期', e(sale.date)], ['原币合同金额', money(sale.amount, sale.currency)],
+    ['合同日期', e(sale.date)], ['合同金额', money(sale.amount, sale.currency)],
     ['人民币汇率', e(sale.rate)], ['合同折合人民币', money(sale.cnyAmount)],
     ['付款约定', text(sale.paymentTerms)], ['货物概述', text(sale.description)],
-    ['预收款比例', sale.advanceRate == null ? '—' : e(sale.advanceRate) + '%'],
-    ['约定预收款金额', sale.advanceAmount == null ? '—' : money(sale.advanceAmount, sale.currency)],
+    ['定金比例', sale.advanceRate == null ? '—' : e(sale.advanceRate) + '%'],
+    ['约定定金', sale.advanceAmount == null ? '—' : money(sale.advanceAmount, sale.currency)],
   ]);
 }
 
@@ -389,22 +400,41 @@ export function orderDetails(session, sale, customerName) {
     ...(sale.editable ? [[edit, 'edit-sale']] : []),
     ...(sale.reviewable ? [['处理审批', 'review']] : []),
     ['新增采购', 'new-purchase-for-sale'], ['申请付款', 'new-payment-for-sale'],
-    ['新增出运', 'shipment-from-sale'], ['生成结汇', 'receivable-from-sale'],
+    ['新增出运', 'shipment-from-sale'], ['生成结汇单', 'receivable-from-sale'],
     ...(finance ? [['提取订单结算', 'refresh-settlement']] : []),
     ...(finance && sale.status === 'approved' ? [
-      ['登记收款', 'receipt-from-sale'], ['关联已有水单', 'existing-receipt-from-sale'],
-      ['补录实际付款', 'exceptional-payment-from-sale'], ['关联已有实付', 'existing-payment-from-sale'],
+      ['登记收款', 'receipt-from-sale'], ['关联已有收款', 'existing-receipt-from-sale'],
+      ['登记付款', 'exceptional-payment-from-sale'], ['关联已有付款', 'existing-payment-from-sale'],
     ] : []),
   ];
+  const balances=finance?session.getOrderReceivableBalances(sale.id):[];
+  const { received, gap, confirmed, outstanding, pending, status } = collectionProgress(sale, balances);
   const next = sale.reviewable ? 'review' : sale.editable ? 'edit-sale' :
-    finance?.receivableAmount > 0 ? 'refresh-settlement' : finance?.shippedAmount > 0 ? 'receivable-from-sale' : 'shipment-from-sale';
+    finance && sale.status==='approved' && !confirmed && gap>0 ? 'receipt-from-sale' :
+    pending ? 'review-order-receipts' : outstanding.length && sale.status === 'approved' ? 'receipt-from-sale' :
+    confirmed ? 'refresh-settlement' : finance?.shippedAmount > 0 ? 'receivable-from-sale' : 'shipment-from-sale';
+  if (pending) operations.push(['核销收款','review-order-receipts']);
   const [nextLabel] = operations.find(([, key]) => key === next);
   const remaining = operations.filter(([, key]) => key !== next);
-  const summary = finance ? `<div class="order-summary">
-    ${metric('确认应收', money(finance.receivableAmount), '按结汇确认汇率折算 · CNY', 'receivable-amount')}
-    ${metric('客户实收', money(finance.actualReceipts), '已分配至本订单 · CNY', 'cash-receipts', '', 'actual-receipts')}
-    ${metric('当前收支差额', money(finance.currentCashDifference), '订单全部实际收支 · CNY', null, 'featured-metric')}
-  </div>` : '';
+  const summary = finance ? `<section class="ledger-head">
+    <div class="facts"><span>合同金额 <b>${money(sale.amount,sale.currency)}</b></span>
+      <span>约定定金 <b>${sale.advanceAmount===null?'未约定':money(sale.advanceAmount,sale.currency)}</b></span>
+      ${sale.advanceAmount === null || confirmed ? '' : '<span>距约定定金尚差 <b>'+money(gap,sale.currency)+'</b></span>'}
+      <strong>${confirmed ? status : '最终应收尚未确认'}</strong></div>
+    ${balances.filter(r => r.receivables.length || (r.uncollectedAmount && r.currency !== sale.currency)).map(r => `<div class="facts">
+      ${r.receivables.length ? `<span>${r.currency} 应收金额 <b>${money(r.receivableAmount,r.currency)}</b></span>
+      <span>已核销金额 <b>${money(r.receivedAmount,r.currency)}</b></span>
+      <span>未核销金额 <b>${money(r.outstandingAmount,r.currency)}</b></span>` : ''}
+      ${r.uncollectedAmount ? `<span>${!r.receivables.length ? '预收款' : r.outstandingAmount ? '待核销收款' : '多收待处理'} <b>${money(r.uncollectedAmount,r.currency)}</b></span>` : ''}
+      ${r.uncollectedAmount && !r.outstandingAmount && confirmed ? r.receipts.filter(item=>!item.unclaimed).map(item=>`<a href="#/receipts/${e(item.sourceId)}">查看 ${e(item.number)}</a>`).join(' ') : ''}
+    </div>`).join('')}
+    <div class="money-strip">
+    ${metric('本单已收',money(finance.actualReceipts),sale.currency !== 'CNY' ? sale.currency + ' ' + money(received, sale.currency) : '','cash-receipts','','actual-receipts')}
+    ${metric('已付货款',money(finance.actualGoodsPayments),'')}
+    ${metric('已付直接费用',money(finance.actualDirectExpenses),'')}
+    ${metric('实际退税',money(finance.actualTaxReceipts),'')}
+    ${metric('当前收支差额',money(finance.currentCashDifference),'人民币',null,'featured-metric')}
+    </div></section>` : '';
   return '<a class="back-link" href="#/sales">← 返回销售管理</a>' +
     `<header class="page-heading order-heading">
       <div><p class="object-label">订单详情</p><h1 aria-label="订单详情" aria-description="${e(sale.number)}">${e(sale.number)}</h1>
@@ -412,30 +442,33 @@ export function orderDetails(session, sale, customerName) {
       ${action(nextLabel, next, sale.id, 'primary')}
     </header>` + summary +
     `<div class="order-actions" aria-label="订单办理">${remaining.map(([label, key]) => action(label, key, sale.id, 'quiet')).join('')}</div>` +
-    (finance ? orderReceivables(session, sale.id) : '') +
-    `<div class="order-sections"><div class="order-business">` +
-    panel('合同信息', '合同与交付的业务依据。', `<div class="panel-body">${contractDetails(sale, customerName, false)}</div>`) +
-    (sale.items.length ? panel('商品明细', '金额按合同币种列示。', saleItemDetails(sale)) : '') +
-    panel('合同附件', '点击文件名下载保存的附件。', `<div class="panel-body">${contractAttachments(sale)}</div>`) +
-    linkedShipping(session, sale.id) + linkedPurchasing(session, sale.id, customerName) +
-    `</div><div class="order-review">` +
-    (finance ? panel('收支与归属', '按订单当前关系计算，单位为 CNY。', `<div class="panel-body">${dataList([
+    tabs(['收付款','采购','出运与结汇',...(finance?['结算']:[]),'合同资料与记录'])+
+    pane(0,finance?orderCashDetails(session,sale.id)+
+      '<details class="change-log"><summary>收支与余额</summary>'+
+      (finance ? panel('收支与归属', '人民币', `<div class="panel-body">${dataList([
         ['有效合同金额', `<span data-testid="effective-contract-amount" class="number">${money(finance.effectiveContractAmount)}</span>`],
+        ['确认应收', confirmed ? `<span data-testid="receivable-amount">${money(finance.receivableAmount)}</span>` : '最终应收尚未确认'],
         ['累计出运', `<span data-testid="shipped-amount" class="number">${money(finance.shippedAmount)}</span>`],
         ['采购应付', money(finance.payableGoods)],
         ['实际付款', `<span class="number" data-testid="cash-payments"><span data-testid="actual-payments">${money(finance.actualPayments)}</span></span>`],
         ['已付货款', money(finance.actualGoodsPayments)], ['已付直接费用', money(finance.actualDirectExpenses)],
         ['实际退税', money(finance.actualTaxReceipts)],
-        ['客户收款待归集', `<span data-testid="receipt-uncollected-amount" class="number">${money(finance.uncollectedReceipts)}</span>`],
-        ['正式归集收款', money(finance.formalReceipts)],
-        ['实付待归集', money(finance.uncollectedPayments)], ['正式归集实付', money(finance.formalPayments)],
-      ])}</div>`) + panel('本订单当前余额', '按各单据历史汇率折算。批准额度不与合同未付相加。', `<div class="panel-body">${dataList([
-        ['待核销应收折合人民币', money(finance.outstandingReceivablesCny)],
-        ['采购合同未付', money(finance.unpaidGoods)], ['超合同已付（合同汇率）', money(finance.overpaidGoods)],
-        ['货款批准未执行', money(finance.pendingGoodsPayments)], ['直接费用批准未执行（含售后）', money(finance.pendingDirectPayments)],
-      ])}</div>`) : '') +
-    panel('审批记录', '查看提交和处理的历史记录。', `<div class="panel-body">${history(sale)}</div>`) +
-    `</div></div>` + (finance ? orderCashDetails(session, sale.id) : '');
+        ['未核销收款', `<span data-testid="receipt-uncollected-amount" class="number">${money(finance.uncollectedReceipts)}</span>`],
+        ['已核销金额', money(finance.formalReceipts)],
+        ['未关联结汇单的付款', money(finance.uncollectedPayments)], ['已关联结汇单的付款', money(finance.formalPayments)],
+      ])}</div>`) + panel('本订单当前余额', '人民币', `<div class="panel-body">${dataList([
+        ['未核销金额', money(finance.outstandingReceivablesCny)],
+        ['采购合同未付', money(finance.unpaidGoods)], ['超付金额', money(finance.overpaidGoods)],
+        ['申请待付 · 货款', money(finance.pendingGoodsPayments)], ['申请待付 · 直接费用', money(finance.pendingDirectPayments)],
+      ])}</div>`) : '')+'</details>':linkedPurchasing(session,sale.id))+
+    pane(1,linkedPurchasing(session,sale.id))+
+    pane(2,linkedShipping(session,sale.id)+(finance?orderReceivables(session,sale.id):''))+
+    (finance?pane(3,panel('已保存结算','',settlementsTable(session.listSettlements(sale.id),true))):'')+
+    pane(finance?4:3,
+    panel('合同信息', '', `<div class="panel-body">${contractDetails(sale, customerName, false)}</div>`) +
+    (sale.items.length ? panel('商品明细', '金额按合同币种列示。', saleItemDetails(sale)) : '') +
+    panel('合同附件', '', `<div class="panel-body">${contractAttachments(sale)}</div>`) +
+    panel('审批记录', '', `<div class="panel-body">${history(sale)}</div>`));
 }
 
 export function reviewDialog(session, sale, customerName) {
@@ -448,10 +481,4 @@ export function reviewDialog(session, sale, customerName) {
     ${sale.history.length > 1 ? `<h3>审批记录</h3>${history(sale)}` : ''}
   </div>
   ${approvalForm(sale)}`;
-}
-
-export function upcoming(info) {
-  return heading(info.title, '此模块暂未开放。') +
-    `<div class="panel panel-body">
-      <a class="button secondary" href="#/workbench">返回工作台</a></div>`;
 }

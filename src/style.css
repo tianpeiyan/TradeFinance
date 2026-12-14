@@ -114,12 +114,14 @@ main:focus { outline: none; }
 .tool-reset { background: transparent; color: #794437; margin-inline-start: 4px; border-inline-start-color: var(--border); }
 .tool-reset:hover { background: #fff0ed; }
 .demo-save { position: relative; display: flex; align-items: center; gap: 5px; min-height: 32px; width: 88px; padding-inline-start: 4px; }
-.demo-save > .button { position: absolute; right: 0; top: calc(100% + 5px); z-index: 1; background: var(--surface); border-color: var(--control-border); }
+.demo-save:has(.button:not([hidden])) { width: auto; flex-wrap: wrap; }
+.demo-save > .button { background: var(--surface); border-color: var(--control-border); }
+.session-controls:has(.demo-save-detail:not([hidden])) { max-width: 100%; justify-content: flex-end; }
 .demo-save-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
 [data-save-phase="saved"] .demo-save-status { color: #1a6b4b; }
 [data-save-phase="failed"] .demo-save-status, [data-save-phase="recovery-failed"] .demo-save-status,
 .demo-save-detail { color: #9b2c24; }
-.demo-save-detail { position: absolute; top: calc(100% + 37px); right: 12px; max-width: min(530px, calc(100vw - 24px)); font-size: 13px; padding: 8px 12px; background: #fff5f5; border: 1px solid #eabcc0; border-radius: 8px; }
+.demo-save-detail { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; font-size: 13px; padding: 8px 12px; background: #fff5f5; border: 1px solid #eabcc0; border-radius: 8px; }
 main { min-width: 0; max-width: 1450px; margin: 0 auto; padding: 32px clamp(20px, 3vw, 42px) 48px; }
 .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 23px; }
 .page-heading h1 { font-size: clamp(26px, 3vw, 30px); line-height: 1.24; overflow-wrap: anywhere; }
@@ -181,6 +183,7 @@ main { min-width: 0; max-width: 1450px; margin: 0 auto; padding: 32px clamp(20px
 .record-link:hover, .file-link:hover, .back-link:hover { text-decoration: underline; }
 .record-link { overflow-wrap: anywhere; }
 .back-link { display: inline-block; margin-bottom: 11px; }
+.back-link + .back-link { margin-inline-start: 20px; }
 .file-link { background: none; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
 .notice { font-size: 13px; font-weight: 600; color: #20593a; line-height: 1.35; }
 

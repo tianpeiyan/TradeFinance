@@ -15,7 +15,8 @@ export const bankReferenceOf = (row) => row.bankReference ?? (row.origin === 'ap
 export const fundIdentity = (row) => ({ id: row.id, number: row.number || row.id, bankReference: bankReferenceOf(row) || '' });
 export function fundLabel(row) {
   const { number, bankReference } = fundIdentity(row);
-  return '登记号 ' + number + (bankReference ? ' · 银行参考号 ' + bankReference : '');
+  const label = { receipt: '收款单号', actual: '付款单号', tax: '退税单号' }[row.id?.split('-')[0]] ?? '单据号';
+  return label + ' ' + number + (bankReference ? ' · 银行流水号 ' + bankReference : '');
 }
 export const completeBankId = (row) => Boolean(normalizeAccount(row.account) && normalizeBankText(bankReferenceOf(row)));
 

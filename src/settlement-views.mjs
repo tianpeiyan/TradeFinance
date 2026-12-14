@@ -1,120 +1,117 @@
+import { tabs, pane } from './sections.mjs';
 import { roles } from './demo-session.mjs';
 import { centsInput, inputField, reasonField } from './cash-fields.mjs';
-import { bankStatus, cashBody, cashSection, fundLink, incomeDetails, native, recordLink, settlementDisclosure, settlementStatus, settlementsTable, sourceLink } from './cash-views.mjs';
-import { fundLabel } from './cash-values.mjs';
+import { cashBody, cashSection, incomeDetails, native, recordLink, settlementDisclosure, settlementStatus, settlementsTable, sourceLink } from './cash-views.mjs';
+import { cashLink, changedNumbers, detailTable, partialTables, settlementLines } from './settlement-lines.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import { action, contractAttachments, dataList, dateTime, e, heading, metric, money, orderLink, panel, table } from './view-components.mjs';
 
 const back = '<a class="back-link" href="#/settlement">← 返回出口结算</a>';
 const labels = {
-  receipt: '客户实收', tax: '实际退税', receivable: '未核销应收 · 判断客户未收金额前请先核对到账',
-  goods: '合同未付', authorization: '货款批准未执行', direct: '直接费用批准未执行',
-  ...Object.fromEntries(Object.entries(paymentTypes).map(([type, label]) => ['paid-' + type, label])),
+  receipt: '客户收款', tax: '实际退税', receivable: '未核销金额',
+  goods: '合同未付', authorization: '申请待付 · 货款', direct: '申请待付 · 直接费用',
 };
-const kindLabel = (item) => labels[item.kind === 'payment' ? 'paid-' + item.type : item.kind] ?? '业务资料';
+const kindLabel = (item) => item.kind === 'payment' ? paymentTypes[item.type] : labels[item.kind];
+const settlementTabs = () => tabs(['收支明细', '待处理事项', '调整与退税', '历史版本']);
 
 export function settlementPage(session) {
   const versions = session.listSales().flatMap((item) => session.listSettlements(item.id));
-  return heading('出口结算', '按销售订单主动提取来源，核对后保存核算结果和依据。',
-    action('发起结算', 'start-settlement', null, 'primary')) +
-    panel('已保存结算', '选择编号查看已保存的来源、参数和结果。', settlementsTable(versions, true));
+  return heading('出口结算', '', action('发起结算', 'start-settlement', null, 'primary')) +
+    panel('已保存结算', '', settlementsTable(versions, true, true));
 }
+
+// Map messages from previous versions at display time. The saved entries remain intact.
+const previousMessages = new Map([
+  ['水单待认领，暂定订单份额未计入本单。', '收款待认领，未计入本单'],
+  ['实付份额待补充已批准的付款申请。', '已付待补手续'],
+  ['已付待关联付款申请', '已付待补手续'],
+  ['本次自定义范围未纳入的成本。', '未结算支出'],
+  ['订单尚无已确认结汇。', '待确认应收'],
+  ['预收，最终应收尚未确认。', '预收'],
+  ['已到账待核对，请先关联已有收款。', '待核销收款'],
+]);
+const issueName = (row) => previousMessages.get(row.message) || row.message || kindLabel(row);
 
 export function settlementSummary(doc, { saved = false, stale = false, finance } = {}) {
-  const resultLabel = saved ? '已保存核算结果' : stale ? '上次提取结果' : '本次纳入结果';
-  const extracted = doc.extractedAt ? '提取于 ' + dateTime(doc.extractedAt) : '旧版未记录提取时间及货款授权快照';
-  return `<div class="metrics cash-metrics">
-    ${metric(resultLabel, money(doc.result), stale ? '待重新核对来源' : doc.unresolved.length ? '阶段性结果 · 有未结事项' : '按本次纳入口径核算',
-      saved ? 'settlement-saved-result' : 'settlement-preview-result', 'featured-metric')}
-    ${metric(saved ? '保存时订单现金差额' : '提取时订单现金差额', money(doc.scope.cashDifference), '本单全部实际收支，包含实际退税 · CNY')}
-    ${metric(stale || saved ? '提取时纳入的实际退税' : '纳入的实际退税', money(doc.actualRefund), '实际到账记录 · CNY')}
-    ${metric('理论退税', money(doc.theoreticalRefund), '估算，不计入已到账 · CNY', saved ? undefined : 'settlement-theoretical-refund')}
-  </div>` + panel('本次核算', extracted + '。结算日期仅为记录日期，不截断资金范围。金额均为人民币。',
-  cashBody(settlementDisclosure(doc) + dataList([
-    ['本次纳入客户实收', money(doc.receipts)], ['本次纳入货款', money(doc.goodsPayments)],
-    ['本次纳入直接费用（含售后）', money(doc.directExpenses)], ['独立核算调整', money(doc.adjustmentTotal)],
-    ['理论退税货款基数', money(doc.taxBaseGoodsPayments)], ['退税参数（除数 / 乘数）', e(doc.options.taxDivisor) + ' / ' + e(doc.options.taxMultiplier)],
-    ['估算差异', `<strong data-refund-difference>${money(doc.refundDifference)}</strong>${doc.refundDifference === 0 ? ' · 无差异' : ''}
-      <small class="cash-cell-note">理论退税 − 实际退税，仅供核对，不计入现金、应收或核算结果。</small>`],
-    ['退税核对说明', e(doc.options.refundReview || '未记录')],
-    ['客户收款待正式归集', money(doc.uncollectedReceipts)], ['订单实付待正式归集', money(doc.uncollectedPayments)],
-    ...(stale && finance ? [['当前实际退税到账', money(finance.actualTaxReceipts)],
-      ['当前订单现金差额', money(finance.currentCashDifference)]] : []),
-  ])));
-}
-
-function paymentBasis(session, item) {
-  if (item.kind === 'tax') {
-    const tax = session.getTaxReceipt(item.sourceId);
-    return `<small class="cash-cell-note">${e(tax.notes || '')}${tax.attachments.length ? ' · 原始凭证 ' + tax.attachments.length + ' 份' : ''}</small>`;
-  }
-  if (item.kind !== 'payment') return '';
-  const purchase = item.purchaseId ? session.getPurchase(item.purchaseId) : null;
-  const application = item.applicationId ? session.getPaymentApplication(item.applicationId) : null;
-  return `<small class="cash-cell-note">${purchase ? recordLink('purchasing', purchase.id, purchase.number) :
-    item.type === 'goods' ? '待关联采购合同' : '订单直接费用'}${application ? ' · ' +
-    recordLink('payments', application.id, application.number) + ' · ' + e(application.purpose) : ' · 待关联付款申请'}</small>`;
-}
-
-function sourceRows(session, doc) {
-  return [...doc.formalSources, ...doc.includedSources, ...doc.taxSources].map((source) => `<tr>
-    <th scope="row">${sourceLink(session, source)}</th><td>${kindLabel(source)}${paymentBasis(session, source)}</td><td>${e(source.date)}</td>
-    <td class="number">${native(source)}<small class="cash-cell-note">汇率 ${e(source.rate)}</small></td>
-    <td class="number">${money(source.cnyAmount)}</td>
-    <td>${source.receivableId ? '正式归集 · ' + recordLink('receivables', source.receivableId, source.receivableNumber) :
-      e(source.reason || '实际退税到账')}</td></tr>`);
+  const resultLabel = saved ? '已保存结算结果' : stale ? '上次提取结果' : '结算结果';
+  const extracted = doc.extractedAt ? '提取于 ' + dateTime(doc.extractedAt) : '旧版未记录提取时间';
+  const issues = doc.unresolved;
+  const formula = [
+    ['本单已收', doc.receipts], ['− 货款', doc.goodsPayments], ['− 直接费用', doc.directExpenses], ['+ 实际退税', doc.actualRefund],
+    ...(doc.adjustmentTotal ? [[doc.adjustmentTotal < 0 ? '− 调整' : '+ 调整', Math.abs(doc.adjustmentTotal)]] : []),
+  ];
+  if (doc.scope.excludedReceipts > 0) formula[0][0] = '结算收入';
+  return `<section class="result-line settlement-result">
+    <div><strong>${resultLabel}</strong>
+      <div class="result-number" data-testid="${saved ? 'settlement-saved-result' : 'settlement-preview-result'}">${money(doc.result)}</div></div>
+    ${settlementDisclosure(doc)}
+    <div class="settlement-formula">${formula.map(([name, amount]) => `<span>${name} ${money(amount)}</span>`).join(' ')}</div>
+    ${issues.length ? '<div class="issue-summary">' + (saved ? '保存时 · ' : '') + issues.slice(0, 3).map((r) => e(issueName(r)) +
+      (r.amount === undefined ? '' : ' <b class="number">' + native(r) + '</b>')).join(' · ') +
+      ' <button type="button" class="button quiet" data-view="1">查看待处理事项</button></div>' : ''}
+  </section>
+  <details class="change-log"><summary>查看结算明细与退税差异 · 理论退税 <span data-testid="settlement-theoretical-refund">${money(doc.theoreticalRefund)}</span></summary><div class="metrics cash-metrics">
+    ${metric(saved ? '保存时收支差额' : '提取时收支差额', money(doc.scope.cashDifference), '')}
+    ${metric('实际退税', money(doc.actualRefund), '')}
+    ${metric('理论退税', money(doc.theoreticalRefund), '')}
+  </div>` + panel('结算金额', extracted, cashBody(dataList([
+    ['结算收入', money(doc.receipts)], ['结算货款', money(doc.goodsPayments)],
+    ['结算直接费用', money(doc.directExpenses)], ['独立核算调整', money(doc.adjustmentTotal)],
+    ['退税货款基数', money(doc.taxBaseGoodsPayments)], ['退税除数', e(doc.options.taxDivisor)], ['退税乘数', e(doc.options.taxMultiplier)],
+    ['理论退税 − 实际退税', `<strong data-refund-difference>${money(doc.refundDifference)}</strong>${doc.refundDifference === 0 ? ' · 无差异' : ''}`],
+    ...(doc.options.refundReview ? [['退税核对说明', e(doc.options.refundReview)]] : []),
+    ...(doc.uncollectedReceipts ? [['未核销收款', money(doc.uncollectedReceipts)]] : []),
+    ...(stale && finance ? [['当前实际退税', money(finance.actualTaxReceipts)],
+      ['当前收支差额', money(finance.currentCashDifference)]] : []),
+  ]))) + '</details>';
 }
 
 const coverageRoutes = { shipment: 'shipping', 'receivable-draft': 'receivables' };
 
-function unresolvedRows(session, items) {
-  return items.map((item) => `<tr>
-    <th scope="row">${coverageRoutes[item.kind]
-      ? recordLink(coverageRoutes[item.kind], item.sourceId, item.number) : sourceLink(session, item)}</th>
-    <td>${e(item.message || (kindLabel(item) + (item.purpose ? ' · ' + item.purpose : '')))}
+function unresolvedTable(session, items, emptyTitle) {
+  return table(['关联单据', '待处理事项', '原币金额', '折合人民币'], items.map((item) => {
+    const link = coverageRoutes[item.kind] ? recordLink(coverageRoutes[item.kind], item.sourceId, item.number)
+      : ['payment', 'receipt', 'tax'].includes(item.kind) ? cashLink(item) : sourceLink(session, item);
+    return `<tr><th scope="row">${link}</th><td>${e(issueName(item))}
       ${item.purchaseNumber ? '<small class="cash-cell-note">采购合同 ' + e(item.purchaseNumber) + '</small>' : ''}</td>
-    <td class="number">${item.amount == null ? '—' : native(item)}</td>
-    <td class="number">${item.cnyAmount == null ? '—' : money(item.cnyAmount)}</td></tr>`);
-}
-
-function unresolvedTable(session, items, emptyTitle, emptyHint) {
-  return table(['关联单据', '待处理事项', '原币金额', '折合人民币'], unresolvedRows(session, items), emptyTitle, emptyHint);
+      <td class="number">${item.amount == null ? '—' : native(item)}</td>
+      <td class="number">${item.cnyAmount == null ? '—' : money(item.cnyAmount)}</td></tr>`;
+  }), emptyTitle);
 }
 
 export function settlementBreakdown(session, doc, historical = false) {
+  const lines = settlementLines(doc);
   const balances = doc.obligations.filter((row) => row.kind === 'goods' ||
     (['authorization', 'direct'].includes(row.kind) && row.amount > 0));
-  const approvals = balances.length ? cashSection(panel(historical ? '保存时的合同与付款授权' : '合同与付款授权',
-    '批准未执行是付款额度，不与合同未付相加，不计入本次实付。折算沿用各自单据汇率。', table(
-      ['来源单据', '内容', '原币余额', '折合人民币'], balances.map((row) => `<tr>
-        <th scope="row">${sourceLink(session, row)}${row.lineId ? ' · ' + e(row.lineId.replace('line-', '明细 ')) : ''}</th>
-        <td>${kindLabel(row)}${row.purchaseNumber ? ' · ' + e(row.purchaseNumber) : ''}
-          ${row.purpose ? '<small class="cash-cell-note">' + e(row.purpose) + '</small>' : ''}</td>
-        <td class="number">${e(row.currency)} ${native(row)}
-          ${row.overpaidAmount != null ? '<small class="cash-cell-note">超合同已付 ' + native(row, row.overpaidAmount) + '</small>' : ''}</td>
-        <td class="number">${money(row.cnyAmount)}${row.rate ? '<small class="cash-cell-note">汇率 ' + e(row.rate) + '</small>' : ''}</td>
-      </tr>`)))) : '';
-  return cashSection(panel('本次资金来源', '从流水号打开水单、实付或退税；正式归集另链接到对应结汇单。', table(
-    ['原始记录', '分类与份额依据', '实际资金日期', '本次纳入原币', '折合人民币', '纳入依据'], sourceRows(session, doc),
-    '本次暂无纳入资金', '可先核对结汇归集，或选择有依据的未归集款项。',
-  ))) + approvals + cashSection(panel(historical ? '保存时的未结事项' : '未结事项',
-    historical ? '保留本版保存时的待办及依据。' : '可保存阶段性结果，继续处理待核对的来源。',
-    unresolvedTable(session, doc.unresolved, historical ? '本版未记录待办' : '暂无未结事项',
-      historical ? '' : '已核对本订单的交付覆盖、已确认应收、采购和已批准费用待付。')));
+  const approvals = balances.length ? cashSection(panel(historical ? '保存时的合同与申请余额' : '合同与申请余额', '', table(
+    ['单据号', '余额类型', '原币余额', '折合人民币'], balances.map((row) => `<tr>
+      <th scope="row">${sourceLink(session, row)}</th>
+      <td>${kindLabel(row)}${row.purchaseNumber ? ' · ' + e(row.purchaseNumber) : ''}
+        ${row.purpose ? '<small class="cash-cell-note">' + e(row.purpose) + '</small>' : ''}</td>
+      <td class="number">${native(row)}${row.overpaidAmount ? '<small class="cash-cell-note">超付 ' + native(row, row.overpaidAmount) + '</small>' : ''}</td>
+      <td class="number">${money(row.cnyAmount)}${row.rate && row.currency !== 'CNY' ? '<small class="cash-cell-note">汇率 ' + e(row.rate) + '</small>' : ''}</td>
+    </tr>`)))) : '';
+  return pane(0, cashSection(detailTable(lines)) +
+      (historical ? changedNumbers(session, doc, session.getSale(doc.saleId), lines) : '')) +
+    pane(1, cashSection(panel(historical ? '保存时的未结事项' : '未结事项', '',
+      unresolvedTable(session, doc.unresolved, historical ? '本版未记录待办' : '暂无未结事项'))) +
+      partialTables(lines) + approvals);
 }
 
-function uncollectedChoices(session, doc, draft) {
+function uncollectedChoices(doc, draft) {
   const choices = draft?.choices ?? doc.options.includedUncollected.map((item) => ({ ...item, selected: true }));
   const chosen = new Map(choices.map((item) => [item.fundAllocationId, item]));
-  return table(['原始记录', '类型', '待归集余额', '纳入', '纳入金额（原币）', '纳入依据'], doc.uncollectedSources.map((source) => {
+  return table(['单据号', '收支项目', '可选金额', '选择', '结算金额', '调整说明'], doc.uncollectedSources.map((source) => {
     const selected = chosen.get(source.fundAllocationId);
     const needed = selected?.selected ?? false;
-    return `<tr data-settlement-fund="${e(source.fundAllocationId)}"><th scope="row">${sourceLink(session, source)}</th>
-      <td>${kindLabel(source)}${paymentBasis(session, source)}</td><td class="number">${native(source)}<small class="cash-cell-note">${money(source.cnyAmount)}</small></td>
-      <td><label class="check-label"><input type="checkbox" name="include" value="${e(source.fundAllocationId)}"${needed ? ' checked' : ''}>纳入本次结算</label></td>
-      <td>${inputField('纳入金额', 'includedAmount', selected?.amount, centsInput + ` max="${source.amount}"` + (needed ? '' : ' readonly'), needed)}</td>
-      <td>${inputField('纳入依据', 'includedReason', selected?.reason, 'maxlength="500"' + (needed ? '' : ' readonly'), needed)}</td></tr>`;
-  }), '暂无待归集资金', '本次默认纳入正式归集，以及本订单已到账的退税。');
+    return `<tr data-settlement-fund="${e(source.fundAllocationId)}"><th scope="row">${cashLink(source)}
+      ${source.purchaseNumber ? '<div>' + e(source.purchaseNumber) + '</div>' : ''}
+      ${source.applicationNumber ? '<div>' + e(source.applicationNumber) + '</div>' : ''}</th>
+      <td>${kindLabel(source)}</td><td class="number">${native(source)}</td>
+      <td><label class="check-label"><input type="checkbox" name="include" value="${e(source.fundAllocationId)}"${needed ? ' checked' : ''}>本次结算</label></td>
+      <td>${inputField('结算金额', 'includedAmount', selected?.amount, centsInput + ` max="${source.amount}"` + (needed ? '' : ' readonly'), needed)}</td>
+      <td>${inputField('调整说明', 'includedReason', selected?.reason, 'maxlength="500"' + (needed ? '' : ' readonly'), needed)}</td></tr>`;
+  }), '暂无可调整收支');
 }
 
 export function settlementAdjustmentRow(item = {}, index = '') {
@@ -126,54 +123,51 @@ export function settlementAdjustmentRow(item = {}, index = '') {
     ${action('移除调整', 'remove-settlement-adjustment', null, 'quiet')}</div>`;
 }
 
-function optionsForm(session, doc, draft, stale) {
+function optionsForm(doc, draft, stale) {
   const options = draft ?? doc.options;
   return `<form data-form="settlement-options" data-id="${e(doc.saleId)}" novalidate>
-    <p class="cash-record-context" data-settlement-feedback role="status">输入可在本次会话内保留，保存后才生成结算版本。</p>
-    ${cashSection(panel('退税参数', '实付货款基数 ÷ 除数 × 乘数 = 理论退税。实际退税按到账记录核对。', cashBody(`<div class="form-grid">
+    ${cashSection(panel('退税参数', '货款基数 ÷ 除数 × 乘数 = 理论退税', cashBody(`<div class="form-grid">
       ${inputField('退税除数', 'taxDivisor', options.taxDivisor, 'type="number" min="0.000001" step="0.000001"', true)}
       ${inputField('退税乘数', 'taxMultiplier', options.taxMultiplier, 'type="number" min="0" step="0.000001"', true)}
       <div class="field full-width"><label for="refund-review">退税核对说明</label>
-        <textarea id="refund-review" name="refundReview" rows="2" maxlength="500"
-          placeholder="可记录核对情况及依据，如部分到账、估算口径不同或待核对">${e(options.refundReview)}</textarea></div>
-      <small class="muted full-width">说明随本版结算保存。可从下方退税登记号查看原始备注和凭证。</small>
+        <textarea id="refund-review" name="refundReview" rows="2" maxlength="500">${e(options.refundReview)}</textarea></div>
     </div>`)))}
-    ${cashSection(panel('未正式归集的实际资金', '可按本次核算需要显式选择来源，填写原币金额及依据。', uncollectedChoices(session, doc, draft)))}
-    ${cashSection(panel('独立核算调整', '增加填正数，减少填负数，只计入本次结果。', cashBody(`
+    ${doc.uncollectedSources.length ? `<details class="change-log"><summary>选择结算范围</summary>
+      ${cashSection(panel('可调整收支', '已核销收款和已关联结汇单的付款保留在本次结算中。', uncollectedChoices(doc, draft)))}</details>` : ''}
+    ${cashSection(panel('独立核算调整', '增加填正数，减少填负数。', cashBody(`
       <div data-settlement-adjustments>${options.adjustments.map(settlementAdjustmentRow).join('')}</div>
       ${action('添加核算调整', 'add-settlement-adjustment')}`)))}
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
-    <div class="settlement-apply"><p class="muted">填写后可更新预览，保存前也会重新核算。</p>
+    <div class="settlement-apply"><span data-settlement-feedback role="status"></span>
       <button class="button secondary" type="submit"${stale ? ' disabled' : ''}>更新预览</button></div>
   </form>`;
 }
 
 export function settlementReview(session, sale, { preview, lastTaxId, draft }) {
-  if (!preview) return back + heading('出口结算', '选择当前订单并提取资金来源。',
-    action('提取数据', 'refresh-settlement', sale.id, 'primary'));
+  if (!preview) return back + heading('出口结算', sale.number, action('提取数据', 'refresh-settlement', sale.id, 'primary'));
   const stale = preview.sourceRevision !== session.getSettlementSourceRevision(sale.id);
   const lastTax = lastTaxId && session.getTaxReceipt(lastTaxId);
   const finance = session.getOrderFinancials(sale.id);
-  const lostChoice = draft?.choices.some(({ selected, fundAllocationId }) => selected &&
-    !preview.uncollectedSources.some((source) => source.fundAllocationId === fundAllocationId));
-  return back + heading('结算提取', '核对实际收支及本次纳入范围。', `<div class="heading-actions">
+  const status = lastTax ? '已登记实际退税 ' + recordLink('settlement', lastTax.id, lastTax.number) + '。' : '订单收支已变化。';
+  return back + heading('结算预览', '', `<div class="heading-actions">
     ${action('重新提取', 'refresh-settlement', sale.id)}
     ${action('登记实际退税', 'new-tax-receipt', sale.id)}
     <button type="button" class="button primary" data-action="review-save-settlement" data-id="${e(sale.id)}"${stale ? ' disabled' : ''}>保存结算</button>
-  </div>`) + `<p class="cash-record-context">销售订单 ${orderLink(sale)}</p>` +
-    (stale ? `<p class="approval-note" role="status">${lastTax ? '已登记实际退税 ' + fundLink('tax', lastTax) + '。' + bankStatus(lastTax) : '相关来源已有变化。'}尚未保存的输入仍保留，请重新提取后核对并保存。</p>` : '') +
-    (lostChoice ? '<p class="approval-note" role="status">部分原选份额已不再待归集。请核对新提取的纳入范围。</p>' : '') +
+  </div>`) + `<p class="cash-record-context">订单号 ${orderLink(sale)} · ${e(preview.customerName)}</p>` +
+    (stale ? `<p class="approval-note" role="status">${status}请重新提取后保存。</p>` : '') +
     `<div id="settlement-current-sources" tabindex="-1" data-settlement-summary>${settlementSummary(preview, { finance, stale })}</div>
-    ${optionsForm(session, preview, draft, stale)}
-    <div data-settlement-breakdown>${settlementBreakdown(session, preview, stale)}</div>`;
+    ${settlementTabs()}
+    ${pane(2, optionsForm(preview, draft, stale))}
+    ${pane(3, panel('版本记录', '', settlementsTable(session.listSettlements(sale.id), true)))}
+    <div data-settlement-breakdown>${settlementBreakdown(session, preview)}</div>`;
 }
 
 function savedAdjustments(doc) {
-  return table(['调整金额 CNY', '调整原因', '依据附件'], doc.options.adjustments.map((item, index) =>
+  return table(['调整金额', '调整原因', '依据附件'], doc.options.adjustments.map((item, index) =>
     `<tr><th scope="row">${money(item.amount)}</th><td>${e(item.reason)}</td><td>${item.attachments.length ?
       `<ul class="attachments">${item.attachments.map((file, fileIndex) => `<li><button class="file-link" type="button"
         data-action="download-settlement-adjustment" data-id="${e(doc.id)}" data-adjustment="${index}" data-index="${fileIndex}">${e(file.name || '附件')}</button></li>`).join('')}</ul>` : '—'}</td></tr>`),
-  '无独立核算调整', '本版按提取和纳入的资金来源核算。');
+  '无独立核算调整');
 }
 
 export function settlementDetails(session, doc) {
@@ -181,27 +175,27 @@ export function settlementDetails(session, doc) {
   const versions = session.listSettlements(sale.id);
   const latest = versions.at(-1);
   const coverage = doc.status === 'stale' ? session.getSettlementCoverage(doc.saleId) : [];
-  const review = coverage.length ? cashSection(panel('当前交付待核对',
-    '核对单据后可重新提取结算。下列金额为关联单据金额。',
-    unresolvedTable(session, coverage))) : '';
+  const review = coverage.length ? cashSection(panel('当前交付待核对', '', unresolvedTable(session, coverage))) : '';
+  const current = doc.status === 'stale' ?
+    `<p class="approval-note">来源已变化，当前收支差额 ${money(session.getOrderFinancials(sale.id).currentCashDifference)}。可重新提取并保存新版本。</p>` : '';
+  const originalScope = !doc.options.scopeMode ? '历史范围 · 重新提取时使用全单收支' :
+    (doc.scope.excludedPayments || doc.scope.excludedReceipts ? '重新提取时使用全单收支' : '');
   return back + heading('结算详情', doc.number, action('重新提取', 'refresh-settlement', doc.saleId, 'primary')) +
-    `<div class="cash-record-context">销售订单 ${recordLink('sales', sale.id, doc.saleNumber)} <span class="badge draft">第 ${doc.version} 版 · ${doc.id === latest.id ? '最新' : '历史'}</span>
-      ${settlementStatus(doc)}<span class="muted">结算日期（记录日期）${e(doc.date)} · ${roles[doc.savedBy]}于 ${dateTime(doc.savedAt)} 保存</span></div>` +
-    (doc.status === 'stale' ? '<p class="approval-note">来源已变化，当前显示保存时的金额及依据。可重新提取并保存新版本。</p>' : '') +
-    settlementSummary(doc, { saved: true }) + review + settlementBreakdown(session, doc, true) +
-    cashSection(panel('保存时的待归集资金', '包含本次显式选择和仍未纳入的资金，纳入依据见本次资金来源。', table(
-      ['原始记录', '类型', '当时的原币待归集', '折合人民币'], doc.uncollectedSources.map((item) => `<tr>
-        <th scope="row">${sourceLink(session, item)}</th><td>${kindLabel(item)}${paymentBasis(session, item)}</td><td class="number">${native(item)}</td>
-        <td class="number">${money(item.cnyAmount)}</td></tr>`), '无待归集资金', '保存时各项实收和实付均已正式归集。',
-    ))) + cashSection(panel('独立核算调整', '查看本版保留的调整金额及依据。', savedAdjustments(doc))) +
-    cashSection(panel('版本记录', '选择编号查看对应时点的核算结果。', settlementsTable(versions, true)));
+    `<div class="cash-record-context">订单号 ${recordLink('sales', sale.id, doc.saleNumber)} · ${e(doc.customerName || '旧版未记录客户名称')}
+      <span class="badge draft">第 ${doc.version} 版 · ${doc.id === latest.id ? '最新' : '历史'}</span>
+      ${settlementStatus(doc)} <span>结算日期 ${e(doc.date)}</span> ${originalScope}</div>` +
+    current + settlementSummary(doc, { saved: true }) + review + settlementTabs() + settlementBreakdown(session, doc, true) +
+    pane(2, cashSection(panel('独立核算调整', '', savedAdjustments(doc)))) +
+    pane(3, cashSection(panel('版本记录', roles[doc.savedBy] + '于 ' + dateTime(doc.savedAt) + ' 保存本版', settlementsTable(versions, true))));
 }
 
 export function taxReceiptDetails(session, doc) {
   const sale = session.getSale(doc.saleId);
-  return back + heading('实际退税详情', fundLabel(doc), action('提取订单结算', 'refresh-settlement', sale.id, 'primary')) +
-    panel('原始到账', '实际退税按到账日期计入公司资金。', cashBody(dataList([
-      ['退税流水号', e(doc.number)], ...incomeDetails(session, doc), ['销售订单', orderLink(sale)], ['实际到账日期', e(doc.date)], ['到账金额', native(doc)],
-      ['登记人', roles[doc.createdBy]], ['登记时间', dateTime(doc.createdAt)], ['备注', e(doc.notes || '—')],
-    ]) + contractAttachments(doc)));
+  return back + heading('实际退税详情', doc.number, action('提取订单结算', 'refresh-settlement', sale.id, 'primary')) +
+    panel('退税收款单', '', cashBody(dataList([
+      ['订单号', orderLink(sale)], ['收款日期', e(doc.date)], ['收款金额', native(doc)],
+      ...(doc.notes ? [['备注', e(doc.notes)]] : []),
+    ]) + `<details class="change-log"><summary>银行信息与凭证</summary>
+      ${dataList([...incomeDetails(session, doc), ['登记人', roles[doc.createdBy]], ['登记时间', dateTime(doc.createdAt)]])}
+      ${contractAttachments(doc)}</details>`));
 }

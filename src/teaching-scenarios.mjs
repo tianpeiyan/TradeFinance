@@ -4,7 +4,7 @@ const fixtureVersion = 1;
 const catalog = [
   { scenarioId: 'A', title: '一笔完整订单', defaultStage: 'settled', stages: [
     { stage: 'prepayment', title: '预收与采购首付' },
-    { stage: 'receivable_ready', title: '应收已确认，等待归集' },
+    { stage: 'receivable_ready', title: '已确认应收，待核销收款' },
     { stage: 'settled', title: '首次保存结算' },
     { stage: 'stale', title: '新增费用，旧结算待更新' },
     { stage: 'updated', title: '更新结算，保留历史' },
@@ -73,7 +73,7 @@ function receivable(session, saleId, number, input = {}) {
 
 function receipt(session, customerId, number, amount, receiptDate, input) {
   return session.createReceipt({
-    customerId, number, amount, date: receiptDate, ...input, attachments: syntheticFile(number, '模拟银行水单'),
+    customerId, number, amount, date: receiptDate, ...input, attachments: syntheticFile(number, '模拟银行回单'),
   });
 }
 

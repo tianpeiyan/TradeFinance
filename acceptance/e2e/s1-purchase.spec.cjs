@@ -35,6 +35,7 @@ async function restart(page, info, name) {
 
 async function open(page, area, number) {
   await nav(page, area);
+  if (number === 'S1-AP') await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   await main(page).getByRole('link', { name: number, exact: true }).click();
 }
 
@@ -48,14 +49,15 @@ test.beforeEach(async ({ page }) => {
 test('S1-05/07: select B without preselecting a purchase, save 4000 and recover the two balances', async ({ page }, info) => {
   const form = modal(page);
   await nav(page, '付款管理');
-  await btn(main(page), '补录实际付款').click();
-  for (const [key, value] of [['付款流水号', 'S1-OUT-4000'], ['银行外部参考号', 'S1-OUT-BANK'],
-    ['付款账户', 'S1-TEST'], ['实付金额', '4000'], ['实际付款日期', '2026-10-21'], ['补录说明', '合成银行记录']]) {
+  await btn(main(page), '登记付款').click();
+  await form.getByText('银行信息与凭证', { exact: true }).click();
+  for (const [key, value] of [['付款单号', 'S1-OUT-4000'], ['银行流水号', 'S1-OUT-BANK'],
+    ['付款账户', 'S1-TEST'], ['付款金额', '4000'], ['付款日期', '2026-10-21'], ['补录说明', '合成银行记录']]) {
     await field(form, key).fill(value);
   }
   await field(form, '收款方').selectOption({ label: '合成核对供应商' });
-  await btn(form, '添加实付归属').click();
-  await field(form, '付款性质').selectOption('goods');
+  await btn(form, '添加付款分配').click();
+  await field(form, '付款类型').selectOption('goods');
   await field(form, '销售订单').selectOption({ label: 'S1-SALE' });
   await field(form, '分配金额').fill('4000');
   await field(form, '关联说明').fill('核对采购 B');
@@ -72,7 +74,7 @@ test('S1-05/07: select B without preselecting a purchase, save 4000 and recover 
   await expect(preview).toBeVisible();
   await preview.scrollIntoViewIfNeeded();
   await shot(page, info, 'S1-05-contract-B-6000');
-  await btn(form, '保存实付').click();
+  await btn(form, '保存付款').click();
   await expect(form).toBeHidden();
   await expect(main(page)).toContainText('S1-PO-B');
   await restart(page, info, 'S1-05-payment-b');
@@ -112,14 +114,14 @@ test('S1-06/07: keep entered purchase currency across sales, recheck currency ch
   const sale = field(form, '销售订单');
   const currency = field(form, '币种');
   const rate = field(form, '人民币汇率');
-  const amount = field(form, '采购合同金额');
+  const amount = field(form, '合同金额');
   await sale.selectOption({ label: 'S1-USD' });
   await field(form, '供应商').selectOption({ label: '合成核对供应商' });
-  await field(form, '采购合同编号').fill('S1-FX-PO');
+  await field(form, '采购合同号').fill('S1-FX-PO');
   await currency.selectOption('CNY');
   await amount.fill('7200');
   await field(form, '定金约定方式').selectOption('amount');
-  await field(form, '定金金额').fill('720');
+  await field(form, '约定定金').fill('720');
   await field(form, '采购内容').fill('合成外币核对采购');
   await sale.selectOption({ label: 'S1-EUR' });
   await expect(currency).toHaveValue('CNY');
@@ -147,7 +149,7 @@ test('S1-06/07: keep entered purchase currency across sales, recheck currency ch
   await expect(check).not.toBeChecked();
   await amount.fill('1000');
   await check.check();
-  await field(form, '定金金额').fill('100');
+  await field(form, '约定定金').fill('100');
   await expect(check).not.toBeChecked();
   await check.check();
   await btn(form, '保存修改').click();
@@ -155,7 +157,7 @@ test('S1-06/07: keep entered purchase currency across sales, recheck currency ch
   await restart(page, info, 'S1-06-foreign-purchase');
   await open(page, '采购管理', 'S1-FX-PO');
   await expect(main(page)).toContainText(/S1-USD.*人民币汇率\s*7\.25.*合同折合人民币\s*[¥￥]7,250\.00/s);
-  await expect(main(page)).toContainText(/约定定金金额\s*(US)?\$100\.00/);
+  await expect(main(page)).toContainText(/约定定金\s*(US)?\$100\.00/);
   await shot(page, info, 'S1-06-recovered-USD');
 });
 
@@ -171,8 +173,8 @@ test('S1-05: the same line is identifiable in normal payment and follow-up linki
   await restore(page, Buffer.from(JSON.stringify(await s.exportDemoState())));
   const form = modal(page);
   await open(page, '付款管理', 'S1-AP');
-  await btn(main(page), '登记实付').click();
-  await field(form, '实付金额').fill('4000');
+  await btn(main(page), '登记付款').click();
+  await field(form, '付款金额').fill('4000');
   await expect(form.getByRole('group', { name: '本次分配' })).toContainText(/S1-SALE.*明细 1.*S1-PO-A.*分配后剩余.*6,000.00/s);
   await page.keyboard.press('Escape');
   await open(page, '付款管理', 'S1-FOLLOW');
@@ -186,7 +188,7 @@ test('S1-05: the same line is identifiable in normal payment and follow-up linki
   await btn(form, '保存关联').click();
   await expect(form).toBeHidden();
   await btn(main(page), '补充关联').click();
-  await field(form, '付款性质').selectOption('direct');
+  await field(form, '付款类型').selectOption('direct');
   await field(form, '销售订单').selectOption({ label: 'S1-SALE' });
   await field(form, '分配金额').fill('200');
   await lines.selectOption({ index: 1 });

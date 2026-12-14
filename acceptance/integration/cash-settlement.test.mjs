@@ -546,7 +546,8 @@ test('D4-D5: source revisions are order-specific; stale saves fail and returned 
   const read = async () => ({ versions: await s.listSettlements(a.id), finance: await s.getFinancials() });
   await unchanged(async () => s.saveSettlement(a.id, { expectedSourceRevision: stalePreview.sourceRevision,
     date, number: 'DEMO-REV-STALE-SAVE' }), read);
-  const fresh = await s.previewSettlement(a.id);
+  const fresh = await s.previewSettlement(a.id, { includedUncollected: [] });
+  assert.equal((await s.previewSettlement(a.id)).result, 125);
   assert.notEqual(fresh.sourceRevision, stalePreview.sourceRevision);
   assert.equal(fresh.adjustmentTotal, 0);
   assert.equal(fresh.result, 100);
@@ -556,7 +557,7 @@ test('D4-D5: source revisions are order-specific; stale saves fail and returned 
     date, number: 'DEMO-REV-SETTLEMENT-2' }), read);
 });
 
-test('D4-D5: settlement defaults to formal amounts; explicit uncollected inclusion and signed adjustments leave cash alone', async () => {
+test('D4-D5: settlement defaults to all assigned amounts; explicit uncollected inclusion and signed adjustments leave cash alone', async () => {
   const { s, customerId, supplierId, sales: [a, b] } = await world([{ number: 'INCLUDE-A', amount: 1000 }, { number: 'INCLUDE-B', amount: 1000 }]);
   const ra = await receivable(s, a, 'DEMO-INCLUDE-INV');
   const receiptId = await receipt(s, customerId, 'DEMO-INCLUDE-BANK', 1000);
@@ -565,7 +566,10 @@ test('D4-D5: settlement defaults to formal amounts; explicit uncollected inclusi
   const direct = await paid(s, supplierId, 'DEMO-INCLUDE-COST', { type: 'direct', saleId: a.id, amount: 200 });
   const paymentShare = await paymentAllocation(s, direct.paymentId);
   await amounts(s.getOrderFinancials(a.id), { currentCashDifference: 800, uncollectedReceipts: 400, uncollectedPayments: 200 });
-  const base = await amounts(s.previewSettlement(a.id), { receipts: 600, directExpenses: 0, result: 600,
+  const full = await amounts(s.previewSettlement(a.id), { receipts: 1000, directExpenses: 200, result: 800,
+    uncollectedReceipts: 400, uncollectedPayments: 200, adjustmentTotal: 0 });
+  assert.ok(full.scope.provisional && full.unresolved.some(item => item.amount === 400));
+  const base = await amounts(s.previewSettlement(a.id, { includedUncollected: [] }), { receipts: 600, directExpenses: 0, result: 600,
     uncollectedReceipts: 400, uncollectedPayments: 200, adjustmentTotal: 0 });
   assert.ok(base.unresolved.length > 0);
   const includedUncollected = [
@@ -580,7 +584,8 @@ test('D4-D5: settlement defaults to formal amounts; explicit uncollected inclusi
   assert.equal(saved.snapshot.result, 300);
   await amounts(s.previewSettlement(a.id, { includedUncollected, adjustments: [{ amount: 5, reason: '正向独立调整' }] }),
     { adjustmentTotal: 5, result: 805 });
-  await amounts(s.previewSettlement(a.id), { adjustmentTotal: 0, result: 600 });
+  await amounts(s.previewSettlement(a.id), { adjustmentTotal: 0, result: 800 });
+  await amounts(s.previewSettlement(a.id, { includedUncollected: [] }), { adjustmentTotal: 0, result: 600 });
   assert.deepEqual(await cashSnapshot(s), cashBefore);
   const read = async () => ({ versions: await s.listSettlements(a.id), financials: await s.getFinancials(),
     receipt: await s.getReceipt(receiptId), payment: await s.getActualPayment(direct.paymentId) });
@@ -598,7 +603,9 @@ test('D4-D5: settlement defaults to formal amounts; explicit uncollected inclusi
   // result deliberately excludes an amount still awaiting formal collection.
   const purchaseId = await purchase(s, supplierId, a.id, 'DEMO-INCLUDE-GOODS-PURCHASE', 60000);
   await paid(s, supplierId, 'DEMO-INCLUDE-GOODS-PAY', { type: 'goods', saleId: a.id, purchaseId, amount: 60000 });
-  await amounts(s.previewSettlement(a.id), { receipts: 600, goodsPayments: 0, directExpenses: 0,
+  await amounts(s.previewSettlement(a.id), { receipts: 1000, goodsPayments: 60000, directExpenses: 200,
+    result: -59200, taxBaseGoodsPayments: 60000, theoreticalRefund: fixture.A.theoreticalRefund, uncollectedPayments: 60200 });
+  await amounts(s.previewSettlement(a.id, { includedUncollected: [] }), { receipts: 600, goodsPayments: 0, directExpenses: 0,
     result: 600, taxBaseGoodsPayments: 60000, theoreticalRefund: fixture.A.theoreticalRefund, uncollectedPayments: 60200 });
 });
 

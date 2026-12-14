@@ -1,0 +1,400 @@
+/* 一单一页。分组之间留白，金额、日期和凭证编号按整体阅读。 */
+:root {
+  --sidebar: #fff;
+  --blue: #2356b5;
+  --blue-dark: #193f89;
+  --control-border: #b9c5d6;
+  --border: #dce3ec;
+}
+main {
+  padding-block: 20px 40px;
+}
+.topbar {
+  min-height: 56px;
+}
+.nav-link[aria-current] {
+  background: #edf4ff;
+  border-color: transparent;
+}
+.page-heading {
+  margin-bottom: 15px;
+  align-items: center;
+}
+.panel,
+.ledger-head,
+.result-line {
+  border-radius: 9px;
+}
+.panel-heading {
+  padding: 11px 16px;
+}
+.panel-heading p,
+.form-grid label,
+thead th,
+.details dt {
+  font-size: 14px;
+}
+.panel-body {
+  padding: 14px 16px;
+}
+th,
+td {
+  padding: 10px 14px;
+}
+.record-link,
+.number,
+.document-date,
+td:has(time) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+td {
+  word-break: normal;
+}
+.ledger-head,
+.result-line,
+.change-log,
+.period-facts {
+  background: white;
+  border: 1px solid var(--border);
+  margin: 10px 0 14px;
+}
+.facts,
+.period-facts,
+.money-strip,
+.result-line,
+.view-tabs,
+.application-filters,
+.correction-tools,
+.match-option {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.facts {
+  gap: 8px 22px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  color: var(--muted);
+}
+.facts b {
+  color: #1d2737;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.money-strip,
+.period-facts {
+  gap: 0;
+}
+.money-strip .metric,
+.period-facts .metric {
+  flex: 1 1 max-content;
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--border);
+  box-shadow: none;
+  padding: 12px 16px;
+  min-height: 0;
+  gap: 3px;
+}
+.money-strip .metric {
+  align-self: stretch;
+}
+.money-strip .metric strong {
+  font-size: clamp(20px, 1.65vw, 26px);
+}
+.money-strip .metric:last-child,
+.period-facts .metric:last-child {
+  border-right: 0;
+}
+.period-facts .metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.period-facts .metric strong {
+  font-size: 18px;
+}
+.period-facts .metric small {
+  flex-basis: 100%;
+}
+.metrics.period-strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  margin-bottom: 10px;
+}
+.view-tabs {
+  flex-wrap: nowrap;
+  overflow: auto;
+  gap: 22px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 9px 9px 0 0;
+  padding: 0 15px;
+  margin-top: 12px;
+}
+.view-tabs button {
+  padding: 12px 1px 10px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  white-space: nowrap;
+  outline-offset: -4px;
+}
+.view-tabs [aria-selected='true'] {
+  border-color: var(--blue);
+  color: var(--blue);
+  font-weight: 650;
+}
+[data-pane] {
+  min-width: 0;
+}
+[data-pane] > .cash-section:first-child,
+#cash-order-funds > .cash-section,
+[data-pane] > .document-section:first-child {
+  margin-top: 0;
+}
+[data-pane] > .panel:first-child,
+[data-pane] > div:first-child > .panel,
+#cash-order-funds .panel {
+  border-radius: 0 0 9px 9px;
+  border-top: 0;
+}
+.view-tabs + .filters {
+  background: white;
+  border: 1px solid var(--border);
+  border-top: 0;
+  padding: 12px 16px;
+}
+.dashboard-filters:not(:has([data-pane]:not([hidden]))) {
+  display: none;
+}
+.order-actions {
+  margin: 8px 0;
+  gap: 6px;
+}
+.order-actions .button,
+.correction-tools .button {
+  min-height: 34px;
+  padding: 5px 9px;
+}
+.order-heading {
+  margin: 0;
+}
+.order-heading .object-label {
+  margin: 0;
+}
+.order-heading h1 {
+  font-size: 26px;
+}
+.order-heading + .correction-tools:not(:has(details)) {
+  margin-top: -26px;
+}
+.order-heading + .correction-tools:not(:has(details)) .button {
+  min-height: 26px;
+  padding-block: 1px;
+}
+.order-actions {
+  padding-block: 4px;
+}
+.order-identity {
+  margin-top: 4px;
+}
+.correction-tools {
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+.correction-tools .change-log {
+  margin: 0;
+}
+.change-log {
+  border-radius: 7px;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+}
+.change-log summary,
+summary,
+.toolbox summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.change-log[open] {
+  flex-basis: 100%;
+}
+.change-log[open] summary {
+  margin-bottom: 10px;
+}
+.result-line {
+  justify-content: space-between;
+  padding: 14px 18px;
+  gap: 8px;
+}
+.result-line > div {
+  min-width: 0;
+}
+.result-number {
+  font-size: 32px;
+  color: var(--blue);
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+.issue-summary {
+  flex: 1 0 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: #885415;
+}
+.single-receipt {
+  padding: 10px 0;
+  margin: 6px 0;
+  min-width: 0;
+  border: 0;
+  border-block: 1px solid var(--border);
+}
+.single-receipt .d2-reference {
+  margin-block: 9px;
+}
+.edit-portion,
+.match-option {
+  min-width: 0;
+  padding: 12px;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.edit-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin-block: 8px;
+}
+.match-option input {
+  width: auto;
+}
+.match-option:has(input:checked) {
+  border-color: var(--blue);
+  background: var(--blue-wash);
+}
+.toolbox {
+  position: relative;
+}
+.toolbox div {
+  display: grid;
+  gap: 6px;
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 6;
+  width: 190px;
+  padding: 12px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #12203822;
+}
+.toolbox a {
+  text-align: center;
+}
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 10px 0;
+  z-index: 2;
+  border-top: 1px solid var(--border);
+}
+.form-grid {
+  gap: 10px 16px;
+}
+.notice:not(:empty) {
+  pointer-events: none;
+  position: fixed;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #193a38;
+  color: white;
+  border-radius: 7px;
+  padding: 12px 16px;
+  max-width: min(480px, 90vw);
+  z-index: 9;
+  font-size: 14px;
+}
+@media (min-width: 1050px) {
+  #app {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+  main {
+    padding-inline: 26px;
+  }
+}
+@media (max-width: 740px) {
+  .order-heading + .correction-tools:not(:has(details)) {
+    margin-top: 0;
+  }
+  .facts {
+    gap: 6px 12px;
+  }
+  .money-strip .metric {
+    flex-basis: 45%;
+  }
+  .panel-heading,
+  .page-heading,
+  .application-filters {
+    flex-wrap: wrap;
+  }
+  .view-tabs {
+    gap: 16px;
+  }
+  .toolbox div {
+    right: -60px;
+  }
+  .edit-target {
+    grid-template-columns: 1fr;
+  }
+  .filters .application-filters {
+    width: 100%;
+  }
+  .record-link {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .result-number {
+    font-size: 26px;
+  }
+}
+
+/* Currency switches make the rate editable again for foreign payments. */
+label:has(> input[name="rate"][readonly]) .required-marker {
+  display: none;
+}
+.facts > span, .workbench-tasks .button {
+  white-space: nowrap;
+}
+.workbench-tasks .panel-heading > label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+.workbench-tasks .panel-heading select {
+  min-width: 90px;
+}
+
+.filters label:has(input[type="search"]) {
+  flex: 1 1 250px;
+  max-width: 420px;
+  min-width: 0;
+}
+.filters label > input[type="search"] {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .facts > span {
+    white-space: normal;
+  }
+}

@@ -5,19 +5,19 @@ const { test, expect } = require('@playwright/test');
 const btn = (page,name) => page.getByRole('button',{name,exact:true});
 const nav = (page,name) => page.getByRole('navigation').getByRole('link',{name,exact:true});
 const role = async (page,name) => page.getByLabel('当前身份').selectOption({label:name});
-async function reset(page){await page.goto('/'); await role(page,'老板'); await btn(page,'重置演示').click();}
+async function reset(page){await page.goto('/'); await role(page,'老板'); if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();}
 async function customer(page){
-  await nav(page,'客户管理').click(); await btn(page,'新建客户').click();
-  await page.getByLabel('客户名称',{exact:true}).fill('演示客户A');
-  await page.getByLabel('客户代码',{exact:true}).fill('DEMO-C001');
-  await page.getByLabel('客户类型',{exact:true}).selectOption({label:'客户'});
+  await nav(page,'客户管理').click(); await btn(page,'新建往来单位').click();
+  await page.getByLabel('单位名称',{exact:true}).fill('演示客户A');
+  await page.getByLabel('单位代码',{exact:true}).fill('DEMO-C001');
+  await page.getByRole('dialog').getByLabel('往来类型',{exact:true}).selectOption({label:'客户'});
   await btn(page,'保存').click();
   await expect(page.getByText('演示客户A',{exact:true})).toBeVisible();
 }
 async function sale(page,number){
   await nav(page,'销售管理').click(); await btn(page,'新建销售订单').click();
   await page.getByLabel('客户',{exact:true}).selectOption({label:'演示客户A'});
-  await page.getByLabel('合同编号',{exact:true}).fill(number);
+  await page.getByLabel('订单号',{exact:true}).fill(number);
   await page.getByLabel('合同金额',{exact:true}).fill('100000');
   await page.getByLabel('币种',{exact:true}).selectOption({label:'CNY'});
   await page.getByLabel('合同附件',{exact:true}).setInputFiles({name:'demo-contract.txt',mimeType:'text/plain',buffer:Buffer.from('Synthetic demo only')});
@@ -27,6 +27,7 @@ async function sale(page,number){
 async function amounts(page,amount){
   await nav(page,'财务看板').click();
   for (const [id,value] of [['effective-contract-amount',amount],['actual-receipts',0],['actual-payments',0]]){
+    await page.getByRole('tab', { name: id === 'effective-contract-amount' ? '当前往来' : '期间收支' }).click();
     const el=page.getByTestId(id); await expect(el).toBeVisible();
     await expect.poll(async()=>Number((await el.innerText()).replace(/[¥￥,\s]/g,''))).toBe(value);
   }
@@ -56,6 +57,6 @@ test('rejection reason visible, contract not effective, explicit reset',async({p
   await expect(row).toHaveCount(0); await amounts(page,0);
   await role(page,'员工A'); await nav(page,'工作台').click();
   await expect(page.getByTestId('sales-row-DEMO-S002')).toContainText('请补充合同依据');
-  await role(page,'老板'); await btn(page,'重置演示').click(); await nav(page,'销售管理').click();
+  await role(page,'老板'); if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click(); await nav(page,'销售管理').click();
   await expect(page.getByTestId('sales-row-DEMO-S002')).toHaveCount(0); await amounts(page,0);
 });

@@ -45,7 +45,7 @@ const moneyContext = new WeakMap();
 function compareMoney(form, previous, rows = []) {
   const { currency, rate, amount } = previous;
   const oldRows = rows.filter((row) => row.amount !== '').map((row) =>
-    `调整 ${currency} ${row.amount}（${row.reason || '未填原因'}）`);
+    `调整 ${currency} ${row.amount} · ${row.reason || '未填原因'}`);
   const summary = [`原金额 ${currency} ${amount || '待定'}`, `汇率 ${rate || '未填'}`, ...oldRows].join('，');
   const state = moneyContext.get(form);
   state.comparisons = [...new Set([...(previous.comparisons ?? []), summary])];
@@ -148,7 +148,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       const result = session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id);
       if (result.currencyReviewRequired) showCurrencyReview(form, true);
       moneyContext.get(form).amount = result.sourceAmount;
-      preview.innerHTML = '<p class="muted">本次应收预览（未保存）</p>' + receivablePreview(result);
+      preview.innerHTML = '<p class="muted">应收预览</p>' + receivablePreview(result);
       form.dataset.sourceToken = result.sourceToken;
       if (complete.length !== input.adjustments.length) {
         preview.insertAdjacentHTML('beforeend', '<p class="muted document-section">补齐调整金额及原因后计入预览。</p>');
@@ -170,7 +170,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         currency: shipment.currency, rate: shipment.rate, invoiceNumber: shipment.invoiceNumber,
       });
     }
-    const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇';
+    const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇单';
     const locked = Boolean(id || saleId || shipmentId);
     openDialog(title, receivableForm(context, doc, locked), {
       draftSelector: (form) => !locked && form.elements.saleId,
@@ -278,7 +278,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       },
       'open-confirm-receivable'(button) {
         const doc = session.getReceivable(button.dataset.id);
-        if (doc.confirmable) openDialog('核对结汇', confirmReceivableForm(doc));
+        if (doc.confirmable) openDialog('核对结汇单', confirmReceivableForm(doc));
       },
     },
 
@@ -305,8 +305,9 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
 
       const context = shippingContext(session);
       if (target.name === 'sourceType') {
-        announceContext(form, target.value === 'shipment' ? '应收按选中的有效出运计算，请核对批次。'
-          : '应收按销售合同计算，此来源不计入单独勾选的出运批次。');
+        const choices=form.querySelectorAll('[name="shipmentIds"]:enabled');
+        if (target.value==='shipment' && choices.length===1) choices[0].checked=true;
+        form.querySelector('[data-shipping-context]').hidden = true;
       }
       form.querySelector('[data-shipment-picker]').hidden = form.elements.sourceType.value !== 'shipment';
       form.querySelector('[data-shipment-error]').hidden = true;
@@ -361,11 +362,11 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         }
         if (id) session.updateReceivable(id, input);
         const saved = id || session.createReceivable(input);
-        finish('结汇草稿已保存，等待老板确认。', 'receivables/' + saved);
+        finish('结汇单草稿已保存。', 'receivables/' + saved);
       },
       'confirm-receivable'(form) {
         session.confirmReceivable(form.dataset.id, { expectedVersion: Number(form.dataset.version) });
-        finish('结汇已确认，应收汇总已更新。');
+        finish('已确认应收。');
       },
     },
   };

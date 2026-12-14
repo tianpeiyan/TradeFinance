@@ -45,6 +45,7 @@ function makeSale(s, customerId, number, amount) {
 
 async function openRecord(page, module, number) {
   await nav(page, module).click();
+  if (number.startsWith('B1-CASH-APP-')) await page.getByRole('tab', { name: '付款申请', exact: true }).click();
   await main(page).getByRole('link', { name: number, exact: true }).click();
 }
 
@@ -82,11 +83,11 @@ test('B1 UI 1: unknown receipt to claim and formal collection, with another cust
     await nav(page, '收款管理').click();
     await button(page, '登记收款').click();
     const form = modal(page);
-    await field(form, '水单编号').fill(receipt);
+    await field(form, '收款单号').fill(receipt);
     await field(form, '付款人名称').fill(payer);
     await field(form, '未确认原因').fill('等待核对原始汇款资料');
-    await field(form, '到账金额').fill('2000');
-    await field(form, '实际到账日期').fill(cny.date);
+    await field(form, '收款金额').fill('2000');
+    await field(form, '收款日期').fill(cny.date);
     await button(form, '保存收款').click();
     await expect(form).toBeHidden();
     await nav(page, '财务看板').click();
@@ -96,14 +97,14 @@ test('B1 UI 1: unknown receipt to claim and formal collection, with another cust
     await expect(main(page)).toContainText('待认领');
   });
   await test.step('暂定订单不能完成正式核销', async () => {
-    await button(main(page), '分配订单').click();
+    await button(main(page), '关联订单').click();
     await field(modal(page), '销售订单').selectOption({ label: saleNumber });
     await field(modal(page), '分配金额').fill('1000');
     await button(modal(page), '确认分配').click();
     await expect(modal(page)).toBeHidden();
     await openRecord(page, '结汇管理', orders[0][2]);
     await amount(main(page), 'cash-formal-receipts', 0);
-    await button(main(page), '核对归集').click();
+    await button(main(page), '核销收款').click();
     const candidate = row(modal(page), receipt);
     await expect(candidate.getByRole('checkbox', { name: '选择该款项' })).toBeDisabled();
     await expect(candidate).toContainText(/认领/);
@@ -117,21 +118,20 @@ test('B1 UI 1: unknown receipt to claim and formal collection, with another cust
     await field(modal(page), '认领依据').fill(basis);
     await button(modal(page), '确认认领').click();
     await expect(modal(page)).toBeHidden();
-    await button(main(page), '分配订单').click();
+    await button(main(page), '关联订单').click();
     await expect(field(modal(page), '销售订单').locator('option')).toHaveText(['请选择销售订单', saleNumber]);
     await closeDialog(page);
     await openRecord(page, '结汇管理', orders[1][2]);
-    await button(main(page), '核对归集').click();
-    await expect(modal(page)).toContainText('没有同订单待归集资金');
-    await expect(row(modal(page), receipt)).toHaveCount(0);
-    await closeDialog(page);
+    await expect(button(main(page), '核销收款')).toHaveCount(0);
+    await expect(button(main(page), '关联已有收款')).toHaveCount(0);
+    await expect(row(main(page), receipt)).toHaveCount(0);
     await amount(main(page), 'cash-formal-receipts', 0);
     await openRecord(page, '结汇管理', orders[0][2]);
-    await button(main(page), '核对归集').click();
+    await button(main(page), '核销收款').click();
     const candidate = row(modal(page), receipt);
     await candidate.getByRole('checkbox', { name: '选择该款项' }).check();
-    await field(candidate, '归集金额').fill('1000');
-    await button(modal(page), '确认归集').click();
+    await field(candidate, '核销金额').fill('1000');
+    await button(modal(page), '确认核销').click();
     await expect(modal(page)).toBeHidden();
     await amount(main(page), 'cash-formal-receipts', 1000);
     await photograph(page, testInfo, '02-after-collection');
@@ -150,25 +150,26 @@ test('B1 UI 1: unknown receipt to claim and formal collection, with another cust
 
 async function enterPayment(page, number) {
   await nav(page, '付款管理').click();
-  await button(page, '补录实际付款').click();
+  await button(page, '登记付款').click();
   const form = modal(page);
-  await field(form, '付款流水号').fill(number);
-  await field(form, '银行外部参考号').fill(bankReference);
+  await field(form, '付款单号').fill(number);
+  await form.getByText('银行信息与凭证', { exact: true }).click();
+  await field(form, '银行流水号').fill(bankReference);
   await field(form, '收款方').selectOption({ label: supplier });
-  await field(form, '实付金额').fill('5000');
-  await field(form, '实际付款日期').fill(cny.date);
+  await field(form, '付款金额').fill('5000');
+  await field(form, '付款日期').fill(cny.date);
   await field(form, '手续费').fill('20');
   await field(form, '付款账户').fill(bankAccount);
   await field(form, '补录说明').fill('合成付款发生在审批前');
-  await field(form, '凭证附件').setInputFiles(proof);
-  await button(form, '保存实付').click();
+  await field(form, '付款凭证').setInputFiles(proof);
+  await button(form, '保存付款').click();
 }
 
 async function application(page, number, value) {
   await openRecord(page, '采购管理', purchase);
   await button(page, '申请付款').click();
-  await field(modal(page), '付款申请编号').fill(number);
-  await field(modal(page), '付款用途').fill('补齐已发生货款手续');
+  await field(modal(page), '申请单号').fill(number);
+  await field(modal(page), '用途').fill('补齐已发生货款手续');
   await field(modal(page), '申请金额').fill(String(value));
   await button(modal(page), '提交审批').click();
   await expect(modal(page)).toBeHidden();
@@ -197,7 +198,7 @@ test('B1 UI 2: one bank payment split into two later applications without record
     await expect(modal(page)).toBeHidden();
     await openRecord(page, '付款管理', record);
     await button(main(page), '补充关联').click();
-    await field(modal(page), '付款性质').selectOption({ label: '货款' });
+    await field(modal(page), '付款类型').selectOption({ label: '货款' });
     await field(modal(page), '销售订单').selectOption({ label: saleNumber });
     await field(modal(page), '分配金额').fill('5000');
     await field(modal(page), '关联说明').fill('先全部归入合成订单，之后补齐申请');
@@ -227,11 +228,12 @@ test('B1 UI 2: one bank payment split into two later applications without record
   await test.step('两张申请未付为零，原始费和凭证可追溯，重复登记被拦截', async () => {
     for (const [number, value] of [[first, 3000], [second, 2000]]) {
       await openRecord(page, '付款管理', number);
-      await expect(main(page)).toContainText(/(?:批准待付|待付金额|未付金额)\s*[¥￥]?\s*0\.00/);
+      await expect(main(page)).toContainText(/申请待付\s*[¥￥]?\s*0\.00/);
       await expect(main(page)).toContainText(new RegExp(value.toLocaleString('en-US') + '\\.00'));
     }
     await photograph(page, testInfo, '06-application-with-original-payment');
     await main(page).getByRole('link', { name: record, exact: true }).click();
+    await main(page).getByText('银行信息与凭证', { exact: true }).click();
     await expect(main(page)).toContainText(bankAccount);
     await expect(main(page)).toContainText('20.00');
     const download = page.waitForEvent('download');
@@ -242,17 +244,18 @@ test('B1 UI 2: one bank payment split into two later applications without record
     await expect(main(page).getByRole('heading', { name: '付款申请详情', exact: true })).toBeVisible();
     await enterPayment(page, 'B1-CASH-DUPLICATE-ATTEMPT');
     await expect(modal(page)).toBeVisible();
-    await expect(modal(page)).toContainText('同账户、银行参考号及付款事实均一致');
-    const reuse = modal(page).getByRole('link', { name: '查看并复用实付 ' + record, exact: true });
+    await expect(modal(page)).toContainText('同账户、银行流水号及付款事实均一致');
+    const reuse = modal(page).getByRole('link', { name: '查看并复用付款单 ' + record, exact: true });
     await expect(reuse).toBeVisible();
     await photograph(page, testInfo, '07-duplicate-bank-fact-blocked');
     await reuse.click();
     await expect(modal(page)).toBeHidden();
-    await expect(main(page).getByRole('heading', { name: '实际付款详情', exact: true })).toBeVisible();
+    await expect(main(page).getByRole('heading', { name: '付款单详情', exact: true })).toBeVisible();
     await nav(page, '财务看板').click();
     await amount(main(page), 'cash-payments', 5000);
     await amount(main(page), 'cash-balance', -5020);
     await openRecord(page, '销售管理', saleNumber);
+  await page.locator('summary').filter({ hasText: '收支与余额' }).click();
     await amount(main(page), 'cash-payments', 5000);
   });
 });

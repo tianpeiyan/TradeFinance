@@ -15,17 +15,18 @@ test('S1-03/07: a reviewed payment exception requires every candidate and surviv
   const dialog = page.getByRole('dialog');
   const main = page.getByRole('main');
   const field = (name) => dialog.getByLabel(name, { exact: true });
-  const submit = () => dialog.getByRole('button', { name: '保存实付', exact: true }).click();
+  const submit = () => dialog.getByRole('button', { name: '保存付款', exact: true }).click();
   await page.getByRole('button', { name: '演示数据' }).click();
   await field('演示备份文件').setInputFiles({ name: 's1-review.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(await s.exportDemoState())) });
   await dialog.getByRole('button', { name: '导入并替换' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('navigation').getByRole('link', { name: '付款管理' }).click();
-  await main.getByRole('button', { name: '补录实际付款' }).click();
+  await main.getByRole('button', { name: '登记付款' }).click();
   await field('收款方').selectOption({ label: '合成核对供应商' });
-  for (const [name, value] of [['付款流水号', 'PAY-S1-03'], ['付款账户', '０００１００２４'],
-    ['银行外部参考号', 'bank-s1-pay'], ['实付金额', '2500'], ['实际付款日期', date], ['补录说明', '第三张合成回单']]) {
+  await dialog.getByText('银行信息与凭证', { exact: true }).click();
+  for (const [name, value] of [['付款单号', 'PAY-S1-03'], ['付款账户', '０００１００２４'],
+    ['银行流水号', 'bank-s1-pay'], ['付款金额', '2500'], ['付款日期', date], ['补录说明', '第三张合成回单']]) {
     await field(name).fill(value);
   }
   await submit();
@@ -46,6 +47,7 @@ test('S1-03/07: a reviewed payment exception requires every candidate and surviv
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('demo-save-status')).toHaveText('已保存');
   await page.reload();
+  await main.getByText('银行信息与凭证', { exact: true }).click();
   await expect(main).toContainText(reason);
   for (const number of ['PAY-S1-01', 'PAY-S1-02']) await expect(main.getByRole('link', { name: number })).toBeVisible();
   await page.getByRole('navigation').getByRole('link', { name: '财务看板' }).click();

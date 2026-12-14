@@ -1,0 +1,216 @@
+✔ B1-10: delivery coverage stales only its order, preserves saved results, and clears by actual source (30.210454ms)
+✔ B1-11: whole-sale coverage survives later delivery and other orders do not stale it (4.448977ms)
+✔ B1 R1: manual import reveals legacy delivery pending review and preserves both settlement histories (40.781101ms)
+✔ B1 R1: startup recovery reveals legacy delivery pending review and preserves both settlement histories (18.939297ms)
+✔ B1-05: 5,000 assigned completely to an order can later pay two approved applications (37.313139ms)
+✔ B1-06: two later applications can split the same completely paid purchase (2.203938ms)
+✔ B1-07: formal collection blocks splitting, and invalid multi-row plans roll back atomically (30.286419ms)
+✔ B1-07: foreign-currency split preserves uneven rounded cent ranges and the original remainder (2.580017ms)
+✔ B1-08: both entry points identify one bank fact and allow reuse rather than paying again (4.002911ms)
+✖ B1-09: account scope, incomplete or conflicting bank facts, reviewed overrides, and retry identities (1.853797ms)
+✔ B1-12: application principal and original fee, account and credential are separately traceable (1.696679ms)
+✔ B1-01: unidentified bank cash can be recorded and allocated provisionally, but cannot settle any receivable (28.029622ms)
+✔ B1-02: an owner-claimed receipt keeps the original payer, covers 700 and 300 across the same customer and rejects customer B (16.963476ms)
+✔ B1-03: sale customer changes respect draft and confirmed receivables, unidentified allocated cash and shipments (5.753041ms)
+✔ B1-04: renaming the same customer preserves its ID, confirmed receivable and original receipt history (1.520732ms)
+✔ B1-14: a conflicting provisional allocation must be reversed with a reason before claiming the customer (2.169845ms)
+✔ B1-15: restore reversed customer A history after the surviving draft sale moves to customer B (8.016417ms)
+✔ B1-13: a claimed water slip, reversal history, attachment bytes and settlement remain usable after import (30.751474ms)
+✔ B1-16: manual and automatic recovery accept legal old identities and retain original invalid backups (21.326002ms)
+✔ B2 C13: a customer adjustment invalidates the same-order preview and preserves a different order (20.328451ms)
+✔ B2 C14: employee operations are scoped, with runtime identity and no partial writes on rejection (5.662534ms)
+✔ B2 C11 and C14: a signed reversal retains the original adjustment, proof, and link (4.441646ms)
+✔ B2 C08: effective FX balance rounds the adjusted principal once at the confirmation rate (0.918571ms)
+✔ B2 C01-C02: correct an unreferenced shipment in place, then void without deleting history or counting it again (14.995195ms)
+✔ B2 C03/C15: changing a draft source invalidates confirmation until the original draft is reviewed again, including after recovery (3.168598ms)
+✔ B2 C04: voided source cannot be confirmed; the same draft can explicitly switch to a valid replacement (0.723906ms)
+✔ B2 C05/C05b: only actual confirmed shipment references freeze key fields; whole-sale coverage alone does not (4.650982ms)
+✔ B2 C06/C07/C13: after a 900 receipt, 100 allowance and 50 surcharge affect receivable, never cash twice or prior settlement (11.467454ms)
+✔ B2 C08: FX allowance changes effective original-currency debt, not the historical cash conversion (3.772943ms)
+✔ B2 C09/C10: over-narrow adjustment rejects atomically; revoke collection, adjust, re-collect, keep remaining customer money (6.032414ms)
+✔ B2 C11/C12: valid zero, invalid negative and zero adjustments, duplicate requests and same-source protection (1.401352ms)
+✔ B2 C15: draft review, immutable attachments, corrections and cash history survive import and startup (47.787008ms)
+✔ B2 C16: illegal archives preserve the current session and the original unreadable local backup (13.419369ms)
+✔ B2 C13/C15: moving an unreferenced shipment preserves the prior order settlement source after recovery (3.225535ms)
+✔ D4-D5: B/C receipt allocation and two distinct reversals preserve the single cash fact (20.557488ms)
+✔ D4-D5: batch confirmation and allocation-with-confirmation are atomic and validate current balances (6.871525ms)
+✔ D4-D5: ambiguous suggestions stay unselected; partial receipts, excess cash and currency mismatch remain visible (5.676706ms)
+✔ D4-D5: FX balances use original currency; CNY costs can belong to a USD receivable without paying it (7.657325ms)
+✔ D4-D5: existing multi-line payments expose unique actual shares; formal reversal never reopens paid approval (5.993936ms)
+✔ D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash (5.550875ms)
+✔ D4-D5: exceptional allocation validates approval, matching lines, limits and identity without discarding facts (6.806275ms)
+✔ D4-D5: A settles at 35000; later paid after-sales makes only a new version 33000 (11.414323ms)
+✔ D4-D5: source revisions are order-specific; stale saves fail and returned history cannot be rewritten (3.688024ms)
+✔ D4-D5: settlement defaults to all assigned amounts; explicit uncollected inclusion and signed adjustments leave cash alone (9.491572ms)
+✔ D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds (6.023781ms)
+✔ D4-D5: approved after-sales payable becomes actual direct cost only as each payment happens (2.346473ms)
+✔ D4-D5: tiny FX shares conserve each cash cent through allocation, collection and reversal (1.381793ms)
+✔ D4-D5: company cash uses actual dates and separates fees; order totals stay lifecycle based (0.955266ms)
+✔ D4-D5: employee roles cannot read sensitive funds or perform owner-only finance operations (2.689442ms)
+✔ D4-D5: reset clears cash, assignments, formal links, taxes and settlement history together (1.24166ms)
+✔ 31 independent correction service 1800 (55.636614ms)
+✔ 31 independent correction tail 67000 (16.165478ms)
+✔ 31 independent correction service null (17.475552ms)
+✔ 31 independent correction tax 4500 (16.221442ms)
+✔ 31 independent correction tax null (24.154013ms)
+✔ 31 independent correction service 2300 (16.364959ms)
+✔ 31 contracts, stale sources, reassign and atomic multi-split (29.373977ms)
+✔ 31 d55cf76 s2 (35.1472ms)
+✔ 31 d55cf76 b2 (17.321517ms)
+✔ 31 metadata-only correction preserves IDs, original timestamps and converted slices (17.858281ms)
+✔ 31 no revision, allocation, cash or mutation on preview; void a collected receipt and reject double void (20.615797ms)
+✔ 31 guards: corrected wire cannot occupy another bank transaction; employees cannot view or change funds (7.995116ms)
+✔ D6: complete A history survives JSON recovery and can continue with new IDs and settlement versions (146.864941ms)
+✔ D6: invalid archive envelopes and unsupported versions reject atomically; valid imports replace rather than append (140.049641ms)
+✔ D6: all seven teaching checkpoints have independent fixed amounts and repeated loading never adds transactions (69.839029ms)
+✔ D6: real attachment bytes survive JSON recovery in ordinary documents, cash records and nested settlement adjustments (5.235398ms)
+✔ D6: fragmented foreign-currency allocation and reversal ranges survive recovery without losing or creating a cent (10.116197ms)
+✔ D6: exports, replacement and teaching loads require the owner; reset clears current data and leaves a prior backup usable (13.800227ms)
+✔ D3.1: an unapproved sale can support a purchase draft with visible current source status (5.676967ms)
+✔ D3.1: ordinary purchase approval rejects a draft sale without changing records or money (2.082803ms)
+✔ D3.1: ordinary purchase approval rejects a pending sale without changing records or money (0.87848ms)
+✔ D3.1: ordinary purchase approval rejects a rejected sale without changing records or money (4.373793ms)
+✔ D3.1: the same pending purchase can be approved normally after its sale is approved (1.08323ms)
+✔ D3.1: an exception requires owner authority, an explicit choice and a nonblank reason (1.278135ms)
+✔ D3.1: advance approval preserves its reason, actor, time and original sale status after later changes (2.144076ms)
+✔ D3.1: advance procurement and payment approval do not create cash; only the actual payment does (5.599078ms)
+✔ D3.1: rejection can be corrected and resubmitted on the same sale and purchase while preserving history (1.168199ms)
+✔ D2: two approved purchases, shared payment, partial allocation, exact balances and no double count (13.220498ms)
+✔ D2: direct and indirect expenses, rejected payment, single-line auto allocation and role boundary (1.531198ms)
+✔ D2: original-currency purchase balance and actual CNY rate are independent (5.051519ms)
+✔ S1-03/07: same receipt cannot duplicate cash, order allocations or collections after a format change (54.922722ms)
+✔ S1-03: preserve leading zeros, punctuation and internal reference spaces, keep receipt and payment directions separate (7.413135ms)
+✔ S1-03: moving a bank receipt to another order is a conflict even without a submission ID (15.99596ms)
+✖ S1-03/04: equal dates and amounts do not identify a bank transaction or require extra confirmation (0.998733ms)
+✔ S1-04: a full-width internal tax number cannot turn 6,000 into 12,000 or a saved 35,000 into 41,000 (75.716659ms)
+✔ S1-04/07: same submission is idempotent, different bank references permit two genuine 6,000 credits (27.547798ms)
+✔ S1-03/04: one complete incoming bank identity cannot be used in both receipt and tax ledgers in either order (12.886251ms)
+✖ S1-03/07: normalized payment matches block both entry points, audited B1 exceptions remain recoverable (1.460331ms)
+✖ S1-07: historical cash without bank identifiers remains counted and permits independent new registrations (2.09345ms)
+✔ S1-07: normalized collisions reject import atomically and preserve the exact unreadable local backup (46.103039ms)
+✔ S1-07: all seven teaching stages retain cash, settlement history and original credentials through import and startup (57.207853ms)
+✔ S1-03/04/07: a retry cannot replace evidence with different bytes under identical metadata (11.518206ms)
+✔ S1-03/07: an old exceptional payment can be retried without inventing a new bank reference (2.625896ms)
+✔ S1-03/05: retries cannot divert the same approved payment from B to A (27.228199ms)
+✖ S1-03/07: an unknown payee and an internal number are not external bank identities (2.11312ms)
+✔ S1-05/07: pay only B and reject contradictory links through creation, allocation, linking and split (48.362239ms)
+✔ S1-06/07: changing sale preserves purchase units, currency changes require current explicit review (8.406829ms)
+✔ S1-01: changing shipment currency requires explicit principal, rate and review even for a legitimate rate of 1 (18.846918ms)
+✔ S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, with CNY 71,280 and no cash (27.425869ms)
+✔ S1-01: closing without saving does not bypass review on the first reference to a corrected shipment (2.725587ms)
+✔ S1-02: saved receivables reject both same-customer and cross-customer order movement and retain the attachment (3.409372ms)
+✔ S2-01/12: a supplement leaves 600 authorized, 0 owed, 400 over the contract and 10400 actually paid (54.701428ms)
+✔ S2-02: a 1000 contract and matching 1000 authorization remain separate and never create cash or a second debt (1.161148ms)
+✔ S2-01/02: foreign payment, approval and contract use separate rates and distinct line balances (6.519032ms)
+✔ S2-03/12: mixed order and company payment follows active portions through reversal and reallocation (9.298099ms)
+✔ S2-04/05: 20200 USD less 6000 leaves 14200. Only same-order, same-currency confirmed receipts can clear it (9.697204ms)
+✔ S2-06: two possible targets count once per share, with pending claims, missing dates, FX cost and overcollection isolated (3.506119ms)
+✔ S2-07/08/09/12: only explicitly included slices reduce exclusions. Later receipts and reversals leave historical disclosures intact (12.000541ms)
+✔ S2-09/12: no included dates without funding and no inferred historic reminders or extraction time (1.312668ms)
+✔ S2-01/12: a legacy snapshot missing the supplement stays untouched but requires a fresh extraction (4.772536ms)
+✔ S2-10/12: purchasing defaults are independent of sales and employee access remains scoped (1.504999ms)
+✔ S3-01/02: a first supplier becomes available immediately, without resetting the purchase agreement (13.22168ms)
+✔ S3-03/04: propose only a common, nonempty invoice, keep an explicit invoice through confirmation and import (7.49595ms)
+✔ S3-05: 1200 allocated against 1000 leaves 200 in the same share, including retry and restart (7.608891ms)
+✔ S3-06: two independent rows, then shared receivable and shared allocation, always exclude self (0.448139ms)
+✔ S3-06: prior allocation and collection count once, invalid rows leave no receipt, collection or revision (5.64653ms)
+✔ S3-06: suggestions confer no right to collect against an unrelated, draft or foreign-currency target (2.439514ms)
+✔ S3-07: different accounts may share a bank reference, never an identity or duplicate payment (13.903522ms)
+✔ S3-07: recover historic reference-only sources by stable ID, leave the original settlement snapshot untouched (15.793695ms)
+✔ S3-08/09: 10400 less 9500 is informational. New notes, receipts, zero and negative differences cannot revise history (13.089049ms)
+✔ D1: role separation, pending → approved, shared state, financial amount only after approval (5.101204ms)
+✔ D1: rejection stays visible to submitter; rejected contract is not effective; reset clears session (1.023269ms)
+✔ 31 B1-13: a pending payer is a lead, never recognized order income before claim (27.75744ms)
+✔ 31 D4-D5: the extra 25 affects new full-order previews, without copying a prior adjustment (2.686768ms)
+✔ 31 S1: one assigned receipt for 2500 with 2000 collected stays one receipt in both scopes (6.598621ms)
+✔ 31 D4-D5: 400 uncollected is included once and assigned expenses need no second allocation (7.752128ms)
+✔ 31 S2/S3: keep both historical scopes and tax notes apart from the current full-order result (26.382398ms)
+✔ D3: split shipment, independent receivable drafts, signed adjustments, confirmation and duplicate-source protection (6.377507ms)
+✔ D3: direct sales source, no shipment prerequisite, no implicit receipt, prevent overlapping sources (1.059405ms)
+✔ D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance (2.386985ms)
+✔ U1 F01: record 1200 and allocate 1200 while collecting only 1000 in one submission (13.740796ms)
+✔ U1 F01: one receipt can have two same-customer order shares, including a prepayment (0.867714ms)
+✔ U1 F01: unknown cash can be saved and later claimed, allocated and collected without creating another receipt (0.835846ms)
+✔ U1 F01: combined receipt rejects invalid second rows atomically; a deliberate cash-only retry remains possible (7.019179ms)
+✔ U1 F01: known exceptional payment and purchase attribution are one cash fact; invalid later rows leave nothing (3.991273ms)
+ℹ tests 135
+ℹ suites 0
+ℹ pass 130
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 851.654943
+
+✖ failing tests:
+
+test at acceptance/integration/b1-payments.test.mjs:239:1
+✖ B1-09: account scope, incomplete or conflicting bank facts, reviewed overrides, and retry identities (1.853797ms)
+  Error: 请核对已有实付并复用其关联。确认为不同真实交易时，需填写核实依据。登记号 B1-BOOK-A · 银行参考号 B1-REF-SHARED（疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致）
+      at checkPaymentIdentity (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/payment-identity.mjs:72:17)
+      at recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/actual-payments.mjs:186:49)
+      at Object.recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/demo-session.mjs:306:22)
+      at TestContext.<anonymous> (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/acceptance/integration/b1-payments.test.mjs:251:15)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    paymentMatches: [ { id: 'actual-5', number: 'B1-BOOK-A', bankReference: 'B1-REF-SHARED', explanation: '疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致' } ]
+  }
+
+test at acceptance/integration/s1-cash.test.mjs:136:1
+✖ S1-03/04: equal dates and amounts do not identify a bank transaction or require extra confirmation (0.998733ms)
+  Error: 银行标识不完整，疑似重复到账。请逐项核对已有记录，确认为不同交易后填写核实依据。
+      at conflict (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/income-identity.mjs:30:23)
+      at checkIncomeIdentity (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/income-identity.mjs:75:5)
+      at createReceipt (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/cash-ledger.mjs:105:49)
+      at Object.createReceipt (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/demo-session.mjs:306:22)
+      at TestContext.<anonymous> (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/acceptance/integration/s1-cash.test.mjs:141:20)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12) {
+    incomeMatches: [ { id: 'receipt-6', number: 'S1-IN', date: '2026-06-20', currency: 'CNY', amount: 500, account: '6222 0000 1111 2222', bankReference: undefined, saleId: undefined } ],
+    allowReview: true
+  }
+
+test at acceptance/integration/s1-cash.test.mjs:221:1
+✖ S1-03/07: normalized payment matches block both entry points, audited B1 exceptions remain recoverable (1.460331ms)
+  Error: 请核对已有实付并复用其关联。确认为不同真实交易时，需填写核实依据。登记号 S1-OUT · 银行参考号 BANK-0001（疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致）
+      at checkPaymentIdentity (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/payment-identity.mjs:72:17)
+      at recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/actual-payments.mjs:186:49)
+      at Object.recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/demo-session.mjs:306:22)
+      at TestContext.<anonymous> (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/acceptance/integration/s1-cash.test.mjs:231:15)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    paymentMatches: [ { id: 'actual-7', number: 'S1-OUT', bankReference: 'BANK-0001', explanation: '疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致' } ]
+  }
+
+test at acceptance/integration/s1-cash.test.mjs:257:1
+✖ S1-07: historical cash without bank identifiers remains counted and permits independent new registrations (2.09345ms)
+  Error: 银行标识不完整，疑似重复到账。请逐项核对已有记录，确认为不同交易后填写核实依据。
+      at conflict (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/income-identity.mjs:30:23)
+      at checkIncomeIdentity (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/income-identity.mjs:75:5)
+      at createReceipt (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/cash-ledger.mjs:105:49)
+      at Object.createReceipt (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/demo-session.mjs:306:22)
+      at TestContext.<anonymous> (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/acceptance/integration/s1-cash.test.mjs:274:14)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    incomeMatches: [ { id: 'receipt-6', number: 'S1-IN', date: '2026-06-20', currency: 'CNY', amount: 2500, account: '', bankReference: undefined, saleId: undefined }, { id: 'receipt-7', number: 'S1-IN-2', date: '2026-06-20', currency: 'CNY', amount: 2500, account: '', bankReference: undefined, saleId: undefined } ],
+    allowReview: true
+  }
+
+test at acceptance/integration/s1-payment-identity.test.mjs:36:1
+✖ S1-03/07: an unknown payee and an internal number are not external bank identities (2.11312ms)
+  Error: 请核对已有实付并复用其关联。确认为不同真实交易时，需填写核实依据。登记号 OUT-1（疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致）
+      at checkPaymentIdentity (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/payment-identity.mjs:72:17)
+      at recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/actual-payments.mjs:186:49)
+      at Object.recordExceptionalPayment (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/src/demo-session.mjs:306:22)
+      at TestContext.<anonymous> (file:///workspace/scratch/dccec7272350/TradeFinance-acceptance-20261214/acceptance/integration/s1-payment-identity.test.mjs:42:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    paymentMatches: [ { id: 'actual-1', number: 'OUT-1', bankReference: '', explanation: '疑似重复，缺少可核对的银行参考号，日期、收款方、币种和本金一致' } ]
+  }

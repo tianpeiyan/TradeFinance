@@ -47,7 +47,7 @@ async function backup(page, info, name) {
   return buffer;
 }
 async function enterTerms(form, discount) {
-  await field(form, '结汇编号').fill('S1-AR-A');
+  await field(form, '结汇单号').fill('S1-AR-A');
   await field(form, '发票号码').fill('S1-INV-A');
   await field(form, '备注').fill('甲单独有的约定');
   await field(form, '预计收款日期').fill('2026-12-31');
@@ -58,14 +58,14 @@ async function enterTerms(form, discount) {
   await field(form, '结汇附件').setInputFiles(proof);
 }
 async function expectBlank(form) {
-  for (const name of ['结汇编号', '发票号码', '备注', '预计收款日期', '结汇方式', '结汇附件']) {
-    await expect(field(form, name)).toHaveValue('');
+  for (const name of ['结汇单号', '发票号码', '备注', '预计收款日期', '结汇方式', '结汇附件']) {
+    await expect(field(form, name)).toHaveValue(name === '结汇单号' ? /^[A-Z]+-[A-F0-9]{8}$/ : '');
   }
   await expect(field(form, '调整金额')).toHaveCount(0);
   await expect(form).not.toContainText('甲单约定折让');
 }
 async function expectTerms(form) {
-  await expect(field(form, '结汇编号')).toHaveValue('S1-AR-A');
+  await expect(field(form, '结汇单号')).toHaveValue('S1-AR-A');
   await expect(field(form, '发票号码')).toHaveValue('S1-INV-A');
   await expect(field(form, '备注')).toHaveValue('甲单独有的约定');
   await expect(field(form, '预计收款日期')).toHaveValue('2026-12-31');
@@ -95,7 +95,7 @@ for (const savedDraft of [true, false]) {
     const form = dialog(page);
     const key = savedDraft ? 's1-01-saved' : 's1-01-unsaved';
     await open(page, '出运管理', 'S1-SHIP');
-    await button(main(page), '生成结汇').click();
+    await button(main(page), '生成结汇单').click();
     await enterTerms(form, '-720');
     if (savedDraft) {
       await button(form, '保存草稿').click();
@@ -119,7 +119,7 @@ for (const savedDraft of [true, false]) {
     await button(form, '保存更正').click();
     await expect(form).toBeHidden();
     if (savedDraft) await open(page, '结汇管理', 'S1-AR-A');
-    await button(main(page), savedDraft ? '重新核对来源' : '生成结汇').click();
+    await button(main(page), savedDraft ? '重新核对来源' : '生成结汇单').click();
     await expect(field(form, '币种')).toHaveValue('USD');
     await expect(field(form, '人民币汇率')).toHaveValue('7.2');
     await expect(field(form, '调整金额')).toHaveValue('');
@@ -133,7 +133,7 @@ for (const savedDraft of [true, false]) {
     await check.check();
     if (savedDraft) await button(form, '刷新来源预览').click();
     await close(page);
-    await button(main(page), savedDraft ? '重新核对来源' : '生成结汇').click();
+    await button(main(page), savedDraft ? '重新核对来源' : '生成结汇单').click();
     await expect(check).not.toBeChecked();
     await expect(field(form, '调整金额')).toHaveValue('-100');
     await expect(form).toContainText('71,280.00');
@@ -143,13 +143,14 @@ for (const savedDraft of [true, false]) {
     await check.check();
     await save.click();
     await expect(form).toBeHidden();
-    await button(main(page), '确认结汇').click();
-    await button(form, '确认结汇').click();
+    await button(main(page), '确认应收').click();
+    await button(form, '确认应收').click();
     await expect(form).toBeHidden();
     await expect(main(page)).toContainText('已确认');
     await expect(main(page)).toContainText('71,280.00');
     await expect(main(page)).toContainText('9,900.00');
     if (savedDraft) {
+      await main(page).getByText('来源变更记录', { exact: true }).click();
       await expect(main(page)).toContainText('原币种核对');
       await expect(main(page)).toContainText('新币种核对');
     }
@@ -167,14 +168,14 @@ test('S1-02: editable orders stay isolated across customers, same-customer order
   const form = dialog(page);
   const choose = (label) => field(form, '销售订单').selectOption({ label });
   await nav(page, '结汇管理');
-  await button(main(page), '新建结汇').click();
+  await button(main(page), '新建结汇单').click();
   await choose('S1-A');
   await enterTerms(form, '-500');
   await choose('S1-B');
   await expectBlank(form);
   await expect(form).toContainText('合成客户乙');
   await screenshot(page, info, 's1-02-customer-B-empty');
-  await field(form, '结汇编号').fill('S1-AR-B');
+  await field(form, '结汇单号').fill('S1-AR-B');
   await field(form, '备注').fill('乙独立内容');
   await choose('S1-A2');
   await expectBlank(form);
@@ -182,17 +183,17 @@ test('S1-02: editable orders stay isolated across customers, same-customer order
   await choose('S1-A');
   await expectTerms(form);
   await close(page);
-  await button(main(page), '新建结汇').click();
+  await button(main(page), '新建结汇单').click();
   await expectTerms(form);
   await choose('S1-B');
-  await expect(field(form, '结汇编号')).toHaveValue('S1-AR-B');
+  await expect(field(form, '结汇单号')).toHaveValue('S1-AR-B');
   await expect(field(form, '备注')).toHaveValue('乙独立内容');
   await expect(field(form, '结汇附件')).toHaveValue('');
   await button(form, '保存草稿').click();
   await expect(main(page)).toContainText('乙独立内容');
   await expect(main(page)).not.toContainText(proof.name);
   await nav(page, '结汇管理');
-  await button(main(page), '新建结汇').click();
+  await button(main(page), '新建结汇单').click();
   await choose('S1-A');
   await expectTerms(form);
   await screenshot(page, info, 's1-02-customer-A-restored');
@@ -211,7 +212,7 @@ test('S1-02: editable orders stay isolated across customers, same-customer order
 test('S1-02: moving a shipment to a different customer cannot restore the previous order editor', async ({ page }, info) => {
   const form = dialog(page);
   await open(page, '出运管理', 'S1-SHIP');
-  await button(main(page), '生成结汇').click();
+  await button(main(page), '生成结汇单').click();
   await enterTerms(form, '-500');
   await close(page);
   await button(main(page), '更正出运').click();
@@ -219,7 +220,7 @@ test('S1-02: moving a shipment to a different customer cannot restore the previo
   await field(form, '更正原因').fill('更正合成订单归属');
   await button(form, '保存更正').click();
   await expect(form).toBeHidden();
-  await button(main(page), '生成结汇').click();
+  await button(main(page), '生成结汇单').click();
   await expectBlank(form);
   await expect(form).toContainText('合成客户乙');
   await screenshot(page, info, 's1-02-moved-shipment');
@@ -229,6 +230,6 @@ test('S1-02: moving a shipment to a different customer cannot restore the previo
   await field(form, '更正原因').fill('返回合成原单');
   await button(form, '保存更正').click();
   await expect(form).toBeHidden();
-  await button(main(page), '生成结汇').click();
+  await button(main(page), '生成结汇单').click();
   await expectTerms(form);
 });

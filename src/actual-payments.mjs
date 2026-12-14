@@ -7,8 +7,8 @@ import { checkPaymentIdentity } from './payment-identity.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
 export const collectionLabels = Object.freeze({
-  awaitingPayment: '待实付', uncollected: '待正式归集', partial: '部分归集',
-  collected: '已归集', notApplicable: '不适用', unassigned: '待分配', restricted: '仅老板可核对',
+  awaitingPayment: '待付款', uncollected: '未关联结汇单', partial: '部分关联结汇单',
+  collected: '已关联结汇单', notApplicable: '不适用', unassigned: '待分配', restricted: '仅老板可核对',
 });
 
 function exceptionalAllocationInput(input) {
@@ -27,7 +27,7 @@ function validateApprovalTargets(application, requested) {
     const line = application.lines.find((item) => item.id === row?.lineId);
     if (!line || ['type', 'purchaseId', 'saleId'].some((key) => row[key] != null && row[key] !== line[key]) ||
         (row.applicationId != null && row.applicationId !== application.id)) {
-      throw new Error('付款申请明细与订单、采购合同或付款性质不符。');
+      throw new Error('付款申请明细与订单、采购合同或付款类型不符。');
     }
   }
 }
@@ -45,7 +45,7 @@ function sameApprovalAllocations(record, requested) {
 function approvedPayments(record, application, lines, requested) {
   const available = lines.filter((line) => line.remaining > 0n);
   const remaining = sumCents(available, (line) => line.remaining);
-  if (record.amountCents > remaining) throw new Error('实付金额不能超过已批准的剩余金额。');
+  if (record.amountCents > remaining) throw new Error('付款金额不能超过已批准的剩余金额。');
 
   const byId = new Map();
   if (requested == null) {
@@ -61,7 +61,7 @@ function approvedPayments(record, application, lines, requested) {
       byId.set(item.lineId, amount);
     }
     if (sumCents([...byId.values()], (amount) => amount) !== record.amountCents) {
-      throw new Error('分配金额合计必须等于本次实付金额。');
+      throw new Error('分配金额合计必须等于本次付款金额。');
     }
   }
 
@@ -80,7 +80,7 @@ export function createActualPayments({
   tables, getRole, requireOwner, nextId, readSale, getCustomer, readPurchase, paymentLine, touchOrder,
 }) {
   const { payments, collections } = tables;
-  const records = () => [...payments.values()];
+  const records = () => [...payments.values()].filter((row) => !row.voided);
   const allAllocations = () => records().flatMap((record) => record.allocations);
   const allocations = () => allAllocations().filter(active);
 
@@ -99,9 +99,9 @@ export function createActualPayments({
     return collected === sumCents(orders, (item) => item.amountCents) ? 'collected' : 'partial';
   }
 
-  function read(id) {
+  function read(id, history = false) {
     const payment = payments.get(id);
-    if (!payment) throw new Error('找不到实际付款。');
+    if (!payment || (!history && payment.voided)) throw new Error('找不到实际付款。');
     return payment;
   }
 
@@ -122,7 +122,7 @@ export function createActualPayments({
   }
 
   function paymentFacts(input, currency, payeeId, payeeName, origin) {
-    const fields = cashFields(input, '实付金额', '实际付款日期', currency);
+    const fields = cashFields(input, '付款金额', '付款日期', currency);
     const bankReference = bankText(input.bankReference ?? input.reference);
     const submissionId = clean(input.submissionId);
     return {
@@ -136,7 +136,7 @@ export function createActualPayments({
     const id = nextId('actual');
     let number = record.number || 'PAY-' + id;
     if (!record.number) {
-      const used = new Set(records().map((previous) => normalizeBankText(previous.number)));
+      const used = new Set([...payments.values()].map((previous) => normalizeBankText(previous.number)));
       while (used.has(normalizeBankText(number))) number = 'PAY-' + number;
     }
     const saved = { ...record, id, number, createdBy: getRole(), createdAt: new Date().toISOString() };
@@ -154,11 +154,15 @@ export function createActualPayments({
     };
     if (record.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
     validateApprovalTargets(application, input.allocations);
+    if (record.submissionId && [...payments.values()].some((p) => p.voided && p.submissionId === record.submissionId)) {
+      throw new Error('该次付款登记已作废，请查看原流水。');
+    }
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
     if (existingId) {
       if (sameApprovalAllocations(read(existingId), input.allocations)) return existingId;
       throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
     }
+    if (input.number !== undefined) record.number = cashNumber(input.number, payments.values(), '内部登记编号', normalizeBankText);
     const shares = approvedPayments(record, application, lines, input.allocations);
     const byPurchase = Map.groupBy(shares.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [id, portions] of byPurchase) checkPurchaseRange(id, sumCents(portions, (item) => item.amountCents));
@@ -172,16 +176,19 @@ export function createActualPayments({
     if (payeeId && !payee) throw new Error('请选择有效的收款方。');
     const payeeName = requiredText(clean(input.payeeName) || payee?.name, '请填写收款方名称。');
     const reason = requiredText(input.reason, '请填写补录说明。');
-    const number = bankNumber(input.number, '付款流水号');
+    const number = bankNumber(input.number, '付款单号');
     const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
     const signature = record.submissionId ? fundingSubmission(requested) : '';
+    if (record.submissionId && [...payments.values()].some((p) => p.voided && p.submissionId === record.submissionId)) {
+      throw new Error('该次付款登记已作废，请查看原流水。');
+    }
     const { existingId, distinctTransaction } = checkPaymentIdentity(records(), record, input, getRole);
     if (existingId) {
       if ((read(existingId).submissionAllocations ?? '') === signature) return existingId;
       throw Object.assign(new Error('同一提交身份的实付分配已变更，请查看原登记。'), { existingPaymentId: existingId });
     }
-    cashNumber(number, records(), '内部登记编号', normalizeBankText);
+    cashNumber(number, payments.values(), '内部登记编号', normalizeBankText);
     const shares = [];
     for (const [index, item] of requested.entries()) {
       fundingRow(['allocations', index], '实付分配第 ' + (index + 1) + ' 项', () => {
@@ -213,24 +220,24 @@ export function createActualPayments({
 
   function resolveLinks(record, input, amountCents, previous, planned = []) {
     const { type, applicationId, lineId } = input;
-    if (!Object.hasOwn(paymentTypes, type)) throw new Error('请选择付款性质。');
+    if (!Object.hasOwn(paymentTypes, type)) throw new Error('请选择付款类型。');
     if (Boolean(applicationId) !== Boolean(lineId)) throw new Error('请同时选择付款申请和申请明细。');
     const payeeId = effectivePayee(record, input.payeeId);
     const match = applicationId ? paymentLine(applicationId, lineId) : null;
     const purchaseId = input.purchaseId || match?.line.purchaseId || '';
     const purchase = purchaseId ? readPurchase(purchaseId) : null;
     const saleId = input.saleId || purchase?.saleId || match?.line.saleId || '';
-    if (type === 'indirect' ? saleId || purchaseId : !saleId) throw new Error('请核对付款性质及销售订单。');
+    if (type === 'indirect' ? saleId || purchaseId : !saleId) throw new Error('请核对付款类型及销售订单。');
     if (saleId) readSale(saleId);
     if (purchase && (type !== 'goods' || purchase.saleId !== saleId ||
       purchase.currency !== record.currency || purchase.supplierId !== payeeId)) {
-      throw new Error('采购合同须与实际付款的性质、订单、币种及收款方一致。');
+      throw new Error('采购合同须与实际付款的类型、订单、币种及收款方一致。');
     }
     if (match) {
       const { application, line } = match;
       if (application.payeeId !== payeeId || application.currency !== record.currency ||
         line.type !== type || line.saleId !== saleId || line.purchaseId !== purchaseId) {
-        throw new Error('付款申请明细须与实际付款的收款方、币种、性质、订单及采购合同一致。');
+        throw new Error('付款申请明细须与实际付款的收款方、币种、类型、订单及采购合同一致。');
       }
       const matchesLine = (share) => share.applicationId === application.id && share.lineId === line.id;
       const released = previous && matchesLine(previous) ? previous.amountCents : 0n;
@@ -289,18 +296,18 @@ export function createActualPayments({
   function splitPaymentAllocation(id, input) {
     requireOwner();
     const previous = allocations().find((share) => share.id === id);
-    if (!previous) throw new Error('找不到可拆分的有效实付份额。');
+    if (!previous) throw new Error('找不到可拆分的有效付款明细。');
     if ([...collections.values()].some((item) => item.fundAllocationId === id && active(item))) {
-      throw new Error('该份额有有效结汇归集，请先到对应结汇详情撤销归集，再拆分。');
+      throw new Error('这笔付款已关联结汇单，请先在结汇单详情撤销关联，再拆分。');
     }
     const record = read(previous.sourceId);
     const edit = activity(getRole, requiredText(input.reason, '请填写拆分依据。'));
-    if (!Array.isArray(input.portions) || !input.portions.length) throw new Error('请填写至少一个新分配份额。');
+    if (!Array.isArray(input.portions) || !input.portions.length) throw new Error('请添加至少一条分配明细。');
     const planned = [];
     let payeeId = record.payeeId || record.confirmedPayeeId || '';
     for (const portion of input.portions) {
       if ((portion.type && portion.type !== previous.type) || (portion.saleId && portion.saleId !== previous.saleId)) {
-        throw new Error('拆分份额须保留原付款性质和销售订单。');
+        throw new Error('拆分时请保留原付款类型和销售订单。');
       }
       const amount = decimalUnits(portion.amount, 2, '分配金额');
       const links = resolveLinks({ ...record, confirmedPayeeId: payeeId }, {
@@ -310,10 +317,10 @@ export function createActualPayments({
       payeeId = links.payeeId;
       planned.push({ ...cashSlice(previous, planned, amount), ...links, splitFromId: previous.id });
     }
-    if (cashBalance(previous, planned).amountCents !== 0n) throw new Error('新份额合计须等于原份额本金。');
+    if (cashBalance(previous, planned).amountCents !== 0n) throw new Error('拆分后的金额合计须等于原分配金额。');
     const unchanged = planned.length === 1 && ['purchaseId', 'applicationId', 'lineId'].every((key) =>
       (planned[0][key] || '') === (previous[key] || ''));
-    if (unchanged) throw new Error('请调整份额或关联手续后再保存。');
+    if (unchanged) throw new Error('请调整分配金额或关联单据后再保存。');
     const byPurchase = Map.groupBy(planned.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [purchaseId, portions] of byPurchase) checkPurchaseRange(purchaseId, sumCents(portions, (item) => item.amountCents), previous);
 

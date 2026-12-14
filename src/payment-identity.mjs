@@ -1,6 +1,6 @@
 import { clean, requiredText } from './money.mjs';
 import { sameAttachments } from './copy-business-data.mjs';
-import { activity, bankMatch, bankReferenceOf, fundIdentity, fundLabel, normalizeAccount, normalizeBankText as normalized, reviewedAll } from './cash-values.mjs';
+import { activity, bankMatch, fundIdentity, fundLabel, normalizeAccount, normalizeBankText as normalized, reviewedAll } from './cash-values.mjs';
 
 function samePayee(first, second) {
   const firstId = first.payeeId || first.confirmedPayeeId;
@@ -10,7 +10,7 @@ function samePayee(first, second) {
 
 function factDifferences(first, second) {
   return [
-    ['实际付款日期', first.date === second.date],
+    ['付款日期', first.date === second.date],
     ['收款方', samePayee(first, second)],
     ['币种', first.currency === second.currency],
     ['本金', first.amountCents === second.amountCents],
@@ -19,22 +19,12 @@ function factDifferences(first, second) {
 
 export function paymentConflicts(records, proposed) {
   return records.flatMap((record) => {
-    const match = bankMatch(record, proposed);
-    if (!match) return [];
+    if (bankMatch(record, proposed) !== 'same') return [];
     const different = factDifferences(record, proposed);
-    let explanation;
-    if (match === 'same') {
-      if (record.feeCents !== proposed.feeCents) different.push('手续费');
-      if (record.rateUnits !== proposed.rateUnits) different.push('历史汇率');
-      explanation = different.length ? '同账户银行参考号的资料冲突：' + different.join('、') : '同账户、银行参考号及付款事实均一致';
-    } else {
-      const sameAccount = normalizeAccount(record.account) && normalizeAccount(proposed.account);
-      const sameReference = normalized(bankReferenceOf(record)) && normalized(proposed.bankReference);
-      const missing = [!sameAccount && '付款账户', !sameReference && '银行参考号'].filter(Boolean);
-      explanation = '疑似重复，缺少可核对的' + missing.join('及') +
-        (different.length ? '，已有资料不同：' + different.join('、') : '，日期、收款方、币种和本金一致');
-    }
-    return explanation ? [{ ...fundIdentity(record), explanation }] : [];
+    if (record.feeCents !== proposed.feeCents) different.push('手续费');
+    if (record.rateUnits !== proposed.rateUnits) different.push('汇率');
+    const explanation = different.length ? '同账户银行流水号的资料冲突：' + different.join('、') : '同账户、银行流水号及付款事实均一致';
+    return [{ ...fundIdentity(record), explanation }];
   });
 }
 

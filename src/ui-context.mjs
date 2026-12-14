@@ -49,6 +49,7 @@ export function restoreContext(context, explicitFocus) {
   }
   const anchor = findAnchor(context);
   const focus = explicitFocus ?? anchor ?? main;
+  for (let group = focus.closest('details'); group; group = group.parentElement?.closest('details')) group.open = true;
   focus.focus({ preventScroll: !explicitFocus });
   if (explicitFocus) return explicitFocus;
   if (anchor) {
@@ -72,7 +73,7 @@ export function sourceReturnLabel(fromHash, targetHash) {
     (targetPage !== 'settlement' || targetId.startsWith('tax-'))) return '返回本次结算';
   if (targetPage === page) return '';
   return {
-    sales: '返回订单', purchasing: '返回采购详情', receivables: '返回结汇详情',
-    receipts: '返回收款详情', payments: '返回付款详情', shipping: '返回出运详情',
+    sales: '返回订单', purchasing: '返回采购合同详情', receivables: '返回结汇单详情',
+    receipts: '返回收款单详情', payments: '返回付款详情', shipping: '返回出运单详情',
   }[page] ?? '';
 }
