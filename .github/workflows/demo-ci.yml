@@ -24,15 +24,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=MDTR --no-renames "$BASE" HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py scripts/check_delivery31_contract.py audit/u1/visual.mjs > /tmp/changed-gates
+          git diff --name-only --diff-filter=MDTR --no-renames "$BASE" HEAD -- acceptance/ .github/workflows/ scripts/check_repo.py > /tmp/changed-gates
           if test -s /tmp/changed-gates; then
+            echo 'Existing independent gates changed; acceptance owner must handle separately.'
             cat /tmp/changed-gates
-            # A PR cannot approve its own workflow, verifier or new file versions.
-            if ! git show "$BASE:scripts/check_delivery31_contract.py" > "$RUNNER_TEMP/verify-contract.py"; then
-              echo 'Existing gates changed. The initial governance PR requires independent maintainer review.'
-              exit 1
-            fi
-            python3 -I "$RUNNER_TEMP/verify-contract.py" "$BASE" HEAD
+            exit 1
           fi
       - name: Determine application gate
         id: mode

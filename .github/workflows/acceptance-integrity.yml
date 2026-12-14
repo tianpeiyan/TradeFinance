@@ -1,0 +1,33 @@
+name: Acceptance integrity (trusted base)
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  integrity:
+    name: acceptance-integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never check out or execute the PR head in a pull_request_target job.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check GitHub merge candidate using base policy only
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$PR_HEAD" =~ ^[0-9a-f]{40}$ && "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/merge"
+          MERGE=$(git rev-parse FETCH_HEAD)
+          test "$(git show -s --format=%P "$MERGE")" = "$BASE $PR_HEAD"
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py "$BASE" "$MERGE"
