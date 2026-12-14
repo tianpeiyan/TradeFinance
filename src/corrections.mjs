@@ -3,6 +3,7 @@ import {
   active,
   activity,
   bankText,
+  bankMatch,
   cashFields,
   cashNumber,
   feeFields,
@@ -194,7 +195,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
           line.type !== item.type ||
           line.purchaseId !== (item.purchaseId || '')
         ) {
-          throw new Error('申请与更正后的订单、合同、性质、币种或收款方不符，请解除原关联或重选。');
+          throw new Error('申请与更正后的订单、合同、付款类型、币种或收款方不符，请解除原关联或重选。');
         }
         const capacity = decimalUnits(line.remainingAmount, 2, '批准余额', { allowZero: true });
         if (amount > capacity) authorized = capacity;
@@ -214,7 +215,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         parts.push({ shareId, remaining: portion });
       }
       for (const target of item.collections ?? []) {
-        let remaining = decimalUnits(target.amount, 2, '归集金额');
+        let remaining = decimalUnits(target.amount, 2, '关联金额');
         for (const part of parts) {
           const used = remaining < part.remaining ? remaining : part.remaining;
           if (used)
@@ -224,7 +225,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
           remaining -= used;
           part.remaining -= used;
         }
-        if (remaining) throw new Error('归集金额超过该份额。');
+        if (remaining) throw new Error('关联金额超过分配金额。');
       }
     }
     if (previous && sumCents(row.allocations, (a) => a.amountCents) !== row.amountCents) {
@@ -262,7 +263,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         applied.every(
           (link, j) =>
             link.receivableId === proposed[j].receivableId &&
-            link.amountCents === decimalUnits(proposed[j].amount, 2, '核销归集金额'),
+            link.amountCents === decimalUnits(proposed[j].amount, 2, kind === 'receipts' ? '核销金额' : '关联金额'),
         )
       );
     });
@@ -297,7 +298,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         row.number = cashNumber(
           input.number ?? row.number,
           values(tables[kind]).filter((d) => d.id !== id),
-          '登记编号',
+          { receipts: '收款单号', taxReceipts: '退税单号', payments: '付款单号' }[kind],
           normalizeBankText,
         );
         const files = [...row.attachments, ...(input.attachments ?? [])];
@@ -319,7 +320,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
           row.payerName = requiredText(input.payerName, '请填写付款人名称。');
         }
         if (kind === 'taxReceipts') {
-          if (row.currency !== 'CNY') throw new Error('退税仅支持人民币。');
+          if (row.currency !== 'CNY') throw new Error('请用人民币登记退税。');
           row.saleId = readSale(input.saleId ?? row.saleId).id;
           row.notes = clean(input.notes ?? row.notes);
         } else if (
@@ -369,6 +370,10 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         const list = payment
           ? actual.records()
           : [...tables.receipts.values(), ...tables.taxReceipts.values()].filter((r) => !r.voided);
+        if (bankMatch(prior, row) !== 'same') {
+          const duplicate = list.find((other) => other.id !== row.id && bankMatch(row, other) === 'same');
+          if (duplicate) throw new Error('该账户和银行流水号已登记在 ' + duplicate.number + '。请核对银行回单。');
+        }
         withinRange(
           sumCents(list, (r) => r.cnyCents + (r.feeCnyCents ?? 0n)),
           '资金合计超出范围。',
@@ -383,8 +388,8 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
     const snapshot = () => [
       ['公司净收支', 'CNY', s.getFinancials().netCash],
       ...s.listSales().map((x) => [x.number + ' 收支差额', 'CNY', s.getOrderFinancials(x.id).currentCashDifference]),
-      ...s.listPaymentApplications().map((x) => [x.number + ' 申请待付', x.currency, x.remainingAmount]),
-      ...s.listPurchases().map((x) => [x.number + ' 采购已付', x.currency, x.paidAmount]),
+      ...s.listPaymentApplications().filter((x) => x.status === 'approved').map((x) => [x.number + ' 申请待付', x.currency, x.remainingAmount]),
+      ...s.listPurchases().map((x) => [x.number + ' 已付货款', x.currency, x.paidAmount]),
       ...s
         .listReceivables()
         .filter((x) => x.status === 'confirmed')

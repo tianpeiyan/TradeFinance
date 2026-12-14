@@ -1,5 +1,14 @@
 export const demoStorageKey = 'tradefinance.demo.state.v1';
 
+// Decoder messages can include property paths. Only the user-facing
+// relationship error is suitable for both import and automatic recovery.
+export function backupIssue(error) {
+  if (error.userMessage && !/[a-zA-Z]|应为对象|应为列表|未知字段/.test(error.userMessage)) {
+    return error.userMessage;
+  }
+  return '备份不完整、版本不兼容或单据关联有误。';
+}
+
 const statuses = {
   empty: { phase: 'empty', label: '尚无本地保存', detail: '完成一次业务操作后会自动保存。' },
   saving: { phase: 'saving', label: '保存中', detail: '请等待已保存后再关闭或刷新。' },
@@ -32,7 +41,7 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
       restore(JSON.parse(saved));
       status = statuses.saved;
     } catch (error) {
-      const reason = error instanceof SyntaxError ? '本地保存的 JSON 已损坏。' : error.userMessage ?? error.message;
+      const reason = error instanceof SyntaxError ? '本地保存的 JSON 已损坏。' : backupIssue(error);
       rejectedBackup = saved;
       recoveryFailed(reason + '请导入有效备份或重置演示。');
     }

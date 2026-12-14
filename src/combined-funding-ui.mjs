@@ -21,20 +21,20 @@ const shortcutAmount = (label, field, title) =>
   `<div class="field-with-action">${amountInput(label, field)}${action(title, 'suggest-receipt-amount')}</div>`;
 const field = (parent, name) => parent.querySelector(`[data-funding-field="${name}"]`);
 const choice = (prompt, items) => [['', prompt], ...items];
-const headings = { receipt: '订单分配和应收核销', payment: '实付归属' };
+const headings = { receipt: '订单分配与收款核销', payment: '付款分配' };
 
 function collectionRow() {
   return `<div class="form-grid funding-collection-row" data-funding-collection data-draft-row>
-    ${select('已确认应收', 'receivableId')}${shortcutAmount('核销金额', 'collectionAmount', '核销本单可收')}
+    ${select('结汇单', 'receivableId')}${shortcutAmount('核销金额', 'collectionAmount', '填入可核销金额')}
     <small class="full-width" data-amount-hint role="status" hidden></small>
-    ${action('移除应收', 'remove-funding-collection', null, 'quiet')}
+    ${action('移除结汇单', 'remove-funding-collection', null, 'quiet')}
   </div>`;
 }
 
 function fundingRow(kind, needsReason) {
   return `<fieldset class="sale-form-group funding-row" data-funding-row data-draft-row>
     <legend></legend><div class="form-grid">
-      ${kind === 'payment' ? select('付款性质', 'type') : ''}
+      ${kind === 'payment' ? select('付款类型', 'type') : ''}
       ${select('销售订单', 'saleId')}${kind === 'receipt'
         ? shortcutAmount('分配金额', 'allocationAmount', '分配全部剩余') : amountInput('分配金额', 'allocationAmount')}
       ${kind === 'payment' ? select('采购合同', 'purchaseId', false) + select('付款申请明细', 'applicationLine', false) + paymentPreview() +
@@ -42,28 +42,24 @@ function fundingRow(kind, needsReason) {
     </div>
     ${kind === 'receipt' ? `<small data-amount-hint role="status" hidden></small>
       <p class="muted" data-receipt-waiting hidden></p><div data-funding-collections></div>
-      ${action('添加应收核销', 'add-funding-collection', null, 'quiet')}` : ''}
-    ${action(kind === 'receipt' ? '移除订单分配' : '移除实付份额', 'remove-funding-row', null, 'quiet')}
+      ${action('添加收款核销', 'add-funding-collection', null, 'quiet')}` : ''}
+    ${action(kind === 'receipt' ? '移除订单分配' : '移除付款分配', 'remove-funding-row', null, 'quiet')}
   </fieldset>`;
 }
 
 export function fundingSection(kind, source = {}, { existing = false } = {}) {
   const { sale, purchase, receivable } = source;
-  const help = kind === 'receipt'
-    ? '订单分配和应收核销金额可以不同。仅同币种已确认应收可以核销，余额保留待处理。不支持跨币种收款核销或实际退款。'
-    : '货款和直接费用计入所选订单。公司间接费用不归属订单。实付归属不冲减客户应收。';
   return `<section class="funding-section" data-funding-editor="${kind}" data-sale-id="${e(sale?.id)}"
     data-purchase-id="${e(purchase?.id)}" data-receivable-id="${e(receivable?.id)}"${existing ? ' data-existing-funding' : ''}>
-    <h3>${headings[kind]}</h3><p class="muted">${help}</p>
-    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 原币未核销 ${money(source.outstanding, receivable.currency)}。登记前请先核对已有到账，避免重复登记。</p>` : ''}
-    ${!existing ? '<p class="muted">用途尚未确认时，可留空并仅保存原始资金。</p>' : ''}
+    <h3>${headings[kind]}</h3>
+    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 未核销金额 ${money(source.outstanding, receivable.currency)}</p>` : ''}
     <p class="approval-note" data-funding-notice role="status" hidden></p>
     <fieldset class="funding-editor-fields" data-funding-fields>
       <legend class="sr-only">${headings[kind]}</legend>
       <div data-funding-rows></div>
-      ${existing ? '' : action(kind === 'receipt' ? '添加订单分配' : '添加实付归属', 'add-funding-row')}
+      ${existing ? '' : action(kind === 'receipt' ? '添加订单分配' : '添加付款分配', 'add-funding-row')}
     </fieldset>
-    ${!existing ? `<div data-funding-only hidden>${action(kind === 'receipt' ? '改为仅保存到账' : '改为仅保存实付', 'toggle-funding-only', null, 'quiet')}</div>` : ''}
+    ${!existing ? `<div data-funding-only hidden>${action(kind === 'receipt' ? '改为仅保存到账' : '改为仅保存付款', 'toggle-funding-only', null, 'quiet')}</div>` : ''}
     <p class="muted" data-funding-totals></p>
   </section>`;
 }
@@ -95,7 +91,7 @@ function updateLegends(editor) {
   const toggle = editor.querySelector('[data-funding-only]');
   if (toggle) toggle.hidden = !rows.length;
   for (const [index, row] of rows.entries()) {
-    row.querySelector('legend').textContent = (editor.dataset.fundingEditor === 'receipt' ? '订单分配 ' : '实付份额 ') + (index + 1);
+    row.querySelector('legend').textContent = (editor.dataset.fundingEditor === 'receipt' ? '订单分配 ' : '付款分配 ') + (index + 1);
     const remove = row.querySelector('[data-action="remove-funding-row"]');
     if (editor.hasAttribute('data-existing-funding')) remove.hidden = true;
   }
@@ -129,17 +125,17 @@ function receiptTargets(session, saleId, funds) {
 function receiptChoices(session, row, funds, data) {
   const saleId = field(row, 'saleId').value;
   const dueChoices = receiptTargets(session, saleId, funds).map((doc) =>
-    [doc.id, doc.number + ' · 原币未核销 ' + money(doc.outstandingAmount, funds.currency)]);
+    [doc.id, doc.number + ' · 未核销金额 ' + money(doc.outstandingAmount, funds.currency)]);
   const add = row.querySelector('[data-action="add-funding-collection"]');
   const waiting = row.querySelector('[data-receipt-waiting]');
   add.disabled = !dueChoices.length;
   waiting.hidden = !add.disabled;
-  waiting.textContent = dueChoices.length ? '' : funds.existingUnselected ? '请选择仍有未分配余额的水单。'
-    : !funds.partyId ? '请先确认客户。' : !saleId ? '选择销售订单后可查看同币种已确认应收。'
-      : '暂无同币种且有余额的已确认应收。可先分配，待结汇确认后再核销。';
+  waiting.textContent = dueChoices.length ? '' : funds.existingUnselected ? '请选择仍有未分配余额的收款单。'
+    : !funds.partyId ? '请先确认客户。' : !saleId ? '选择销售订单后可查看同币种结汇单。'
+      : '暂无同币种且有余额的结汇单。可先分配，确认应收后再核销。';
   let cleared = false;
   for (const collection of row.querySelectorAll('[data-funding-collection]')) {
-    cleared = setChoices(field(collection, 'receivableId'), choice('请选择已确认应收', dueChoices),
+    cleared = setChoices(field(collection, 'receivableId'), choice('请选择结汇单', dueChoices),
       data.receivableId ?? field(collection, 'receivableId').value) || cleared;
   }
   return cleared;
@@ -150,7 +146,7 @@ function paymentChoices(session, row, funds, data) {
   const order = field(row, 'saleId');
   const purchase = field(row, 'purchaseId');
   const application = field(row, 'applicationLine');
-  setChoices(type, choice('请选择付款性质', Object.entries(paymentTypes)), data.type ?? type.value);
+  setChoices(type, choice('请选择付款类型', Object.entries(paymentTypes)), data.type ?? type.value);
   const needsOrder = type.value === 'goods' || type.value === 'direct';
   setAvailable(order, needsOrder);
   const saleId = needsOrder ? order.value : '';
@@ -192,8 +188,8 @@ function suggestAmount(session, button) {
     hint.textContent = message;
     hint.hidden = false;
   }
-  if (funds.existingUnselected) return show('请先选择仍有未分配余额的水单。');
-  if (!funds.available) return show('请先填写到账金额。');
+  if (funds.existingUnselected) return show('请先选择仍有未分配余额的收款单。');
+  if (!funds.available) return show('请先填写收款金额。');
   if (!row.saleId) return show('请先确认客户并选择销售订单。');
   const input = collection ? field(collection, 'collectionAmount') : field(container, 'allocationAmount');
   let value;
@@ -201,7 +197,7 @@ function suggestAmount(session, button) {
     if (collection) {
       const entry = row.collections[[...container.querySelectorAll('[data-funding-collection]')].indexOf(collection)];
       const target = receiptTargets(session, row.saleId, funds).find((doc) => doc.id === entry.receivableId);
-      if (!target) return show('请选择本单同币种且有余额的已确认应收。');
+      if (!target) return show('请选择本单同币种且有余额的结汇单。');
       if (!row.amount) return show('请先填写本行分配金额。');
       value = collectionSuggestion(target.outstandingAmount, rows, row, entry);
     } else {
@@ -212,7 +208,7 @@ function suggestAmount(session, button) {
   }
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  show(value ? '已填入 ' + money(value, funds.currency) + '，可修改，核对后再保存。'
+  show(value ? '已填入 ' + money(value, funds.currency)
     : '剩余额度为 0，请调整其他行或移除此行。');
   input.focus();
 }
@@ -245,10 +241,10 @@ function updateTotals(form, editor, funds) {
     const allocated = sumCents(rows, (row) => optionalCents(row.amount));
     const collected = sumCents(rows.flatMap((row) => row.collections ?? []), (entry) => optionalCents(entry.amount));
     const display = (cents) => money(toAmount(cents), funds.currency);
-    const principal = editor.dataset.fundingEditor === 'payment' ? '待分配本金 '
-      : editor.hasAttribute('data-existing-funding') ? '水单可分配余额 ' : '到账 ';
-    totals.textContent = '本次录入预览 · ' + principal + display(total) +
-      ' · 本次分配 ' + display(allocated) + (total < allocated ? ' · 分配超出可用本金 ' + display(allocated - total) : ' · 保存后未分配 ' + display(total - allocated)) +
+    const principal = editor.dataset.fundingEditor === 'payment' ? '付款金额 '
+      : editor.hasAttribute('data-existing-funding') ? '未分配金额 ' : '收款金额 ';
+    totals.textContent = principal + display(total) +
+      ' · 本次分配 ' + display(allocated) + (total < allocated ? ' · 分配超出可用余额 ' + display(allocated - total) : ' · 保存后未分配 ' + display(total - allocated)) +
       (editor.dataset.fundingEditor === 'receipt' ? ' · 本次核销 ' + display(collected) +
         (allocated < collected ? ' · 核销超出分配额 ' + display(collected - allocated) : ' · 分配后待核销 ' + display(allocated - collected)) : '');
   } catch {
@@ -323,10 +319,10 @@ function toggleCashOnly(form, session) {
   fields.hidden = fields.disabled;
   const receipt = editor.dataset.fundingEditor === 'receipt';
   const button = editor.querySelector('[data-action="toggle-funding-only"]');
-  button.textContent = fields.disabled ? '恢复分配编辑' : receipt ? '改为仅保存到账' : '改为仅保存实付';
+  button.textContent = fields.disabled ? '恢复分配编辑' : receipt ? '改为仅保存到账' : '改为仅保存付款';
   const notice = editor.querySelector('[data-funding-notice]');
   notice.hidden = !fields.disabled;
-  notice.textContent = receipt ? '本次保存只登记到账，分配和核销会留待办理。' : '本次保存只补录实付，归属会留待办理。';
+  notice.textContent = receipt ? '本次只登记收款。' : '本次只登记付款。';
   refreshFunding(form, button, session);
 }
 
@@ -347,7 +343,7 @@ export function refreshFunding(form, control, session) {
       form.querySelector('[data-reselect-notice]').hidden=true;
     }
     if (cleared) {
-      notice.textContent = '上次选择与当前客户、付款性质、订单或币种不匹配，已清除失效关联。请重新核对关系和金额。';
+      notice.textContent = '上次选择与当前客户、付款类型、订单或币种不匹配，已清除失效关联。请重新核对关系和金额。';
       notice.hidden = false;
     }
   }
@@ -375,7 +371,7 @@ export function fundingErrorField(form, error) {
     if (collection) return field(collection, /金额|余额|未收|超出/.test(error.message) ? 'collectionAmount' : 'receivableId');
   }
   const matched = [[/分配金额|超出|余额/, 'allocationAmount'], [/确认应收|核销|币种/, 'saleId'], [/采购|供应商/, 'purchaseId'],
-    [/申请/, 'applicationLine'], [/原因|说明/, 'reason'], [/性质/, 'type']].find(([pattern]) => pattern.test(error.message));
+    [/申请/, 'applicationLine'], [/原因|说明/, 'reason'], [/类型/, 'type']].find(([pattern]) => pattern.test(error.message));
   return (matched && field(row, matched[1])) || field(row, 'saleId');
 }
 

@@ -1,5 +1,5 @@
 import { decimalUnits, rateScale, roundRatio, safeLimit, sumCents, toCnyCents } from './money.mjs';
-import { bankMatch, bankReferenceOf, normalizeBankText, reviewedAll } from './cash-values.mjs';
+import { bankMatch, bankReferenceOf, normalizeBankText } from './cash-values.mjs';
 import { invalid } from './demo-state-schema.mjs';
 import { effectiveReceivableAmounts } from './receivable-adjustments.mjs';
 
@@ -55,7 +55,7 @@ function checkSlice(row, parent) {
 }
 
 function checkPaymentLine(line, currency, payeeId, { sales, purchases }, path) {
-  assert(line.type, path + '.type', '缺少付款性质');
+  assert(line.type, path + '.type', '缺少付款类型');
   if (line.type === 'indirect') {
     assert(!line.saleId && !line.purchaseId, path, '间接费用不得引用订单或采购');
     return;
@@ -205,7 +205,7 @@ function checkPaymentSplits(row) {
     for (const share of portions) {
       assert(Number(share.id.slice(5)) > Number(parentId.slice(5)), share.id + '.splitFromId', '拆分来源顺序无效');
       assert(share.type === parent.type && share.saleId === parent.saleId,
-        share.id + '.splitFromId', '拆分份额与原付款性质或订单不符');
+        share.id + '.splitFromId', '拆分份额与原付款类型或订单不符');
       checkSlice(share, parent);
     }
     checkOverlap(portions.flatMap((share) => share.ranges), parent.id + '.splits');
@@ -217,12 +217,11 @@ function checkPaymentSplits(row) {
     row.id + '.allocations', '已拆分份额缺少后续分配');
 }
 
-// Rebuild the candidate set as it was at registration, irrespective of table
-// order in the archive. IDs use the same increasing counter across cash types.
+// Legacy evidence links earlier records by ID, independent of archive order.
 function checkBankIdentities(records, outgoing, revised) {
   const sequence = (row) => Number(row.id.split('-')[1]);
   const rows = records.sort((a, b) => sequence(a) - sequence(b));
-  const previous = new Set();
+  const previous = new Map();
   const index = new Map();
   unique(rows.map((row) => row.submissionId).filter(Boolean), outgoing ? '付款提交身份' : '到账提交身份');
   for (const row of rows) {
@@ -235,16 +234,6 @@ function checkBankIdentities(records, outgoing, revised) {
     if (outgoing && row.bankReference !== undefined) {
       assert(row.number.trim(), row.id + '.number', '内部登记编号缺失');
     }
-    const ref = normalizeBankText(bankReferenceOf(row));
-    const keys = [row.date + '/' + row.currency + '/' + row.amountCents];
-    if (ref) keys.push('ref/' + ref);
-    const candidates = new Set();
-    for (const key of keys) {
-      if (!index.has(key)) index.set(key, []);
-      const bucket = index.get(key);
-      for (const other of bucket) candidates.add(other);
-      bucket.push(row);
-    }
     const review = row.distinctTransaction;
     const related = (outgoing ? review?.relatedPaymentIds : review?.relatedIncomeIds) ?? [];
     if (review) {
@@ -252,22 +241,26 @@ function checkBankIdentities(records, outgoing, revised) {
       assert(review.role === 'owner' && related.length && related.every((id) => previous.has(id)),
         row.id + '.distinctTransaction', '核实依据缺少原资金流水');
     }
-    const matches = [];
-    for (const other of candidates) {
-      const match = row.voided || other.voided ? '' : bankMatch(other, row);
-      if (match === 'same') {
-        assert(outgoing && related.includes(other.id), row.id + '.bankReference',
-          '同账户银行流水重复或缺少核实依据（' + other.number + '、' + row.number + '）');
+    // Two transactions are the same only with a complete bank identity.
+    const ref = normalizeBankText(bankReferenceOf(row));
+    if (ref && !row.voided) {
+      if (!index.has(ref)) index.set(ref, []);
+      const bucket = index.get(ref);
+      for (const other of bucket) {
+        if (bankMatch(other, row) === 'same') {
+          assert(outgoing && related.includes(other.id), row.id + '.bankReference',
+            '同账户银行流水重复或缺少核实依据（' + other.number + '、' + row.number + '）');
+        }
       }
-      if (match) matches.push(other.id);
+      bucket.push(row);
     }
-    // Pre-S1 records never collected evidence for incomplete incoming IDs.
-    // Keep their original cash and mark them for review in the UI.
-    if (row.identityVersion || (!outgoing && review)) {
-      const applicable = related.filter((id) => matches.includes(id) || !(revised.has(id) || revised.has(row.id)));
-      assert(reviewedAll(applicable, matches), row.id + '.distinctTransaction', '疑似重复资金与逐项核实依据不符');
+    // Only check similarity when validating evidence saved by an older version.
+    for (const id of related) {
+      if (!revised.has(id) && !revised.has(row.id)) {
+        assert(bankMatch(previous.get(id), row), row.id + '.distinctTransaction', '原核实依据与关联记录不符');
+      }
     }
-    previous.add(row.id);
+    previous.set(row.id, row);
   }
 }
 
@@ -286,6 +279,21 @@ function checkSettlements(tables, allRecords, funds) {
       ...row.taxSources, ...row.obligations, ...row.unresolved]) {
       if (source.kind === 'shipment') reference(tables.shipments, source.sourceId, row.id + '.unresolved');
       if (source.kind === 'receivable-draft') reference(tables.receivables, source.sourceId, row.id + '.unresolved');
+      // The whole payment/receipt may have been corrected since this version.
+      // Validate new display facts against one real revision, not today's values alone.
+      if (source.transactionAmount !== undefined || source.partyName !== undefined) {
+        const incoming = source.kind === 'receipt';
+        const book = incoming ? tables.receipts : tables.payments;
+        const record = reference(book, source.sourceId, row.id + '.sourceId');
+        assert((incoming || source.kind === 'payment') && source.transactionAmount >= source.amount &&
+          [record, ...past(record.id)].some((revision) =>
+            revision.amountCents === centsOf(source.transactionAmount) && source.currency === revision.currency &&
+            source.date === revision.date && source.rate === Number(revision.rateUnits) / Number(rateScale) &&
+            source.partyName === (incoming ? revision.payerName : revision.payeeName) &&
+            source.bankReference === (bankReferenceOf(revision) || '') &&
+            (source.number === (revision.number || revision.id) || source.number === source.bankReference)),
+        row.id + '.transactionAmount', '结算收付明细与原单据不符');
+      }
       if (source.kind === 'authorization' || (source.kind === 'direct' && row.extractedAt)) {
         const app = reference(tables.applications, source.sourceId, row.id + '.obligations');
         const line = app.lines.find((entry) => entry.id === source.lineId);
@@ -463,7 +471,7 @@ export function checkDemoLinks(tables, nextId) {
           reference(customers, share.customerId, share.id + '.customerId');
           assert(!active(share) || share.customerId === sale.customerId, share.id + '.customerId', '分配时的客户与订单不符');
         }
-        assert(!active(share) || !row.customerId || row.customerId === sale.customerId, share.id + '.saleId', '水单客户与订单不符');
+        assert(!active(share) || !row.customerId || row.customerId === sale.customerId, share.id + '.saleId', '收款单客户与订单不符');
       } else {
         const payeeId = row.payeeId || row.confirmedPayeeId || '';
         checkPaymentLine(share, row.currency, payeeId, tables, share.id);
@@ -499,7 +507,7 @@ export function checkDemoLinks(tables, nextId) {
       const water = reference(receipts, row.sourceId, row.id + '.sourceId');
       const sale = reference(sales, row.saleId, row.id + '.saleId');
       assert(water.customerId && water.customerId === sale.customerId && water.customerId === receivable.customerId,
-        row.id + '.receivableId', '有效收款核销的水单、销售与应收客户不一致，或水单客户尚未认领');
+        row.id + '.receivableId', '有效收款核销的收款单、销售与应收客户不一致，或收款单客户尚未认领');
     }
     checkSlice(row, share);
   }

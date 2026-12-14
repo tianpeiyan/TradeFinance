@@ -27,7 +27,7 @@ export function paymentLineOptions(session, { payee, currency, type, saleId, con
       if (!available || available < cents(minimum)) continue;
       const label = paymentLineLabel(doc, index, numbers.get(line.purchaseId), available);
       choices.push(`<option value="${e(doc.id + '/' + line.id)}" data-credit="${available}" data-code="${e(currency)}"
-        data-purchase="${e(line.purchaseId)}" data-order="${e(order)}">${e(label)} · ${e(doc.purpose)}</option>`);
+        data-purchase="${e(line.purchaseId)}" data-order="${e(order)}">${e(label)}${doc.purpose ? ' · ' + e(doc.purpose) : ''}</option>`);
     }
   }
   return choices.join('');

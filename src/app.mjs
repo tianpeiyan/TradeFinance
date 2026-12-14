@@ -1,5 +1,6 @@
 import './style.css';
 import './compact.css';
+import './settlement.css';
 import { showSection, bindSections } from './sections.mjs';
 import { contractAttachments } from './view-components.mjs';
 import { historyDetails, correctionUi, correctionTools, voidedList } from './correction-ui.mjs';
@@ -23,7 +24,7 @@ import { playMotion } from './ui-motion.mjs';
 import { markScrollableTables } from './table-layout.mjs';
 import {
   customerDetails, customerForm, customersPage, dashboard, escapeHtml, moduleInfo, money,
-  orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, upcoming, workbench,
+  orderDetails, reviewDialog, saleForm, saleItemRow, salesPage, shell, workbench,
 } from './views.mjs';
 
 const app = document.querySelector('#app');
@@ -52,14 +53,14 @@ history.scrollRestoration = 'manual';
 
 const detailPages = {
   sales: { title: '订单详情', read: session.getSale },
-  purchasing: { title: '采购详情', read: session.getPurchase },
+  purchasing: { title: '采购合同详情', read: session.getPurchase },
   payments: {
-    title: (id) => id.startsWith('actual-') ? '实际付款详情' : '付款申请详情',
+    title: (id) => id.startsWith('actual-') ? '付款单详情' : '付款申请详情',
     read: (id) => id.startsWith('actual-') ? session.getActualPayment(id) : session.getPaymentApplication(id),
   },
-  shipping: { title: '出运详情', read: session.getShipment },
-  receivables: { title: '结汇详情', read: session.getReceivable },
-  receipts: { title: '收款详情', read: session.getReceipt },
+  shipping: { title: '出运单详情', read: session.getShipment },
+  receivables: { title: '结汇单详情', read: session.getReceivable },
+  receipts: { title: '收款单详情', read: session.getReceipt },
   settlement: {
     title: (id) => id.startsWith('tax-') ? '实际退税详情' : id.startsWith('sale-') ? '结算提取' : '结算详情',
     read: (id) => id.startsWith('tax-') ? session.getTaxReceipt(id) :
@@ -139,8 +140,6 @@ function render({ refreshResults = false, forceShell = false } = {}) {
         html = settlementReview(session, route.document, settlement.review(route.id));
       } else html = settlementDetails(session, route.document);
       break;
-    default:
-      html = upcoming(moduleInfo[route.page]);
   }
   const tools = correctionTools(session, route);
   if (tools) {
@@ -241,7 +240,6 @@ function openDialog(title, content, options = {}) {
       rate.placeholder='1 原币 = 多少人民币';
       if (['record-payment','exceptional-payment','cash-receipt'].includes(form.dataset.form)) {
         if (form.elements.currency?.value !== 'CNY' && !rate.readOnly) rate.value='';
-        rate.insertAdjacentHTML('afterend','<small>1 原币折合人民币，请按实际收付填写</small>');
       }
     }
   }
@@ -302,7 +300,7 @@ function showSaleForm(id, customerId) {
 function showCustomerForm(id, options) {
   const customer = id ? session.listCustomers().find((item) => item.id === id) : undefined;
   if (id && !customer?.editable) return;
-  openDialog(id ? '编辑客户资料' : '新建客户', customerForm(customer), options);
+  openDialog(id ? '编辑往来单位' : '新建往来单位', customerForm(customer), options);
 }
 
 const documentTypes = {
@@ -409,7 +407,7 @@ function saveCustomer(form, input) {
     return;
   }
   delete filters.customers;
-  finish(id ? '客户资料已更新。' : '客户已保存，可在销售订单中引用。', 'customers');
+  finish(id ? '往来单位已更新。' : '往来单位已保存。', 'customers');
 }
 
 function saleItems(form) {
@@ -608,7 +606,7 @@ const actions = {
         const supplier = dialog.querySelector('[name="supplierId"]');
         supplier.value = id;
         delete supplier.dataset.draftReselect;
-        supplier.form.querySelector('[data-purchase-upstream-notice]').textContent = '已新建并选中供应商，请核对采购合同。';
+        supplier.form.querySelector('[data-purchase-upstream-notice]').textContent = '已选中新供应商。';
         supplier.focus();
       },
     });
@@ -616,13 +614,18 @@ const actions = {
   'edit-customer': (button) => showCustomerForm(button.dataset.id),
   'view-customer'(button) {
     const customer = session.listCustomers().find((item) => item.id === button.dataset.id);
-    if (customer) openDialog('客户详情', customerDetails(customer)+historyDetails(session,customer.id));
+    if (customer) openDialog('往来单位详情', customerDetails(customer)+historyDetails(session,customer.id));
   },
-  'review-order-receipts'() {
-    const tab=document.querySelector('main [role=tab][data-view="2"]');
-    tab.click();
-    const list=document.querySelector('main [data-pane="2"] .task-targets');
-    if(list){list.open=true;list.querySelector('summary').focus();}
+  'review-order-receipts'({ dataset }) {
+    const choices = session.listFinanceTasks().receivables.filter(r => r.saleId === dataset.id && r.hasReceipt);
+    if (choices.length === 1) {
+      cash.actions['review-cash-collections']({ dataset: { id: choices[0].id, kind: 'receipt' } });
+      return;
+    }
+    openDialog('选择结汇单', choices.map(r => `<p>
+      <button class="button secondary" data-action="review-cash-collections" data-kind="receipt"
+        data-id="${escapeHtml(r.id)}">${escapeHtml(r.number)} · 未核销 ${money(r.outstandingAmount, r.currency)}</button>
+    </p>`).join(''));
   },
   'new-sale': () => showSaleForm(),
   'edit-sale': (button) => showSaleForm(button.dataset.id),

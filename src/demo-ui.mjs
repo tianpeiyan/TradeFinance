@@ -1,3 +1,4 @@
+import { backupIssue } from './demo-storage.mjs';
 import { demoManagement, selectTeachingStages, teachingCard } from './teaching-views.mjs';
 import { e } from './view-components.mjs';
 
@@ -91,7 +92,7 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
           try {
             await session.importDemoState(archive);
           } catch (error) {
-            throw new Error((error.userMessage ?? error.message) + '原备份文件可保留供核对。', { cause: error });
+            throw new Error(backupIssue(error) + '当前记录未改变，请选择有效备份。', { cause: error });
           }
           finishReplacement('已恢复备份，可继续办理业务。');
         });

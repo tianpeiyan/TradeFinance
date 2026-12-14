@@ -6,19 +6,21 @@ import { paymentTypes } from './purchase-payment.mjs';
 const amount = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function followUp(row) {
-  const label = { overdue: '已逾期', today: '今日到期', upcoming: '未到期', unset: '未设置' }[row.dueStatus];
+  const label = { overdue: '已逾期', today: '今日到期', upcoming: '未到期', unset: '未约定收款日' }[row.dueStatus];
   return `<small class="cash-cell-note">${e(row.expectedReceiptDate)} ${label}</small>`;
 }
 
 function targetsFor(task) {
-  if (!task.targets.length) return `<span class="muted">${e(task.guidance)}</span>`;
+  if (task.status === 'surplus') return recordLink('receipts', task.sourceId, '查看余款');
+  if (task.status === 'currency') return '<span class="muted">币种不同</span>';
+  if (!task.targets.length) return '—';
   const buttons = task.targets
     .map(
       (doc) => `<button type="button" class="button secondary"
     data-action="review-cash-collections" data-id="${e(doc.id)}" data-share="${e(task.fundAllocationId)}">
-    核对归集 · ${e(doc.number)}</button>${
+    ${task.kind === 'receipt' ? '核销收款' : '关联结汇单'} · ${e(doc.number)}</button>${
       task.targets.length > 1
-        ? '<small class="cash-cell-note">未核销应收 ' + money(doc.outstandingAmount, doc.currency) + '</small>'
+        ? '<small class="cash-cell-note">未核销金额 ' + money(doc.outstandingAmount, doc.currency) + '</small>'
         : ''
     }`,
     )
@@ -61,7 +63,7 @@ export function financeTasks(session, sales, customerName) {
     const candidates = session.paymentCandidates(app.id);
     add(
       '付款',
-      candidates.length ? '已有付款，请核对' : '待付款',
+      candidates.length ? '已有付款，请核对' : '申请待付',
       '付 · ' + e(customerName(app.payeeId)),
       [...new Set(app.lines.map((l) => l.saleId))].map(order).join('、'),
       number(app, app.remainingAmount),
@@ -74,7 +76,7 @@ export function financeTasks(session, sales, customerName) {
         '</small>',
       candidates.length
         ? action('关联已有付款', 'associate-payment', app.id)
-        : action('登记实付', 'record-payment', app.id),
+        : action('登记付款', 'record-payment', app.id),
       `data-testid="pending-payment-${e(app.number)}"`,
     );
   }
@@ -90,15 +92,19 @@ export function financeTasks(session, sales, customerName) {
     );
   }
   for (const r of receivables) {
+    const available = collections.filter(task => task.kind === 'receipt' &&
+      task.targets.some(target => target.id === r.id));
+    const pendingAmount = available.reduce((total, task) => total + Math.round(task.amount * 100), 0) / 100;
+    const shared = available.some(task => task.targets.length > 1);
     add(
       '核对',
-      r.hasReceipt ? '已有到账待核销，请先核对' : '核对收款进度',
+      r.hasReceipt ? (shared ? '本单待核销收款 ' : '待核销收款 ') + money(pendingAmount, r.currency) : '应收未核销',
       '收 · ' + e(customerName(r.customerId)),
       order(r.saleId),
-      number(r, r.outstandingAmount),
+      '未核销 ' + number(r, r.outstandingAmount),
       recordLink('receivables', r.id, r.number) + followUp(r),
       r.hasReceipt
-        ? action('核对归集', 'review-cash-collections', r.id)
+        ? `<button class="button secondary" data-action="review-cash-collections" data-kind="receipt" data-id="${e(r.id)}">核销收款</button>`
         : action('登记收款', 'receipt-from-receivable', r.id),
       `data-receivable-task="${r.id}"`,
     );
@@ -111,15 +117,15 @@ export function financeTasks(session, sales, customerName) {
         ? action('认领客户', 'claim-cash-receipt', r.sourceId)
         : '<a href="#/customers">先建立客户</a>'
       : receipt
-        ? action('分配订单', 'allocate-cash-receipt', r.sourceId)
+        ? action('关联订单', 'allocate-cash-receipt', r.sourceId)
         : action('补充关联', 'allocate-actual-payment', r.sourceId);
     add(
       '核对',
       claim ? '待认领' : '待分配',
       (receipt ? '收 · ' : '付 · ') + e(r.party),
       '—',
-      number(r, r.unallocatedAmount),
-      sourceLink(session, r) + '<small class="cash-cell-note">本金 ' + number(r) + '</small>',
+      number(r, claim ? r.amount : r.unallocatedAmount),
+      sourceLink(session, r),
       next,
     );
   }
@@ -133,8 +139,8 @@ export function financeTasks(session, sales, customerName) {
       : task.status === 'waiting'
         ? '等待应收确认'
         : task.targets.length
-          ? '可正式归集'
-          : '待核对';
+          ? incoming ? '待核销收款' : '可关联结汇单'
+          : '余款待处理';
     add(
       '核对',
       title,
@@ -144,9 +150,9 @@ export function financeTasks(session, sales, customerName) {
       sourceLink(session, task) +
         '<small class="cash-cell-note">' +
         (incoming ? '客户收款' : paymentTypes[task.type]) +
-        (task.partial ? ' · 部分归集' : '') +
+        (task.partial ? incoming ? ' · 部分核销' : ' · 部分关联' : '') +
         '</small>',
-      (missing ? `<a href="#/payments/${task.sourceId}">补充手续</a> ` : '') + targetsFor(task),
+      missing ? `<a href="#/payments/${task.sourceId}">补充手续</a>` : targetsFor(task),
       `data-collection-task="${task.fundAllocationId}"`,
       waiting,
     );
@@ -174,7 +180,7 @@ export function financeTasks(session, sales, customerName) {
       order(v.saleId),
       money(session.getOrderFinancials(v.saleId).currentCashDifference),
       settlementLink(v),
-      action('核对结算', 'refresh-settlement', v.saleId),
+      action('更新结算', 'refresh-settlement', v.saleId),
     );
   }
   const headers = ['需要处理', '收付 / 对方', '订单', '金额', '来源', '办理'];
@@ -182,7 +188,7 @@ export function financeTasks(session, sales, customerName) {
   return (
     panel(
       '待办事项',
-      rows.length + ' 项 · 金额按原币列示，结算按人民币。',
+      rows.length + ' 项',
       table(headers, rows, '暂无待办', '可查看近期订单或登记业务。'),
       filter,
     ) +
@@ -195,7 +201,7 @@ export function financeTasks(session, sales, customerName) {
 export function orderReceivables(session, saleId) {
   const balances = session.getOrderReceivableBalances(saleId);
   if (!balances.length) return '';
-  const rows = balances.map(
+  const rows = balances.filter(row => row.receivables.length).map(
     (row) => `<tr><th scope="row">${e(row.currency)}</th>
     ${['receivableAmount', 'receivedAmount', 'outstandingAmount', 'uncollectedAmount']
       .map((key) => `<td class="number">${money(row[key], row.currency)}</td>`)
@@ -205,15 +211,15 @@ export function orderReceivables(session, saleId) {
     .map((row) => {
       const sources = [
         ...row.receivables.map((item) => recordLink('receivables', item.id, item.number)),
-        ...row.receipts.map((item) => sourceLink(session, item) + (item.unclaimed ? '（待认领，未计入）' : '')),
+        ...row.receipts.map((item) => sourceLink(session, item) + (item.unclaimed ? ' · 待认领' : '')),
       ].join('、');
-      return `<details class="task-targets"><summary>${e(row.currency)} 结汇单与待核销水单</summary>${sources}</details>`;
+      return `<details class="task-targets"><summary>${e(row.currency)} 结汇单与收款单</summary>${sources}</details>`;
     })
     .join('');
   return panel(
     '原币应收与到账',
-    '只列本单。未核销不等于客户未付款，有到账待核销时请先核对水单。',
-    table(['币种', '确认应收', '已核销', '未核销应收', '已到账待核销'], rows) +
+    '',
+    table(['币种', '应收金额', '已核销金额', '未核销金额', '未核销收款'], rows, '最终应收尚未确认') +
       `<div class="panel-body">${details}</div>`,
   );
 }

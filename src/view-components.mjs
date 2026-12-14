@@ -39,13 +39,13 @@ export function options(entries, current) {
 
 export function heading(title, description, trailing = '') {
   return `<header class="page-heading">
-    <div><h1>${e(title)}</h1><p>${e(description)}</p></div>${trailing}
+    <div><h1>${e(title)}</h1>${description ? '<p>'+e(description)+'</p>' : ''}</div>${trailing}
   </header>`;
 }
 
 export function panel(title, subtitle, content, trailing = '') {
   return `<section class="panel">
-    <header class="panel-heading"><div><h2>${title}</h2><p>${subtitle}</p></div>${trailing}</header>
+    <header class="panel-heading"><div><h2>${title}</h2>${subtitle ? '<p>'+subtitle+'</p>' : ''}</div>${trailing}</header>
     ${content}
   </section>`;
 }
@@ -64,7 +64,7 @@ export function table(headers, rows, emptyTitle, emptyDescription) {
 
 export function metric(label, value, description, testId, style = '', legacyId) {
   return `<div class="metric ${style}"><span class="metric-label">${label}</span>
-    <strong class="number"${testId ? ` data-testid="${testId}"` : ''}>${legacyId ? `<span data-testid="${legacyId}">${value}</span>` : value}</strong><small>${description}</small></div>`;
+    <strong class="number"${testId ? ` data-testid="${testId}"` : ''}>${legacyId ? `<span data-testid="${legacyId}">${value}</span>` : value}</strong>${description ? '<small>'+description+'</small>' : ''}</div>`;
 }
 
 export function matches(query, ...fields) {

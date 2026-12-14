@@ -1,4 +1,4 @@
-import { action, e, money, dateTime, options } from './view-components.mjs';
+import { action, e, money, dateTime, options, requiredLabel, contractAttachments } from './view-components.mjs';
 import { cashForm, inputField, fileField, centsInput, reasonField } from './cash-fields.mjs';
 import { currencies } from './money.mjs';
 import { paymentTypes } from './actual-payments.mjs';
@@ -12,6 +12,10 @@ const pages = {
   payments: 'payments',
   taxReceipts: 'settlement',
 };
+const numbers = {
+  receipts: '收款单号', payments: '付款单号', taxReceipts: '退税单号',
+  sales: '订单号', purchases: '采购合同号', applications: '申请单号', receivables: '结汇单号',
+};
 const cashKinds = ['receipts', 'payments', 'taxReceipts'];
 const kinds = {
   sale: 'sales',
@@ -24,7 +28,7 @@ const kinds = {
 };
 const kindOf = (id) => kinds[id.split('-')[0]];
 const select = (label, name, choices, value, required = false) =>
-  `<label>${label}<select name="${name}" aria-label="${label}"${required ? ' required' : ''}>${options(choices, value)}</select></label>`;
+  `<label>${requiredLabel(label, required)}<select name="${name}" aria-label="${label}"${required ? ' required' : ''}>${options(choices, value)}</select></label>`;
 const grid = (body) => `<div class="form-grid">${body}</div>`;
 const files = (data) => data.getAll('attachments').filter((f) => f.name);
 const key = (a) => (a.applicationId ? a.applicationId + '/' + a.lineId : '');
@@ -35,12 +39,12 @@ export function historyDetails(session, id) {
   if (session.role !== 'owner') return '';
   const entries = session.correctionHistory(id);
   if (!entries.length) return '';
-  return `<details class="change-log"><summary>更正记录（${entries.length}）</summary>${entries
+  return `<details class="change-log"><summary>变更记录 · ${entries.length}</summary>${entries
     .reverse()
     .map(
       ({ before: r, reason, date, action, collections, linksRetained }) =>
         `<p>${dateTime(date)} · 老板${action === 'void' ? '作废误录' : '更正'} · ${e(reason)}</p>
-    <p>原记录 ${e(r.name || r.number)} ${e(r.code || r.payeeName || r.payerName)} ${linksRetained ? '· 当次保留原分配与核销' : ''} ${e(r.date)} ${e(r.account)} ${e(r.bankReference)}
+    <p>原记录 ${e(r.name || r.number)} ${e(r.code || r.payeeName || r.payerName)} ${linksRetained ? '· 当次保留原分配与核销' : ''} ${e(r.date)} ${r.account ? ' · 账户 ' + e(r.account) : ''} ${r.bankReference ? ' · 银行流水号 ' + e(r.bankReference) : ''}
     ${r.currency ? money(r.amount ?? Number(r.amountCents) / 100, r.currency) : ''} ${e(r.description || r.notes)}
     ${r.advanceAmount || r.depositAmount ? '定金 ' + money(r.advanceAmount ?? r.depositAmount, r.currency) : ''}
     ${(r.allocations ?? [])
@@ -86,7 +90,7 @@ export function voidedList(session, kinds) {
   if (session.role !== 'owner') return '';
   const rows = session.listVoidedFunds().filter((x) => kinds.includes(x.kind));
   return rows.length
-    ? `<details class="change-log"><summary>已作废误录（${rows.length}）</summary>${rows
+    ? `<details class="change-log"><summary>已作废误录 · ${rows.length}</summary>${rows
         .map(
           (x) =>
             `<p><a href="#/${pages[x.kind]}/${x.id}">${e(x.number)}</a> · ${e(x.date)} · ${money(x.amount, x.currency)}</p>`,
@@ -117,7 +121,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       c.receivableId,
       true,
     )}
-      ${inputField(payment ? '归集金额' : '核销金额', 'applied', c.amount, centsInput, true)}
+      ${inputField(payment ? '关联金额' : '核销金额', 'applied', c.amount, centsInput, true)}
       ${action('解除', 'drop-target', null, 'quiet')}</div>`;
   }
   function portion(kind, a = {}) {
@@ -135,9 +139,9 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       : [];
     return `<fieldset class="edit-portion"><legend>${payment ? '付款归属' : '到账分配'}</legend>${grid(
       select('归属订单', 'order', [['', '无订单'], ...sales()], a.saleId, !payment) +
-        inputField('份额金额', 'portion', a.amount, centsInput, true) +
+        inputField('分配金额', 'portion', a.amount, centsInput, true) +
         (payment
-          ? select('付款性质', 'nature', [['', '请选择'], ...Object.entries(paymentTypes)], a.type, true) +
+          ? select('付款类型', 'nature', [['', '请选择'], ...Object.entries(paymentTypes)], a.type, true) +
             select(
               '采购合同',
               'purchase',
@@ -151,7 +155,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
         .filter(active)
         .map((c) => collectionRow(c, payment))
         .join('')}</div>
-      ${action(payment ? '增加归集' : '增加核销', 'add-target', null, 'quiet')}${action('解除此项归属', 'drop-portion', null, 'quiet')}</fieldset>`;
+      ${action(payment ? '关联结汇单' : '核销收款', 'add-target', null, 'quiet')}${action('解除此项归属', 'drop-portion', null, 'quiet')}</fieldset>`;
   }
   function dataOf(form) {
     const data = new FormData(form);
@@ -185,9 +189,9 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       output.textContent =
         rows
           .map((x) => x.label + ' ' + money(x.before, x.currency) + ' → ' + money(x.after, x.currency))
-          .join(' ｜ ') || '现金与余额无变化。日期、账户及归属按所选更新。';
+          .join(' ｜ ') || '收支及余额不变。';
     } catch (error) {
-      output.textContent = error.message;
+      output.textContent = error.userMessage ? '请核对更正后的金额、币种和关联单据。' : error.message;
     }
   }
   function openCorrection(doc, voiding) {
@@ -197,11 +201,9 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
     const shares = (doc.allocations ?? []).filter(active);
     const fields =
       grid(
-        inputField('登记编号', 'number', doc.number, '', true) +
-          inputField('更正金额', 'amount', doc.amount, centsInput, true) +
-          inputField('资金日期', 'date', doc.date, 'type="date"', true) +
-          inputField('账户', 'account', doc.account) +
-          inputField('银行参考号', 'bankReference', doc.bankReference) +
+        inputField(numbers[kind], 'number', doc.number, '', true) +
+          inputField(payment ? '付款金额' : '收款金额', 'amount', doc.amount, centsInput, true) +
+          inputField(payment ? '付款日期' : '收款日期', 'date', doc.date, 'type="date"', true) +
           (tax
             ? select('退税订单', 'saleId', sales(), doc.saleId, true) + inputField('备注', 'notes', doc.notes)
             : select(
@@ -225,16 +227,19 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                     [['', '待核对'], ...parties(false)],
                     doc.payeeId || doc.confirmedPayeeId,
                   ) +
-                  inputField('收款方名称', 'payeeName', doc.payeeName) +
-                  inputField('手续费（同币种）', 'fee', doc.fee, 'type="number" min="0" step="0.01"')
+                  inputField('收款方名称', 'payeeName', doc.payeeName)
                 : select('客户', 'customerId', [['', '待认领'], ...parties(true)], doc.customerId) +
                   inputField('付款人名称', 'payerName', doc.payerName))) +
-          fileField('补充凭证'),
+          '<details class="d2-extra full-width"><summary>银行信息与凭证</summary>' + grid(
+            inputField(payment ? '付款账户' : '收款账户', 'account', doc.account) +
+            inputField('银行流水号', 'bankReference', doc.bankReference) +
+            (payment ? inputField('手续费', 'fee', doc.fee, 'type="number" min="0" step="0.01"') : '') +
+            fileField('补充凭证'),
+          ) + '</details>',
       ) +
       (tax
         ? ''
-        : `<p class="muted">变更归属时，请解除不相容的关联或重选。${payment ? '超出批准额的实付单列待补手续。' : ''}</p>
-        <div data-portions>${shares.map((a) => portion(kind, a)).join('')}</div>${action('增加归属', 'add-portion', null, 'quiet')}`);
+        : `<div data-portions>${shares.map((a) => portion(kind, a)).join('')}</div>${action('增加归属', 'add-portion', null, 'quiet')}`);
     const title = voiding ? '作废误录' : '更正记录';
     dialog(
       title,
@@ -243,7 +248,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
         doc.id,
         voiding ? '确认作废' : '确认更正',
         `<p>原记录 ${e(doc.number)} · ${e(doc.date)} · ${money(doc.amount, doc.currency)} · ${e(doc.account)} ${e(doc.payeeName || doc.payerName)}</p>` +
-          (voiding ? '<p>仅适用于未实际发生的误录。将释放分配、核销和申请占用。实际退款不能在此处理。</p>' : fields) +
+          (voiding ? '<p>请确认这笔收付未实际发生。作废后将解除分配、核销和申请关联。</p>' : fields) +
           '<p data-impact class="approval-note" role="status"></p>' +
           reasonField(voiding ? '作废原因' : '更正原因'),
       ),
@@ -329,7 +334,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
             '确认更正',
             `<p>原编号 ${e(d.number)} · ${money(d.amount, d.currency)}${contract ? ' · 定金 ' + money(d[prefix + 'Amount'] || 0, d.currency) : ''}。保留审批记录、真实资金与已确认应收。</p>` +
               grid(
-                inputField('单据编号', 'number', d.number, '', true) +
+                inputField(numbers[kind], 'number', d.number, '', true) +
                   (contract
                     ? inputField('合同金额', 'amount', d.amount, centsInput, true) +
                       select(
@@ -342,7 +347,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                         d[prefix + 'Basis'],
                       ) +
                       inputField(
-                        '定金约定',
+                        '约定定金',
                         'agreement',
                         d[prefix + (d[prefix + 'Basis'] === 'amount' ? 'Amount' : 'Rate')],
                         'type="number" min="0" step="0.01"',
@@ -362,13 +367,20 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       'associate-payment'(b) {
         const app = s.getPaymentApplication(b.dataset.id);
         const rows = s.paymentCandidates(app.id);
-        const list = rows
-          .map(
-            (r, i) => `<label class="match-option"><input type="radio" name="candidate" value="${i}" required>
-          <span>${e(r.number)} · ${e(r.payee)} · ${e(r.date)} · ${e(r.account || '未填账户')}<br>
-          本金 ${money(r.principal, r.currency)} · 可用 ${money(r.available, r.currency)} · 明细 ${e(r.lineId.slice(5))} 可关联 ${money(r.amount, r.currency)}</span></label>`,
-          )
-          .join('');
+        const list = rows.map((r, i) => {
+          const payment = s.getActualPayment(r.id);
+          const line = app.lines.find(item => item.id === r.lineId);
+          const target = line.purchaseId ? s.getPurchase(line.purchaseId).number :
+            line.saleId ? s.getSale(line.saleId).number : '公司';
+          return `<div><label class="match-option"><input type="radio" name="candidate" value="${i}" required>
+            <span>付款单号 ${e(r.number)} · ${e(r.payee)} · ${e(r.date)}<br>
+            付款金额 ${money(r.principal, r.currency)} · ${e(target)} · ${paymentTypes[line.type]}
+            · 可关联 ${money(r.amount, r.currency)}</span></label>
+            <details class="d2-extra"><summary>银行信息与凭证</summary>
+              付款账户 ${e(r.account || '未填写')} · 银行流水号 ${e(payment.bankReference || '未填写')}
+              ${contractAttachments(payment)}
+            </details></div>`;
+        }).join('');
         dialog(
           '关联已有付款',
           rows.length
@@ -380,7 +392,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                   inputField('关联金额', 'amount', '', centsInput, true) +
                   '<p class="approval-note" data-match></p>',
               )
-            : '<p>没有相容的可用份额。请先在实际付款详情核对收款方、订单、币种及付款性质。</p><a href="#/payments">查看实际付款</a>',
+            : '<p>暂无可关联付款。请核对付款单的收款方、订单、币种和付款类型。</p><a href="#/payments">查看实际付款</a>',
           (form) => {
             if (!form) return;
             form.addEventListener('input', ({ target }) => {
@@ -393,7 +405,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
               form.querySelector('[data-match]').textContent =
                 '关联后申请待付 ' +
                 money(app.remainingAmount - Number(form.elements.amount.value), app.currency) +
-                '。仅补手续，不增加现金或订单支出。';
+                '。';
             });
           },
         );

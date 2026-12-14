@@ -63,18 +63,18 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const full = input.includedUncollected === undefined || input.scopeMode === 'order';
     const includedUncollected = full ? order.allocations.flatMap((share) => {
       const rest = cashBalance(share, ledger.activeCollectionsFor(share.id));
-      return rest.amountCents ? [{ fundAllocationId: share.id, amount: toAmount(rest.amountCents), reason: '全订单有效收支' }] : [];
+      return rest.amountCents ? [{ fundAllocationId: share.id, amount: toAmount(rest.amountCents), reason: '全单结算' }] : [];
     }) : input.includedUncollected;
     const { adjustments = [] } = input;
-    if (!Array.isArray(includedUncollected) || !Array.isArray(adjustments)) throw new Error('请核对纳入明细及核算调整。');
+    if (!Array.isArray(includedUncollected) || !Array.isArray(adjustments)) throw new Error('请检查结算范围与调整金额。');
     const seen = new Set();
     const included = includedUncollected.map((item) => {
-      const reason = requiredText(item.reason, '请填写未归集款项的纳入依据。');
-      const amount = decimalUnits(item.amount, 2, '纳入金额');
+      const reason = requiredText(item.reason, '请填写调整说明。');
+      const amount = decimalUnits(item.amount, 2, '结算金额');
       const share = order.byId.get(item.fundAllocationId);
-      if (!share || seen.has(share.id)) throw new Error('请选择本订单未归集来源，每条分配只能选择一次。');
+      if (!share || seen.has(share.id)) throw new Error('请选择本订单收付款，每笔分配只能选择一次。');
       const applied = ledger.activeCollectionsFor(share.id);
-      if (amount > cashBalance(share, applied).amountCents) throw new Error('纳入金额超过该来源的待归集余额。');
+      if (amount > cashBalance(share, applied).amountCents) throw new Error('结算金额不能超过可选金额。');
       const slice = cashSlice(share, applied, amount);
       seen.add(share.id);
       return { share, slice, reason };
@@ -110,10 +110,10 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
 
     const unresolved = [...obligations.filter((item) => item.amount > 0), ...shipping.coverageIssues(saleId)];
     for (const share of order.unclaimed) {
-      unresolved.push({ ...ledger.sourceLine(share), message: '水单待认领，暂定订单份额未计入本单。' });
+      unresolved.push({ ...ledger.sourceLine(share), message: '收款待认领，未计入本单' });
     }
     if (sale.status !== 'approved') unresolved.push({ kind: 'sale', sourceId: saleId, number: sale.number, message: '销售订单待通过审批。' });
-    if (!shipping.confirmedReceivables(saleId).length) unresolved.push({ kind: 'notice', message: '订单尚无已确认结汇。' });
+    if (!shipping.confirmedReceivables(saleId).length) unresolved.push({ kind: 'notice', message: '待确认应收' });
     for (const share of order.allocations) {
       if (share.kind !== 'payment') continue;
       const source = ledger.sourceLine(share);
@@ -123,7 +123,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
         unresolved.push({ ...source, kind: 'payment', message: '已付货款关联的采购合同待通过审批。' });
       }
       if (!share.applicationId) {
-        unresolved.push({ ...source, kind: 'payment', message: '实付份额待补充已批准的付款申请。' });
+        unresolved.push({ ...source, kind: 'payment', message: '已付待补手续' });
       }
     }
     const balances = ledger.operations.getOrderReceivableBalances(saleId);
@@ -133,12 +133,12 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
         const selected = included.find((item) => item.share.id === share.id);
         // The uncollected snapshot stays intact. Only excluded cents are still pending here.
         const rest = cashBalance(share, [...ledger.activeCollectionsFor(share.id), ...(selected ? [selected.slice] : [])]);
-        if (rest.amountCents) unresolved.push({ ...ledger.sourceLine(share, rest), message: '本次自定义范围未纳入的成本。' });
+        if (rest.amountCents) unresolved.push({ ...ledger.sourceLine(share, rest), message: '未结算支出' });
         continue;
       }
       const group = balances.find((row) => row.currency === source.currency);
-      const message = !group?.receivables.length ? '预收，最终应收尚未确认。'
-        : group.outstandingAmount ? '已到账待核对，请先关联已有收款。' : '多收待处理，核对订单归属。';
+      const message = !group?.receivables.length ? '预收'
+        : group.outstandingAmount ? '待核销收款' : '多收待处理';
       unresolved.push({ ...source, message });
     }
     for (const row of obligations.filter((entry) => entry.overpaidAmount > 0 && !unresolved.some((r) => r.purchaseId === entry.sourceId))) {
@@ -148,8 +148,18 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const fundTables = { receipt: tables.receipts, payment: tables.payments, tax: tables.taxReceipts };
     for (const item of [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...unresolved]) {
       const record = fundTables[item.kind]?.get(item.sourceId);
-      if (record) item.bankReference = bankReferenceOf(record) || '';
-      if (item.applicationId) item.applicationNumber = purchasing.operations.getPaymentApplication(item.applicationId).number;
+      if (record) {
+        item.bankReference = bankReferenceOf(record) || '';
+        if (item.kind !== 'tax') {
+          item.transactionAmount = toAmount(record.amountCents);
+          item.partyName = item.kind === 'receipt' ? record.payerName : record.payeeName;
+        }
+      }
+      if (item.applicationId) {
+        const application = tables.applications.get(item.applicationId);
+        item.applicationNumber = application.number;
+        item.purpose = application.purpose;
+      }
       if (item.purchaseId) item.purchaseNumber = purchasing.operations.getPurchase(item.purchaseId).number;
     }
     const sources = [...formalSources, ...includedSources, ...uncollectedSources, ...taxSources, ...obligations, ...unresolved];
@@ -164,7 +174,8 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       adjustments: entries.map(({ amountCents, reason, attachments }) => ({ amount: toAmount(amountCents), reason, attachments })),
     };
     return {
-      saleId, saleNumber: sale.number, sourceRevision: sourceRevision(saleId), options, sourceIds, unresolved,
+      saleId, saleNumber: sale.number, customerName: tables.customers.get(sale.customerId).name,
+      sourceRevision: sourceRevision(saleId), options, sourceIds, unresolved,
       receipts: toAmount(receipts), goodsPayments: toAmount(goods), directExpenses: toAmount(direct),
       taxBaseGoodsPayments: toAmount(order.goods),
       theoreticalRefund: totalAmount(roundRatio(order.goods * taxMultiplier, taxDivisor)), actualRefund: toAmount(order.refunds),
@@ -200,7 +211,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
   function saveSettlement(saleId, input) {
     requireOwner();
     if (input.expectedSourceRevision !== sourceRevision(saleId)) throw new Error('相关来源已有变化，请重新提取后保存。');
-    const number = cashNumber(input.number, versions.values(), '结算编号');
+    const number = cashNumber(input.number, versions.values(), '结算单号');
     const date = checkedDate(input.date, '结算日期');
     const preview = draft(saleId, input);
     const id = nextId('settlement');

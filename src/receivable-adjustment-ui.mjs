@@ -7,6 +7,11 @@ const formName = 'append-receivable-adjustment';
 const newOperationId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
   byte.toString(16).padStart(2, '0')).join('');
 
+function adjustmentNumber(doc, id) {
+  const index = doc.postConfirmationAdjustments.findIndex((row) => row.id === id);
+  return index < 0 ? '—' : '第 ' + (index + 1) + ' 笔';
+}
+
 export function confirmedAdjustmentHistory(doc, owner) {
   const history = doc.postConfirmationAdjustments;
   const reversed = new Set(history.map((entry) => entry.reversesAdjustmentId));
@@ -18,19 +23,19 @@ export function confirmedAdjustmentHistory(doc, owner) {
       ? `<button class="button quiet" type="button" data-action="open-receivable-adjustment" data-id="${e(doc.id)}"
         data-adjustment="${e(entry.id)}">反向更正</button>`
       : '—';
-    return `<tr><th scope="row">${e(entry.id)}</th><td class="number">${entry.amount > 0 ? '+' : ''}${money(entry.amount, doc.currency)}</td>
+    return `<tr><th scope="row">${adjustmentNumber(doc, entry.id)}</th><td class="number">${entry.amount > 0 ? '+' : ''}${money(entry.amount, doc.currency)}</td>
       <td>${e(entry.reason)}</td><td>${roles[entry.role]} · ${dateTime(entry.date)}</td>
-      <td>${entry.reversesAdjustmentId ? e(entry.reversesAdjustmentId) : '—'}</td>
+      <td>${adjustmentNumber(doc, entry.reversesAdjustmentId)}</td>
       <td>${attachments.length ? '<ul class="attachments">' + attachments.join('') + '</ul>' : '—'}</td><td>${correction}</td></tr>`;
   });
   return table(['调整记录', '调整金额', '依据', '经办人与时间', '反向更正对象', '凭证', '操作'], rows,
-    '暂无确认后应收调整', '已确认金额为当前有效应收。');
+    '暂无确认后应收调整', '');
 }
 
 function adjustmentForm(doc, previous) {
   const subtitle = previous
-    ? `<p class="d2-reference full-width">反向更正 ${e(previous.id)} · 原调整 ${money(previous.amount, doc.currency)}</p>`
-    : `<p class="d2-reference full-width">调整币种 ${e(doc.currency)} · 确认汇率 ${e(doc.rate)}</p>`;
+    ? `<p class="d2-reference full-width">反向更正 ${adjustmentNumber(doc, previous.id)} · 原调整 ${money(previous.amount, doc.currency)}</p>`
+    : `<p class="d2-reference full-width">币种 ${e(doc.currency)} · 确认汇率 ${e(doc.rate)}</p>`;
   const hidden = `<input type="hidden" name="expectedVersion" value="${doc.version}">
     <input type="hidden" name="operationId" value="${newOperationId()}">
     <input type="hidden" name="reversesAdjustmentId" value="${e(previous?.id)}">`;
@@ -55,22 +60,24 @@ export function createReceivableAdjustmentUi(session, { openDialog, finish, down
     const preview = form.querySelector('[data-adjustment-preview]');
     const input = inputFor(form);
     if (!clean(input.amount)) {
-      preview.textContent = '输入调整金额可预览有效应收及未收余额。';
+      preview.textContent = '';
+      preview.hidden = true;
       return;
     }
+    preview.hidden = false;
     try {
       const view = session.previewReceivableAdjustment(form.dataset.id, input);
       const display = (amount) => money(amount, view.currency);
       const blocked = view.outstandingAmount < 0;
       preview.innerHTML = dataList([
-        ['原确认应收', display(view.originalAmount)], ['当前有效应收', display(view.currentAmount)],
-        ['调整后应收', display(view.effectiveAmount)], ['已核销', display(view.receivedAmount)],
-        ['调整后未收', blocked ? '—' : display(view.outstandingAmount)],
+        ['原确认应收', display(view.originalAmount)], ['应收金额', display(view.currentAmount)],
+        ['调整后应收', display(view.effectiveAmount)], ['已核销金额', display(view.receivedAmount)],
+        ['调整后未核销金额', blocked ? '—' : display(view.outstandingAmount)],
       ]);
       if (blocked) {
         preview.insertAdjacentHTML('beforeend', `<p class="risk" role="alert" tabindex="-1" data-adjustment-blocked>调整后应收
           ${display(view.effectiveAmount)} 低于已核销 ${display(view.receivedAmount)}，须先处理超出的 ${display(-view.outstandingAmount)}。</p>
-          <p>请先撤销相关归集，完成应收调整后重新核销。
+          <p>请先撤销相关核销，完成应收调整后重新核销。
             <a class="record-link" href="#/receivables/${e(form.dataset.id)}" data-focus-id="receivable-collections">查看相关核销</a></p>`);
       }
     } catch (error) {

@@ -1,0 +1,51 @@
+.settlement-result .settlement-scope {
+  flex: 0 1 auto;
+  max-width: 62%;
+  justify-content: flex-end;
+}
+.settlement-formula {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+}
+.settlement-formula span,
+.settlement-scope strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-entry {
+  max-width: 22rem;
+  font-weight: normal;
+}
+.ledger-entry summary {
+  width: max-content;
+}
+.ledger-entry:not([open]) {
+  display: inline-block;
+  margin-inline-start: 10px;
+}
+.ledger-entry[open] summary {
+  margin-block: 3px 6px;
+}
+.ledger-entry ul {
+  margin: 6px 0 0;
+  padding-left: 0;
+  list-style: none;
+}
+.ledger-entry li {
+  border-left: 3px solid var(--border);
+  margin-block: 8px;
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+}
+[data-settlement-fund] .field-name {
+  position: absolute;
+  clip-path: inset(50%);
+}
+@media (max-width: 740px) {
+  .settlement-result .settlement-scope {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+}

@@ -1,4 +1,10 @@
-# #32 实施前的契约迁移登记
+# 验收迁移记录
+
+执行版见 [#37 业务词典](../delivery-37/business-language.md) 和 [验收更新](../delivery-37/acceptance.md)。#38 的 30 份文件已整合。新增定位变更见 [交互核对](../delivery-37/controls.md)，需独立复核。#35 的验证器与工作流已提交，生效状态以主分支检查为准。
+
+## 上一轮隔离验证记录
+
+下文记录 #38 整合前的处理过程，历史结果和当时的分支安排保留备查。
 
 产品基线 d55cf76c198072819143dbffa32aa8214bac5314。固定依据为 [方案](https://github.com/tianpeiyan/TradeFinance/blob/98cb0435c1dd8c3e108aa5a604f63a10005df613/docs/delivery-2026-12-14/plan.md) 第 5–10 节及同目录 39 个场景。以下为拟迁移边界，不能视为审批。路径相对 acceptance，历史审计留存。
 

@@ -367,3 +367,34 @@ summary,
     font-size: 26px;
   }
 }
+
+/* Currency switches make the rate editable again for foreign payments. */
+label:has(> input[name="rate"][readonly]) .required-marker {
+  display: none;
+}
+.facts > span, .workbench-tasks .button {
+  white-space: nowrap;
+}
+.workbench-tasks .panel-heading > label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+.workbench-tasks .panel-heading select {
+  min-width: 90px;
+}
+
+.filters label:has(input[type="search"]) {
+  flex: 1 1 250px;
+  max-width: 420px;
+  min-width: 0;
+}
+.filters label > input[type="search"] {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .facts > span {
+    white-space: normal;
+  }
+}

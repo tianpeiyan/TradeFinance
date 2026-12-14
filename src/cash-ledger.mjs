@@ -89,24 +89,23 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function createReceipt(input) {
     requireOwner();
-    const number = bankNumber(input.number, '水单编号');
+    const number = bankNumber(input.number, '收款单号');
     const customerId = clean(input.customerId);
     const customer = customerId ? getCustomer(customerId) : null;
     if (customerId && customer?.type !== 'customer') throw new Error('请选择有效的客户。');
     const payerName = requiredText(clean(input.payerName) || customer?.name, '请填写付款人名称。');
     const reason = customer ? clean(input.reason) : requiredText(input.reason, '请填写尚未确认客户的原因。');
-    const fields = cashFields(input, '到账金额', '实际到账日期');
+    const fields = cashFields(input, '收款金额', '收款日期');
     const record = {
       ...fields, ...incomeBankFacts(input), number, customerId, payerName, reason, allocations: [],
       createdBy: getRole(), createdAt: new Date().toISOString(),
     };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '订单分配', receiptAllocationInput);
     if (record.submissionId && requested.length) record.submissionAllocations = fundingSubmission(requested);
-    const { existingId, distinctTransaction } = checkIncomeIdentity(tables, record, input, getRole, requested);
+    const { existingId } = checkIncomeIdentity(tables, record, input, requested);
     if (existingId) return existingId;
-    if (distinctTransaction) record.distinctTransaction = distinctTransaction;
     checkIncomeRange(fields.cnyCents);
-    if (requested.length && !customerId) throw Object.assign(new Error('请先确认水单客户再同时办理订单分配。'), { fieldPath: ['customerId'] });
+    if (requested.length && !customerId) throw Object.assign(new Error('请先选择客户，再分配订单。'), { fieldPath: ['customerId'] });
     const shares = [];
     const pendingCollections = [];
     for (const [index, item] of requested.entries()) {
@@ -126,15 +125,15 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function confirmed(id) {
     const doc = shipping.readReceivable(id);
-    if (doc.status !== 'confirmed') throw new Error('请先确认结汇单，再核对归集。');
+    if (doc.status !== 'confirmed') throw new Error('请先在结汇单确认应收。');
     if (doc.customerId !== readSale(doc.saleId).customerId) throw new Error('结汇客户与销售客户不一致，请核对单据主体。');
     return doc;
   }
 
   function claimReceipt(id, input) {
     requireOwner();
-    const record = read(receipts, id, '水单');
-    if (record.customerId) throw new Error('此水单已有确认客户。');
+    const record = read(receipts, id, '收款单');
+    if (record.customerId) throw new Error('此收款单已有确认客户。');
     const customerId = clean(input.customerId);
     if (getCustomer(customerId)?.type !== 'customer') throw new Error('请选择有效的客户。');
     const reason = requiredText(input.reason, '请填写客户认领依据。');
@@ -148,12 +147,12 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     for (const sale of related) touchOrder(sale.id);
   }
 
-  function receiptCollectionIssue(share, doc, record = read(receipts, share.sourceId, '水单')) {
-    if (!record.customerId) return '请先认领水单客户，再正式核销。';
+  function receiptCollectionIssue(share, doc, record = read(receipts, share.sourceId, '收款单')) {
+    if (!record.customerId) return '请先认领收款单客户，再核销收款。';
     if (record.customerId !== doc.customerId || (share.customerId && share.customerId !== doc.customerId)) {
-      return '水单客户与结汇客户不一致，无法核销。';
+      return '收款单客户与结汇客户不一致，无法核销。';
     }
-    if (share.currency !== doc.currency) return '本期仅支持同币种收款核销；跨币种需要另行确认换算依据。';
+    if (share.currency !== doc.currency) return '收款币种与结汇单不一致。请选择同币种收款。';
     return '';
   }
 
@@ -175,12 +174,12 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       throw new Error('请选择同一销售订单的有效资金分配。');
     }
     const alreadyCollected = [...activeCollectionsFor(share.id), ...prior.filter((item) => item.fundAllocationId === share.id)];
-    if (amountCents > cashBalance(share, alreadyCollected).amountCents) throw new Error('归集金额超过来源待归集余额。');
+    if (amountCents > cashBalance(share, alreadyCollected).amountCents) throw new Error(share.kind === 'receipt' ? '核销金额超过可用收款余额。' : '关联金额超过可用付款余额。');
     if (share.kind === 'receipt') {
       const issue = receiptCollectionIssue(share, doc, receipt);
       if (issue) throw new Error(issue);
       const applied = [...collectedAt(doc.id), ...prior.filter((item) => item.receivableId === doc.id)];
-      if (amountCents > receivableBalance(doc, applied).outstanding) throw new Error('归集金额超过结汇单的剩余应收。');
+      if (amountCents > receivableBalance(doc, applied).outstanding) throw new Error('核销金额超过结汇单的剩余应收。');
     }
     return {
       ...cashSlice(share, alreadyCollected, amountCents), fundAllocationId: share.id,
@@ -196,8 +195,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function proposeReceiptShare(record, { saleId, amountCents, reason }, current) {
     const sale = readSale(saleId);
-    if (record.customerId && record.customerId !== sale.customerId) throw new Error('此水单只能分配给该客户的销售订单。');
-    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过水单未分配余额。');
+    if (record.customerId && record.customerId !== sale.customerId) throw new Error('此收款单只能分配给该客户的销售订单。');
+    if (amountCents > cashBalance(record, current).amountCents) throw new Error('分配金额超过收款单未分配余额。');
     return {
       ...cashSlice(record, current, amountCents), id: Symbol(), saleId: sale.id, customerId: sale.customerId,
       kind: 'receipt', status: 'active', history: [activity(getRole, reason)],
@@ -226,7 +225,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function allocateReceipt(id, input) {
     requireOwner();
-    const record = read(receipts, id, '水单');
+    const record = read(receipts, id, '收款单');
     const item = receiptAllocationInput(input, []);
     if (input.receivableId) {
       if (item.collections.length) throw new Error('请选择一种核销明细输入方式。');
@@ -243,7 +242,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     requireOwner();
     const share = receiptAllocations().find((item) => item.id === id);
     if (!share || !active(share)) throw new Error('该订单分配不存在或已撤销。');
-    if (activeCollectionsFor(id).length) throw new Error('请先撤销正式归集，再撤销订单分配。');
+    if (activeCollectionsFor(id).length) throw new Error('请先撤销核销，再撤销订单分配。');
     share.reversal = activity(getRole, requiredText(input.reason, '请填写撤销原因。'));
     share.status = 'reversed';
     touchOrder(share.saleId);
@@ -280,9 +279,9 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       const recommended = eligible && uniqueTarget && (!receipt || receiptTotal <= outstanding);
       let guidance = '';
       if (issue) guidance = issue;
-      else if (receipt && !outstanding) guidance = '本单已收齐，余款保持待归集或超收。';
-      else if (!uniqueTarget) guidance = '同订单有多份结汇，请核对本单金额。';
-      else if (receipt && !recommended) guidance = '候选金额超过待核销应收，请选择适用款项及金额。';
+      else if (receipt && !outstanding) guidance = '本结汇单已核销完毕，请核对余款归属。';
+      else if (!uniqueTarget) guidance = '本订单有多张结汇单，请填写本次金额。';
+      else if (receipt && !recommended) guidance = '收款余额超过未核销金额，请填写本次核销金额。';
       return {
         ...sourceLine(share, balance), availableAmount: toAmount(balance.amountCents),
         recommendedAmount: recommended ? toAmount(balance.amountCents) : 0,
@@ -293,12 +292,12 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function confirmCollections(input) {
     requireOwner();
-    if (!Array.isArray(input) || !input.length) throw new Error('请选择至少一条要归集的款项。');
+    if (!Array.isArray(input) || !input.length) throw new Error('请先选择款项。');
     const shares = new Map(fundAllocations().map((share) => [share.id, share]));
     const planned = [];
     for (const [index, item] of input.entries()) {
       try {
-        const amountCents = decimalUnits(item.amount, 2, '归集金额');
+        const amountCents = decimalUnits(item.amount, 2, shares.get(item.fundAllocationId)?.kind === 'receipt' ? '核销金额' : '关联金额');
         planned.push(proposedCollection(shares.get(item.fundAllocationId), confirmed(item.receivableId), amountCents, planned));
       } catch (error) {
         throw new Error('第 ' + (index + 1) + ' 项：' + error.message, { cause: error });
@@ -311,8 +310,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function reverseCollection(id, input) {
     requireOwner();
-    const item = read(collections, id, '正式归集记录');
-    if (!active(item)) throw new Error('该正式归集已撤销。');
+    const item = read(collections, id, '核销或付款关联记录');
+    if (!active(item)) throw new Error('该记录已撤销。');
     item.reversal = activity(getRole, requiredText(input.reason, '请填写撤销原因。'));
     item.status = 'reversed';
     touchOrder(item.saleId);
@@ -333,13 +332,12 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   function recordTaxReceipt(input) {
     requireOwner();
     const sale = readSale(input.saleId);
-    const number = bankNumber(input.number, '退税流水号');
-    const fields = cashFields(input, '到账金额', '实际到账日期');
+    const number = bankNumber(input.number, '退税单号');
+    const fields = cashFields(input, '收款金额', '收款日期');
     if (fields.currency !== 'CNY') throw new Error('实际退税暂按人民币登记。');
     const record = { ...fields, ...incomeBankFacts(input), saleId: sale.id, number, notes: clean(input.notes) };
-    const { existingId, distinctTransaction } = checkIncomeIdentity(tables, record, input, getRole);
+    const { existingId } = checkIncomeIdentity(tables, record, input);
     if (existingId) return existingId;
-    if (distinctTransaction) record.distinctTransaction = distinctTransaction;
     checkIncomeRange(fields.cnyCents);
     const id = nextId('tax');
     taxReceipts.set(id, { ...record, id, createdBy: getRole(), createdAt: new Date().toISOString() });
@@ -443,7 +441,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
         throw new Error('订单已有实付归属或实际退税，请保留原客户，或为新客户另建销售订单。');
       }
       if (allocated.length) {
-        throw new Error('订单已有有效收款分配。请先由老板在收款详情撤销相关归集及订单分配，或为新客户另建销售订单。');
+        throw new Error('订单已有有效收款分配。请先由老板在收款详情撤销相关核销及订单分配，或为新客户另建销售订单。');
       }
     },
     mutations: {
@@ -465,23 +463,23 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       // Read only immutable identifiers by ID, never re-extract historical amounts.
       getFundIdentity(kind, id) {
         requireOwner();
-        if (kind === 'receipt') return fundIdentity(read(receipts, id, '水单', true));
+        if (kind === 'receipt') return fundIdentity(read(receipts, id, '收款单', true));
         if (kind === 'payment') return fundIdentity(actualPayments.read(id, true));
         if (kind === 'tax') return fundIdentity(read(taxReceipts, id, '退税', true));
         throw new Error('请选择有效的资金类型。');
       },
-      getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '水单', true)); },
+      getReceipt(id) { requireOwner(); return fundSnapshot(read(receipts, id, '收款单', true)); },
       listReceipts() { requireOwner(); return effective(receipts).map(fundSnapshot); },
       getActualPayment(id) { requireOwner(); return paymentSnapshot(actualPayments.read(id, true)); },
       listActualPayments() { requireOwner(); return actualPayments.records().map(paymentSnapshot); },
       getCollectionCandidates, getReceivableFinancials,
-      getCollection(id) { requireOwner(); return collectionSnapshot(read(collections, id, '正式归集记录')); },
+      getCollection(id) { requireOwner(); return collectionSnapshot(read(collections, id, '核销或付款关联记录')); },
       listCollections(id) {
         requireOwner();
         shipping.readReceivable(id);
         return collectionsFor((item) => item.receivableId === id).map(collectionSnapshot);
       },
-      getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税流水', true)); },
+      getTaxReceipt(id) { requireOwner(); return taxSnapshot(read(taxReceipts, id, '退税收款单', true)); },
       listTaxReceipts(saleId) {
         requireOwner();
         if (saleId) readSale(saleId);

@@ -1,4 +1,4 @@
-import { incomeIdentityFields, incomeReviewInput, showIncomeConflicts } from './income-identity-ui.mjs';
+import { incomeIdentityFields, showIncomeConflicts } from './income-identity-ui.mjs';
 import { showSection } from './sections.mjs';
 import { today } from './demo-session.mjs';
 import { cashForm, cashFormError, centsInput, fileField, inputField, selectField } from './cash-fields.mjs';
@@ -50,14 +50,14 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     const working = reviews.get(form.dataset.id);
     const { saleId, sourceRevision } = working.preview;
     if (sourceRevision !== session.getSettlementSourceRevision(saleId)) {
-      cashFormError(form, '相关来源已有变化，请重新提取后再更新。');
+      cashFormError(form, '订单收支已变化，请重新提取。');
       return;
     }
     const { choices, ...options } = readOptions(form);
     const includedUncollected = choices.filter(({ selected }) => selected);
     try {
       const full = includedUncollected.length === working.preview.uncollectedSources.length &&
-        includedUncollected.every((row) => row.reason === '全订单有效收支' &&
+        includedUncollected.every((row) => row.reason === '全单结算' &&
           working.preview.uncollectedSources.some((item) => item.fundAllocationId === row.fundAllocationId && Number(row.amount) === item.amount));
       const preview = session.previewSettlement(saleId, { ...options, ...(full ? {} : { includedUncollected }) });
       working.preview = preview;
@@ -95,8 +95,15 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
     },
     reset() { reviews.clear(); },
     change(control) {
-      if (control.form?.dataset.form !== 'settlement-options' || control.name !== 'include') return;
+      if (control.form?.dataset.form !== 'settlement-options') return;
       const row = control.closest('tr');
+      if (control.name === 'includedAmount') {
+        const reason = row.querySelector('[name="includedReason"]');
+        if (control.valueAsNumber === Number(control.max)) reason.value ||= '全单结算';
+        else if (reason.value === '全单结算') reason.value = '';
+        return;
+      }
+      if (control.name !== 'include') return;
       for (const field of row.querySelectorAll('[name="includedAmount"], [name="includedReason"]')) {
         field.readOnly = !control.checked;
         setFieldRequired(field, control.checked);
@@ -109,14 +116,16 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
           '销售订单', 'saleId', [['', '请选择销售订单'], ...sales.map((sale) => [sale.id, sale.number])], '', true, 'autofocus',
         )) : '<p class="muted">请先在<a href="#/sales">销售管理</a>建立销售订单。</p>');
       },
-      'refresh-settlement': ({ dataset }) => extract(dataset.id, '已重新提取当前订单来源。'),
+      'refresh-settlement': ({ dataset }) => extract(dataset.id, '订单收支已更新。'),
       'new-tax-receipt'({ dataset }) {
         openDialog('登记实际退税', cashForm('new-tax-receipt', dataset.id, '保存退税',
-          `<p class="d2-reference">${e(session.getSale(dataset.id).number)} · 退税按人民币实际到账登记。</p>` + grid(
-            inputField('退税流水号', 'number', '', 'maxlength="80" autofocus', true) +
-            inputField('到账金额', 'amount', '', centsInput, true) +
-            inputField('实际到账日期', 'date', today(), 'type="date"', true) +
-            incomeIdentityFields() + inputField('备注', 'notes', '', 'maxlength="500"') + fileField('退税到账凭证'),
+          `<p class="d2-reference">${e(session.getSale(dataset.id).number)} · 人民币</p>` + grid(
+            inputField('退税单号', 'number', '', 'maxlength="80"', true) +
+            inputField('收款金额', 'amount', '', centsInput + ' autofocus', true) +
+            inputField('收款日期', 'date', today(), 'type="date"', true) +
+            inputField('备注', 'notes', '', 'maxlength="500"') +
+            '<details class="full-width"><summary>银行信息与凭证</summary>' +
+              grid(incomeIdentityFields() + fileField('退税到账凭证')) + '</details>',
           )));
       },
       'review-save-settlement'(button) {
@@ -135,10 +144,10 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
           return;
         }
         openDialog('保存结算', cashForm('save-settlement', button.dataset.id, '保存结算',
-          `<p class="d2-reference">本次核算 ${money(preview.result)}${preview.unresolved.length ? ' · 有未结事项，保存阶段性结果' : ''}</p>` +
-          grid(inputField('结算编号', 'number', '', 'maxlength="80" autofocus', true) +
+          `<p class="d2-reference">结算结果 ${money(preview.result)}${preview.unresolved.length ? ' · 阶段结算' : ''}</p>` +
+          grid(inputField('结算单号', 'number', '', 'maxlength="80" autofocus', true) +
             inputField('结算日期', 'date', today(), 'type="date" aria-describedby="record-date-note"', true) +
-            '<p class="approval-note full-width" id="record-date-note">结算日期仅为记录日期，不截断纳入资金范围。请按提取的实际收付款日期核对。</p>')));
+            '<p class="approval-note full-width" id="record-date-note">结算日期不限制收付日期。</p>')));
       },
       'add-settlement-adjustment'(button) {
         const items = button.form.querySelector('[data-settlement-adjustments]');
@@ -158,7 +167,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       },
     },
     forms: {
-      'extract-settlement'(_form, data) { extract(data.get('saleId'), '已提取当前订单来源。'); },
+      'extract-settlement'(_form, data) { extract(data.get('saleId'), '已提取订单收支。'); },
       'settlement-options'(form) { updatePreview(form); },
       'new-tax-receipt'(form, data) {
         const { dataset } = form;
@@ -166,7 +175,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
         let id;
         try {
           id = session.recordTaxReceipt({
-            ...Object.fromEntries(data), ...incomeReviewInput(form, data), saleId: dataset.id, currency: 'CNY', rate: 1,
+            ...Object.fromEntries(data), saleId: dataset.id, currency: 'CNY', rate: 1,
             attachments: data.getAll('attachments').filter((file) => file.name),
           });
         } catch (error) {
@@ -174,7 +183,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
           throw error;
         }
         if (working) working.lastTaxId = id;
-        finish('实际退税已登记。原核算输入已保留，请重新提取核对来源。', 'settlement/' + dataset.id);
+        finish('已登记退税，请重新提取订单收支。', 'settlement/' + dataset.id);
       },
       'save-settlement'({ dataset }, data) {
         const working = reviews.get(dataset.id);

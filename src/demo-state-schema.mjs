@@ -176,6 +176,7 @@ const readSettlementSource = record({
   kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
   purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
   bankReference: optional(text), taxNotes: optional(text), attachmentCount: optional(integer()),
+  transactionAmount: optional(positiveAmount), partyName: optional(nonempty),
   ...Object.fromEntries([
     'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
     'receivableNumber', 'number', 'purpose', 'reason', 'message',
@@ -232,7 +233,7 @@ export const tableSchemas = {
   }),
   applications: record({
     ...doc, ...approval, payeeId: nonempty, currency, rateUnits: units(1n), amountCents: units(1n),
-    purpose: nonempty, ...texts('payeeBank', 'payeeAccount', 'notes'),
+    ...texts('purpose', 'payeeBank', 'payeeAccount', 'notes'),
     dueDate: (value, path) => value === '' ? value : date(value, path),
     lines: array(record({ id: nonempty, type: paymentType, saleId: text, purchaseId: text, amountCents: units(1n) })),
   }),
@@ -274,6 +275,7 @@ export const tableSchemas = {
   }),
   taxReceipts: record({ ...cashDoc, voided, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
   settlements: record({
+    customerName: optional(nonempty),
     id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
     savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
     options: record({

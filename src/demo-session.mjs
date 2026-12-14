@@ -18,16 +18,16 @@ export const customerTypes = Object.freeze({ customer: '客户', supplier: '供�
 export const saleStatuses = Object.freeze({ draft: '草稿', pending: '待审批', approved: '通过', rejected: '已驳回' });
 
 export function advanceAgreement(contractAmount, { advanceBasis = 'percent', advanceRate, advanceAmount }) {
-  if (!['percent', 'amount'].includes(advanceBasis)) throw new Error('请选择预收款约定方式。');
+  if (!['percent', 'amount'].includes(advanceBasis)) throw new Error('请选择定金约定方式。');
   const byAmount = advanceBasis === 'amount';
   const value = clean(byAmount ? advanceAmount : advanceRate);
   if (!value) return { advanceBasis, advanceRate: null, advanceAmount: null };
 
   const contract = decimalUnits(contractAmount, 2, '合同金额');
-  const units = decimalUnits(value, 2, byAmount ? '预收款金额' : '预收款比例', { allowZero: true });
+  const units = decimalUnits(value, 2, byAmount ? '定金金额' : '定金比例', { allowZero: true });
   const hundredPercent = 10_000n;
-  if (byAmount && units > contract) throw new Error('预收款金额不能超过合同金额。');
-  if (!byAmount && units > hundredPercent) throw new Error('预收款比例不能超过 100%。');
+  if (byAmount && units > contract) throw new Error('定金金额不能超过合同金额。');
+  if (!byAmount && units > hundredPercent) throw new Error('定金比例不能超过 100%。');
 
   return {
     advanceBasis,
@@ -109,24 +109,24 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
 
   function saveCustomer(input, id) {
     const previous = id ? customers.get(id) : undefined;
-    if (id && (!previous || !canEditCustomer(previous))) throw new Error('无权编辑该客户资料。');
+    if (id && (!previous || !canEditCustomer(previous))) throw new Error('无权编辑该往来单位资料。');
 
-    const name = requiredText(input.name, '请填写客户名称。');
+    const name = requiredText(input.name, '请填写单位名称。');
     const type = input.type ?? 'customer';
-    if (!Object.hasOwn(customerTypes, type)) throw new Error('请选择客户类型。');
+    if (!Object.hasOwn(customerTypes, type)) throw new Error('请选择往来类型。');
     if (previous?.type === 'customer' && type !== 'customer' &&
       [...sales.values()].some((sale) => sale.customerId === id)) {
       throw new Error('已有销售订单引用该客户，无法更改类型。');
     }
 
     if (previous && type !== previous.type && (purchasing.usesParty(id) || cash.usesReceiptParty(id))) {
-      throw new Error('已有采购、付款或收款记录引用该往来对象，无法更改类型。');
+      throw new Error('已有采购、付款或收款记录引用该往来单位，无法更改类型。');
     }
 
     const code = clean(input.code);
     if (code && [...customers.values()].some((customer) =>
       customer.id !== id && customer.code.toUpperCase() === code.toUpperCase())) {
-      throw new Error(type === 'supplier' ? '供应商代码已存在，请核对往来资料。' : '客户代码已存在。');
+      throw new Error(type === 'supplier' ? '供应商代码已存在，请核对往来资料。' : '单位代码已存在。');
     }
 
     const customerId = id ?? 'customer-' + nextId++;
@@ -145,9 +145,9 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
       cash.checkSaleCustomerChange(id);
       shipping.checkSaleCustomerChange(id);
     }
-    const number = requiredText(input.number, '请填写合同编号。');
+    const number = requiredText(input.number, '请填写订单号。');
     if ([...sales.values()].some((sale) => sale.id !== id && sale.number.toUpperCase() === number.toUpperCase())) {
-      throw new Error('合同编号已存在。');
+      throw new Error('订单号已存在。');
     }
 
     const currency = input.currency ?? 'CNY';

@@ -13,11 +13,11 @@ export function singleReceipt(s, { sale, receivable }) {
     <div class="form-grid">
       ${selectField('销售订单', 'order', [['', '不指定订单'], ...orders.map((d) => [d.id, d.number])], sale?.id)}
       ${inputField('搜索结汇单', 'searchDoc', '', 'type="search" placeholder="结汇单号或订单号"')}
-      ${selectField(
-        '关联结汇单',
+      <div class="full-width">${selectField(
+        '结汇单',
         'due',
         [
-          ['', '暂不关联结汇单'],
+          ['', '暂不核销'],
           ...docs.map((d) => [
             d.id,
             d.number +
@@ -28,10 +28,7 @@ export function singleReceipt(s, { sale, receivable }) {
           ]),
         ],
         receivable?.id,
-        false,
-        '',
-        'class="full-width"',
-      )}
+      )}</div>
     </div>
     <p class="d2-reference" role="status" data-simple-summary></p>
     <div data-simple-adjust hidden>
@@ -133,6 +130,12 @@ export function refreshSimple(form, s, target) {
   const summary = form.querySelector('[data-simple-summary]');
   try {
     const total = optionalCents(amount.value);
+    summary.hidden = !total && !ar;
+    if (!total) {
+      summary.textContent = ar ? '未核销金额 ' + display(optionalCents(ar.outstandingAmount)) : '';
+      if (!writeOff.dataset.manual) writeOff.value = '';
+      return;
+    }
     if (ar) {
       const limit = optionalCents(ar.outstandingAmount);
       const max = limit < total ? limit : total;
@@ -145,7 +148,7 @@ export function refreshSimple(form, s, target) {
           ? '核销金额超限，请调整。'
           : '保存时核销 ' +
             display(value) +
-            ' · 结汇单剩余 ' +
+            ' · 未核销金额 ' +
             display(limit - value) +
             (rest > 0n ? (advance.checked ? ' · 订单预收 ' : ' · 客户待分配 ') + display(rest) : '');
     } else
@@ -153,6 +156,7 @@ export function refreshSimple(form, s, target) {
         ? '本次 ' + display(total) + ' 归本订单，暂不核销。'
         : '本次仅登记到账，保留为待分配余额。';
   } catch {
+    summary.hidden = false;
     summary.textContent = '请核对金额。';
   }
 }
