@@ -24,11 +24,11 @@ const supplierName = 'D3.1模拟供应商';
 
 async function createParty(page, name, code, type) {
   await nav(page, '客户管理').click();
-  await button(page, '新建客户').click();
+  await button(page, '新建往来单位').click();
   const form = page.getByRole('dialog');
-  await field(form, '客户名称').fill(name);
-  await field(form, '客户代码').fill(code);
-  await field(form, '客户类型').selectOption({ label: type });
+  await field(form, '单位名称').fill(name);
+  await field(form, '单位代码').fill(code);
+  await field(form, '往来类型').selectOption({ label: type });
   await button(form, '保存').click();
   await expect(form).toBeHidden();
 }
@@ -38,7 +38,7 @@ async function createSale(page, number, status = 'pending') {
   await button(page, '新建销售订单').click();
   const form = page.getByRole('dialog');
   await field(form, '客户').selectOption({ label: customerName });
-  await field(form, '合同编号').fill(number);
+  await field(form, '订单号').fill(number);
   await field(form, '合同金额').fill('10000');
   await field(form, '币种').selectOption({ label: 'CNY' });
   await field(form, '合同附件').setInputFiles(contract);
@@ -58,8 +58,8 @@ async function purchaseFromSale(page, saleNumber, purchaseNumber, submit = true)
   const form = page.getByRole('dialog');
   await expect(form).toContainText(saleNumber);
   await field(form, '供应商').selectOption({ label: supplierName });
-  await field(form, '采购合同编号').fill(purchaseNumber);
-  await field(form, '采购合同金额').fill('2000');
+  await field(form, '采购合同号').fill(purchaseNumber);
+  await field(form, '合同金额').fill('2000');
   await field(form, '币种').selectOption({ label: 'CNY' });
   await field(form, '采购内容').fill('模拟订单配套采购');
   await field(form, '合同附件').setInputFiles(contract);
@@ -72,7 +72,7 @@ async function openPurchase(page, number) {
   const row = page.getByTestId('purchase-row-' + number);
   await expect(row).toBeVisible();
   await row.getByRole('link', { name: number, exact: true }).click();
-  await expect(page.getByRole('heading', { name: '采购详情', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '采购合同详情', exact: true })).toBeVisible();
 }
 
 async function openReview(page, number) {
@@ -120,8 +120,8 @@ test('D3.1: employee prepares a purchase draft while the sales order is still a 
   await expectUpstream(form, '草稿');
   await expect(button(form, '提前采购')).toHaveCount(0);
   await field(form, '供应商').selectOption({ label: supplierName });
-  await field(form, '采购合同编号').fill(purchaseNumber);
-  await field(form, '采购合同金额').fill('2000');
+  await field(form, '采购合同号').fill(purchaseNumber);
+  await field(form, '合同金额').fill('2000');
   await field(form, '币种').selectOption({ label: 'CNY' });
   await field(form, '采购内容').fill('先准备合同，尚未确认采购');
   await field(form, '合同附件').setInputFiles(contract);

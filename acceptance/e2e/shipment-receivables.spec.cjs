@@ -9,12 +9,12 @@ async function metric(page,id,value){
 }
 test('D3: order → shipment → receivable draft → owner confirmation → order and company finance',async({page})=>{
   await page.goto('/');await role(page,'老板');if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await btn(page,'重置演示').click();await role(page,'员工A');
-  await nav(page,'客户管理').click();await btn(page,'新建客户').click();
-  await label(page,'客户名称').fill('D3演示客户');await label(page,'客户代码').fill('D3-E2E-C');
-  await label(page,'客户类型').selectOption({label:'客户'});await btn(page,'保存').click();
+  await nav(page,'客户管理').click();await btn(page,'新建往来单位').click();
+  await label(page,'单位名称').fill('D3演示客户');await label(page,'单位代码').fill('D3-E2E-C');
+  await label(page.getByRole('dialog'),'往来类型').selectOption({label:'客户'});await btn(page,'保存').click();
   await nav(page,'销售管理').click();await btn(page,'新建销售订单').click();
   await label(page,'客户').selectOption({label:'D3演示客户'});
-  await label(page,'合同编号').fill('DEMO-D3-E2E');await label(page,'合同金额').fill('100000');
+  await label(page,'订单号').fill('DEMO-D3-E2E');await label(page,'合同金额').fill('100000');
   await label(page,'币种').selectOption({label:'CNY'});
   await label(page,'合同附件').setInputFiles({name:'demo-contract.txt',mimeType:'text/plain',buffer:Buffer.from('Synthetic demo only')});
   await btn(page,'提交审批').click();await role(page,'老板');await nav(page,'工作台').click();
@@ -23,7 +23,7 @@ test('D3: order → shipment → receivable draft → owner confirmation → ord
   await page.getByTestId('sales-row-DEMO-D3-E2E').getByRole('link',{name:'DEMO-D3-E2E',exact:true}).click();
   await btn(page,'新增出运').click();
   const shipping=page.getByRole('dialog');await expect(shipping).toContainText('DEMO-D3-E2E');
-  await label(shipping,'出运编号').fill('DEMO-SHIP-E2E');
+  await label(shipping,'出运单号').fill('DEMO-SHIP-E2E');
   await label(shipping,'出运金额').fill('95000');
   await label(shipping,'币种').selectOption({label:'CNY'});
   await label(shipping,'交付概述').fill('演示实际交付');
@@ -31,11 +31,11 @@ test('D3: order → shipment → receivable draft → owner confirmation → ord
   await nav(page,'出运管理').click();
   const row=page.getByTestId('shipment-row-DEMO-SHIP-E2E');await expect(row).toBeVisible();
   await row.getByRole('link',{name:'DEMO-SHIP-E2E',exact:true}).click();
-  await btn(page,'生成结汇').click();
+  await btn(page,'生成结汇单').click();
   const inv=page.getByRole('dialog');
   await expect(inv).toContainText('DEMO-SHIP-E2E');
   await expect(inv).toContainText(/95,000|95000/);
-  await label(inv,'结汇编号').fill('DEMO-INV-E2E');
+  await label(inv,'结汇单号').fill('DEMO-INV-E2E');
   await btn(inv,'添加调整').click();
   const adjustment=inv.getByTestId('receivable-adjustment-row').last();
   await label(adjustment,'调整金额').fill('3000');
@@ -62,7 +62,7 @@ test('D3: order → shipment → receivable draft → owner confirmation → ord
   await metric(page,'actual-payments',0);
   await nav(page,'销售管理').click();
   await page.getByTestId('sales-row-DEMO-D3-E2E').getByRole('link',{name:'DEMO-D3-E2E',exact:true}).click();
-  await page.locator('summary').filter({ hasText: '核对收支与归属' }).click();
+  await page.locator('summary').filter({ hasText: '收支与余额' }).click();
   await metric(page,'shipped-amount',95000);await metric(page,'receivable-amount',98000);
   await expect(page.getByRole('main')).toContainText('DEMO-SHIP-E2E');
   await expect(page.getByRole('main')).toContainText('DEMO-INV-E2E');

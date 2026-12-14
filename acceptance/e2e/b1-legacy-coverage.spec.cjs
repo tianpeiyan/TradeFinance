@@ -67,12 +67,12 @@ test('B1 R1: importing a real legacy backup exposes later delivery without rewri
 
     const coverage = panel(page, '当前交付待核对');
     await link(coverage, shipment).click();
-    await expect(heading(main(page), '出运详情')).toBeVisible();
+    await expect(heading(main(page), '出运单详情')).toBeVisible();
     await expect(panel(page, '交付信息').getByText(shipment, { exact: true })).toBeVisible();
     await page.goBack();
 
     await link(coverage, draft).click();
-    await expect(heading(main(page), '结汇详情')).toBeVisible();
+    await expect(heading(main(page), '结汇单详情')).toBeVisible();
     await expect(panel(page, '结汇信息').getByText(draft, { exact: true })).toBeVisible();
     await expect(link(panel(page, '引用来源'), shipment)).toBeVisible();
     await expect(button(main(page), '确认应收')).toBeVisible();

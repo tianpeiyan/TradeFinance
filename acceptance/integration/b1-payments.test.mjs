@@ -129,7 +129,7 @@ test('B1-06: two later applications can split the same completely paid purchase'
   assert.equal(s.getPaymentApplication(a.applicationId).remainingAmount, 0);
   assert.equal(s.getPaymentApplication(b.applicationId).remainingAmount, 0);
   testCash(s, 5000, 20, 5020);
-  assert.throws(() => s.splitPaymentAllocation(shareId, { portions: [a, b], reason: '重复提交' }), /有效实付份额/);
+  assert.throws(() => s.splitPaymentAllocation(shareId, { portions: [a, b], reason: '重复提交' }), /找不到可拆分的有效付款明细/);
 });
 
 test('B1-07: formal collection blocks splitting, and invalid multi-row plans roll back atomically', async () => {
@@ -146,7 +146,7 @@ test('B1-07: formal collection blocks splitting, and invalid multi-row plans rol
   const purchaseId = purchase(w, 'B1-SPLIT-SAME', 5000);
   const a = approvedApp(w, 'B1-SPLIT-APP1', 3000, { purchaseId });
   const b = approvedApp(w, 'B1-SPLIT-APP2', 2000, { purchaseId });
-  assert.throws(() => s.splitPaymentAllocation(shareId, { portions: [a, b], reason: '先验证归集阻止' }), /先.*撤销归集/);
+  assert.throws(() => s.splitPaymentAllocation(shareId, { portions: [a, b], reason: '先验证归集阻止' }), /先在结汇单详情撤销关联，再拆分/);
   s.reverseCollection(collectionId, { reason: '留痕撤销并补入两张申请' });
 
   const otherPurchase = purchase({ ...w, supplierId: otherSupplierId }, 'B1-WRONG-SUPPLIER', 3000);

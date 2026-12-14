@@ -126,7 +126,7 @@ test('S3-06: suggestions confer no right to collect against an unrelated, draft 
   const before = (await s.exportDemoState()).state;
   assert.throws(() => s.createReceipt({ ...base, customerId: wrong }), /客户/);
   assert.throws(() => s.createReceipt({ ...base, currency: 'USD', rate: 7.2 }), /币种/);
-  assert.throws(() => s.createReceipt({ ...base, allocations: [allocation(b, 100, draft)] }), /确认结汇/);
+  assert.throws(() => s.createReceipt({ ...base, allocations: [allocation(b, 100, draft)] }), /结汇单确认应收/);
   assert.deepEqual((await s.exportDemoState()).state, before);
 });
 
@@ -136,8 +136,8 @@ test('S3-07: different accounts may share a bank reference, never an identity or
   assert.throws(() => s.recordExceptionalPayment({ ...payment, number: 'PAY-DUP' }), /复用/);
   assert.deepEqual((await s.exportDemoState()).state, before);
   const copy = await restore(s);
-  assert.equal(fundLabel(copy.getActualPayment(missing)), '登记号 PAY-MISSING');
-  assert.equal(fundLabel(copy.getActualPayment(id)), '登记号 PAY-TEST · 银行参考号 BANK-TEST');
+  assert.equal(fundLabel(copy.getActualPayment(missing)), '付款单号 PAY-MISSING');
+  assert.equal(fundLabel(copy.getActualPayment(id)), '付款单号 PAY-TEST · 银行流水号 BANK-TEST');
   for (const render of [paymentsPage, cashMovements]) {
     const both = render(copy, { query: 'bank-test' });
     for (const key of [id, other]) assert.ok(both.includes('#/payments/' + key + '"'));
@@ -165,9 +165,13 @@ test('S3-07: recover historic reference-only sources by stable ID, leave the ori
   const href = 'href="#/payments/' + share.sourceId + '">';
   assert.ok(html.includes(href + copy.getActualPayment(share.sourceId).number + '</a>'));
   assert.ok(html.includes(href + 'S2-PAID</a>'));
-  assert.match(html.replace(/<[^>]+>/g, ''), /银行参考号 S2-PAID/);
+  assert.match(html.replace(/<[^>]+>/g, ''), /银行流水号 S2-PAID/);
   assert.deepEqual((await copy.exportDemoState()).state, old.state);
-  for (const query of ['S2-IN-6000', 'BANK-S2-IN-6000']) assert.match(receiptsPage(copy, { query }), /登记号 .*S2-IN-6000/);
+  for (const query of ['S2-IN-6000', 'BANK-S2-IN-6000']) {
+    const receipts = receiptsPage(copy, { query });
+    assert.ok(receipts.includes('收款单号'));
+    assert.ok(receipts.includes('>S2-IN-6000</a>'));
+  }
 });
 
 test('S3-08/09: 10400 less 9500 is informational. New notes, receipts, zero and negative differences cannot revise history', async () => {

@@ -127,30 +127,32 @@ function steps(page, info) {
     await approve();
   }
   async function pay(amount, fee = 0) {
-    await act('登记实付');
+    await act('登记付款');
     await number('ZF-' + amount);
     await fill('amount', amount);
+    await d.getByText('银行信息与凭证', { exact: true }).click();
     await fill('account', '合成付款户');
     await fill('reference', 'OUT-' + amount);
     if (fee) {
       await fill('fee', fee);
       await fill('rate', 7.2);
     }
-    await done('确认实付');
+    await done('保存付款');
   }
   async function cost(numberText, party, amount) {
-    await act('补录实际付款');
+    await act('登记付款');
     await number(numberText);
     await select('payeeId', party);
     await f('currency').selectOption('CNY');
     await fill('amount', amount);
+    await d.getByText('银行信息与凭证', { exact: true }).click();
     await fill('account', '合成付款户');
     await fill('bankReference', 'SYN-' + numberText);
     await fill('reason', '先付后补申请');
     await d.locator('[data-funding-field=type]').selectOption('direct');
     await expect(d.locator('[data-funding-field=allocationAmount]')).toHaveValue(String(amount));
     await d.locator('[data-funding-field=reason]').fill('本单费用');
-    await done('保存实付');
+    await done('保存付款');
   }
   async function submitSettlement(name, expected) {
     await expect(main.getByTestId('settlement-preview-result')).toHaveText(expected);
@@ -243,12 +245,12 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await done('保存');
   await tab('出运与结汇');
   await link('CY-31');
-  await act('生成结汇');
+  await act('生成结汇单');
   await expect(f('shipmentIds')).toBeChecked();
   await attach('A05-shipment');
   await click('取消');
   await order();
-  await act('生成结汇');
+  await act('生成结汇单');
   await number('JH-31');
   await f('sourceType').selectOption('shipment');
   await expect(f('shipmentIds')).toBeChecked();
@@ -263,16 +265,16 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await done('确认应收');
   const ready = await backup('ready');
   await nav('工作台');
-  await main.locator('details').filter({ hasText: '预收预付' }).locator('summary').click();
+  await main.locator('summary').filter({ hasText: '预收预付' }).click();
   await expect(main.locator('tr').filter({ hasText: 'SK-31-A' })).toContainText('收 · 明川客户');
   await expect(
     main.locator('[data-collection-task]').filter({ hasText: '30,000.00' }).filter({ hasText: '付 · 启禾供应商' }),
   ).toHaveCount(1);
   await attach('D02-parties');
   await link('JH-31');
-  await act('核对归集');
+  await act('核销收款');
   await d.locator('tr').filter({ hasText: 'SK-31-A' }).locator('[name=selection]').check();
-  await done('确认归集');
+  await done('确认核销');
   await expect(page.getByTestId('receivable-outstanding-amount')).toHaveText('¥68,000.00');
   await act('登记收款');
   await number('SK-31-B');
@@ -282,6 +284,9 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await done('保存收款');
   await expect(page.getByTestId('receivable-outstanding-amount')).toHaveText('¥0.00');
   await order();
+  await expect(main.locator('.ledger-head')).toContainText('已收齐');
+  await expect(main.locator('.ledger-head')).not.toContainText('待核销收款');
+  await attach('L06-cleared-order');
   await cost('ZF-31-L', '启禾供应商', 2500);
   await act('提取订单结算');
   await expect(main.getByTestId('settlement-preview-result')).toHaveText('¥45,500.00');
@@ -402,7 +407,7 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await checkVersion('¥47,500.00', 'B02-result');
   await order();
   await expect(main.locator('.ledger-head')).toContainText('¥97,000.00');
-  await expect(main.locator('.ledger-head')).toContainText('未核销 ¥1,000.00');
+  await expect(main.locator('.ledger-head')).toContainText('未核销金额 ¥1,000.00');
   const short = await backup('B02');
   await load(base);
   await order();
@@ -412,12 +417,13 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await fill('amount', 49000);
   await fill('reason', '合同复核');
   await done('确认更正');
-  for (const value of ['49,000.00', '50,000.00', '1,000.00', '超合同已付']) await expect(main).toContainText(value);
+  for (const value of ['49,000.00', '50,000.00', '1,000.00', '超付金额']) await expect(main).toContainText(value);
   await attach('B04-overpaid');
   await net('¥48,500.00');
 
   await edit('ZF-31-S', 2000);
   await fill('date', '2024-01-03');
+  await d.getByText('银行信息与凭证', { exact: true }).click();
   await fill('account', '合成户二');
   await done('确认更正');
   await order();
@@ -607,7 +613,7 @@ test('31 C11 · historical USD rates, local costs and unsupported settlement cur
   await pay(50000);
   await order();
   await cost('CNY-FREIGHT', '启禾供应商', 2500);
-  await act('生成结汇');
+  await act('生成结汇单');
   await number('JH-USD');
   await expect(f('rate')).toHaveValue('7.2');
   await done('保存草稿');
@@ -632,7 +638,7 @@ test('31 C11 · historical USD rates, local costs and unsupported settlement cur
     await done('保存收款');
   }
   await expect(page.getByTestId('receivable-outstanding-amount')).toHaveText(/[^0-9]0\.00$/);
-  await expect(main.locator('.metric').filter({ hasText: '人民币折算差异' })).toContainText('¥400.00');
+  await expect(main.locator('.metric').filter({ hasText: '人民币折算差额' })).toContainText('¥400.00');
   await attach('C11-FX');
   await order();
   await expect(main.locator('.money-strip')).toContainText('¥72,400.00');
@@ -664,7 +670,7 @@ test('31 C04 · old adjusted 800 and new provisional 900 including 100', async (
 test('31 D05 D06 · import d55cf76, correct, collect, pay, save, reimport, reject corruption', async ({
   page,
 }, info) => {
-  const { load, nav, link, main, act, attach, fill, done, submitSettlement, number, order, backup, saved, cost } =
+  const { load, nav, link, main, d, act, attach, fill, done, submitSettlement, number, order, backup, saved, cost } =
     steps(page, info);
   const old = await legacy('s2');
   await page.goto('/');
@@ -685,6 +691,7 @@ test('31 D05 D06 · import d55cf76, correct, collect, pay, save, reimport, rejec
   await nav('付款管理');
   await link('PAY-actual-7');
   await act('更正记录');
+  await d.getByText('银行信息与凭证', { exact: true }).click();
   await fill('account', 'S2-RECONCILED');
   await fill('reason', '合成旧账复核');
   await done('确认更正');
@@ -785,13 +792,15 @@ test('31 Q01 C08 C09 · partial deposit, two shipments, double click and duplica
   await sale();
   await act('登记收款');
   await fill('amount', 20000);
+  await d.getByText('银行信息与凭证', { exact: true }).click();
   await fill('account', 'SYN-A');
   await fill('bankReference', 'REF-001');
   await d.getByRole('button', { name: '保存收款' }).dblclick();
-  await expect(main.locator('.facts')).toContainText('距约定定金尚差 ¥10,000.00');
+  await expect(main.locator('.facts').first()).toContainText('距约定定金尚差 ¥10,000.00');
   await attach('Q01-partial');
   await act('登记收款');
   await fill('amount', 20000);
+  await d.getByText('银行信息与凭证', { exact: true }).click();
   await fill('account', 'SYN-A');
   await fill('bankReference', 'REF-001');
   await click('保存收款');
@@ -806,7 +815,7 @@ test('31 Q01 C08 C09 · partial deposit, two shipments, double click and duplica
     await fill('amount', 50000);
     await done('保存');
   }
-  await act('生成结汇');
+  await act('生成结汇单');
   await f('sourceType').selectOption('shipment');
   await expect(f('shipmentIds')).toHaveCount(2);
   await expect(d.locator('[name=shipmentIds]:checked')).toHaveCount(0);

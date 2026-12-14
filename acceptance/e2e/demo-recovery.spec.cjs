@@ -132,16 +132,16 @@ async function importBackup(page, name, bytes) {
 async function addDraftWithAttachment(page) {
   const customer = 'D6备份模拟客户';
   await nav(page, '客户管理').click();
-  await button(page, '新建客户').click();
-  await field(modal(page), '客户名称').fill(customer);
-  await field(modal(page), '客户代码').fill('DEMO-D6-E2E-CUSTOMER');
-  await field(modal(page), '客户类型').selectOption({ label: '客户' });
+  await button(page, '新建往来单位').click();
+  await field(modal(page), '单位名称').fill(customer);
+  await field(modal(page), '单位代码').fill('DEMO-D6-E2E-CUSTOMER');
+  await field(modal(page), '往来类型').selectOption({ label: '客户' });
   await button(modal(page), '保存').click();
   await expect(modal(page)).toBeHidden();
   await nav(page, '销售管理').click();
   await button(page, '新建销售订单').click();
   await field(modal(page), '客户').selectOption({ label: customer });
-  await field(modal(page), '合同编号').fill(DRAFT_SALE);
+  await field(modal(page), '订单号').fill(DRAFT_SALE);
   await field(modal(page), '合同金额').fill('4321');
   await field(modal(page), '币种').selectOption({ label: 'CNY' });
   await field(modal(page), '合同附件').setInputFiles(attachment);
@@ -163,12 +163,12 @@ async function assertDownloadedAttachment(page) {
 async function addUnassignedReceipt(page) {
   await nav(page, '收款管理').click();
   await button(page, '登记收款').click();
-  await field(modal(page), '水单编号').fill(RETRY_RECEIPT);
+  await field(modal(page), '收款单号').fill(RETRY_RECEIPT);
   await field(modal(page), '客户').selectOption('');
   await field(modal(page), '付款人名称').fill('D6模拟待核实付款人');
   await field(modal(page), '未确认原因').fill('模拟保存失败后的重试，尚未确认订单归属。');
-  await field(modal(page), '到账金额').fill('123.45');
-  await field(modal(page), '实际到账日期').fill('2026-06-26');
+  await field(modal(page), '收款金额').fill('123.45');
+  await field(modal(page), '收款日期').fill('2026-06-26');
   await field(modal(page), '币种').selectOption({ label: 'CNY' });
   await button(modal(page), '保存收款').click();
   await expect(modal(page)).toBeHidden();
@@ -211,7 +211,7 @@ test('D6: a restored stale settlement can produce a new version, survive reopeni
   await button(reopened, '重新提取').click();
   await amount(main(reopened), 'settlement-preview-result', 33000);
   await button(reopened, '保存结算').click();
-  await field(modal(reopened), '结算编号').fill(NEW_SETTLEMENT);
+  await field(modal(reopened), '结算单号').fill(NEW_SETTLEMENT);
   await field(modal(reopened), '结算日期').fill('2026-06-26');
   await button(modal(reopened), '保存结算').click();
   await expect(modal(reopened)).toBeHidden();
@@ -311,7 +311,9 @@ test('D6: the B teaching card links to real data; a failed automatic save can be
   for (const title of ['有效合同金额', '累计出运', '确认应收']) {
     await expect(main(page).getByText(title).first()).toBeVisible();
   }
-  await expect(main(page)).toContainText(/全量[\s\S]*不受资金日期筛选影响/);
+  await expect(field(main(page), '资金起始日期')).toBeHidden();
+  await expect(field(main(page), '资金截止日期')).toBeHidden();
+  await amount(main(page), 'effective-contract-amount', 80000);
   await page.getByRole('tab', { name: '期间收支', exact: true }).click();
   await button(main(page), '清除筛选').click();
   await expect(field(main(page), '资金起始日期')).toHaveValue('');

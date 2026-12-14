@@ -40,7 +40,9 @@ test('B1-13 pending claim is excluded in the order and settlement, company cash 
   await expect(main(page).getByRole('row').filter({ hasText: 'S2-SALE' })).not.toContainText('1,700.00');
   await open(page, 'S2-SALE');
   await expect(main(page).getByTestId('cash-receipts')).toHaveText('¥1,000.00');
-  await expect(main(page).getByRole('row').filter({ hasText: 'PENDING' })).toContainText(/待认领.*700.*未计入/s);
+  const pendingReceipt = main(page).getByRole('row').filter({ hasText: 'PENDING' });
+  await expect(pendingReceipt).toContainText('待认领暂定分配 ¥700.00');
+  await expect(pendingReceipt.locator('td.number')).toHaveText(['—', '—']);
   await capture(page, info, 'B1-order');
   await button(main(page), '提取订单结算').click();
   await expect(page.getByTestId('settlement-preview-result')).toHaveText('¥1,000.00');
@@ -76,10 +78,17 @@ test('S2-07 a partial selection shows only the excluded cost as pending, preserv
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥5,480.00');
   await expect(main(page).locator('.issue-summary')).toContainText('53,280.00');
   await button(main(page), '查看待处理事项').click();
-  const pending = main(page).getByRole('row').filter({ hasText: '本次自定义范围未纳入' });
+  const pending = main(page).getByRole('row').filter({ has: page.getByRole('cell', { name: '未结算支出 采购合同 S2-PO' }) });
   await expect(pending).toContainText('53,280.00');
   await expect(pending).not.toContainText('63,280.00');
-  await expect(main(page).getByRole('row').filter({ hasText: '63,280.00' })).toContainText('S2-PAID');
+  await main(page).getByText('分配明细', { exact: true }).click();
+  await expect(main(page).getByRole('row').filter({ hasText: '63,280.00' })).toContainText('PAY-actual-7');
+  await tab(page, '收支明细').click();
+  const source = main(page).getByRole('row').filter({ has: page.getByRole('link', { name: 'PAY-actual-7', exact: true }) });
+  await source.getByText('查看明细').click();
+  await expect(source).toContainText('S2-PAID');
+  await expect(source).toContainText('63,280.00');
+  await tab(page, '待处理事项').click();
   await capture(page, info, 'S2-partial');
 });
 
@@ -96,12 +105,14 @@ test('S3 historical tax links keep the original bank reference, note and evidenc
   await open(page, 'TAX-V1');
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('-¥38,300.00');
   const tax = main(page).getByRole('row').filter({ hasText: 'TAX-OLD' });
+  await tax.getByText('查看明细', { exact: true }).click();
   await expect(tax).toContainText('BANK-OLD');
   await expect(tax).toContainText('原始说明');
   await expect(tax).toContainText('原始凭证 1 份');
   await expect(tax).not.toContainText('修订说明');
   await tax.scrollIntoViewIfNeeded();
   await capture(page, info, 'S3-before-and-current');
+  await main(page).getByText('变更记录', { exact: true }).click();
   await open(page, 'TAX-NEW');
   await expect(main(page)).toContainText('修订说明');
 });
