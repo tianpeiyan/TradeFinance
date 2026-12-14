@@ -153,7 +153,7 @@ const shipmentFields = {
 const shipmentRevision = record({
   ...shipmentFields, ...texts('vessel', 'voyage'), status: shipmentStatus, version: count, sourceVersion: count,
 });
-const shipmentEvent = record({ role, date: timestamp, reason: nonempty, before: shipmentRevision, after: shipmentRevision });
+const shipmentEvent = record({ role, date: timestamp, reason: text, before: shipmentRevision, after: shipmentRevision });
 const range = record({ start: cents, end: cents });
 const slice = { ...cash, ranges: array(range), sourceId: nonempty, status: activeStatus, reversal: optional(activity) };
 const allocation = record({
@@ -240,7 +240,7 @@ export const tableSchemas = {
   payments: record({
     ...cashDoc, voided, identityVersion: optional(oneOf(1)), number: text, reference: text, feeCents: cents, feeCnyCents: cents,
     ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
-    reason: optional(nonempty), notes: optional(text), applicationId: optional(nonempty),
+    reason: optional(text), notes: optional(text), applicationId: optional(nonempty),
     confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
     bankReference: optional(text), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
     distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
@@ -267,7 +267,7 @@ export const tableSchemas = {
   receipts: record({
     ...cashDoc, voided, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
     ...incomeIdentity, submissionAllocations: optional(nonempty),
-    claim: optional(record({ customerId: nonempty, reason: nonempty, role, date: timestamp })),
+    claim: optional(record({ customerId: nonempty, reason: text, role, date: timestamp })),
   }),
   collections: record({
     ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
@@ -292,7 +292,7 @@ export const tableSchemas = {
   changes(value, path) {
     const { kind } = plainObject(value, path);
     oneOf('sales', 'purchases', 'applications', 'receivables', 'customers', 'receipts', 'payments', 'taxReceipts')(kind, path);
-    return record({ id: nonempty, kind: oneOf(kind), role: oneOf('owner'), date: timestamp, reason: nonempty,
+    return record({ id: nonempty, kind: oneOf(kind), role: oneOf('owner'), date: timestamp, reason: value.action === 'void' ? nonempty : text,
       action: oneOf('correct', 'void'), linksRetained: optional(oneOf(true)), before: tableSchemas[kind], collections: array(tableSchemas.collections),
     })(value, path);
   },

@@ -97,6 +97,7 @@ function checkShipmentHistory(row, { sales, customers }) {
       (previous ? sameShipmentFields(previous, before) : before.sourceVersion === 1) &&
       after.sourceVersion === before.sourceVersion + Number(sourceChanged), path, '出运更正版本或前后值不连续');
     if (after.status === 'voided') {
+      assert(event.reason.trim(), path + '.reason', '缺少出运作废原因');
       assert(sameShipmentFields(before, { ...after, status: before.status, version: before.version, sourceVersion: before.sourceVersion }),
         path, '作废不得改变原出运资料');
     }
@@ -200,8 +201,8 @@ function checkPaymentSplits(row) {
   const children = Map.groupBy(row.allocations.filter((share) => share.splitFromId), (share) => share.splitFromId);
   for (const [parentId, portions] of children) {
     const parent = reference(shares, parentId, row.id + '.splitFromId');
-    assert(!active(parent) && parent.reversal?.role === 'owner' && parent.reversal.reason.trim(),
-      parent.id + '.reversal', '拆分原份额缺少撤销依据');
+    assert(!active(parent) && parent.reversal?.role === 'owner',
+      parent.id + '.reversal', '拆分原份额缺少撤销记录');
     for (const share of portions) {
       assert(Number(share.id.slice(5)) > Number(parentId.slice(5)), share.id + '.splitFromId', '拆分来源顺序无效');
       assert(share.type === parent.type && share.saleId === parent.saleId,
@@ -440,7 +441,7 @@ export function checkDemoLinks(tables, nextId) {
       if (row.customerId) {
         assert(reference(customers, row.customerId, row.id + '.customerId').type === 'customer', row.id + '.customerId', '往来类型不符');
       } else {
-        assert(row.reason, row.id + '.reason', '缺少待确认原因');
+        assert(row.reason || revised.has(row.id), row.id + '.reason', '缺少待确认原因');
       }
       if (row.claim) {
         assert(row.claim.role === 'owner' && row.claim.customerId === row.customerId,
@@ -451,7 +452,7 @@ export function checkDemoLinks(tables, nextId) {
         if (row[key]) reference(customers, row[key], row.id + '.' + key);
       }
       assert(row.feeCnyCents === toCnyCents(row.feeCents, row.rateUnits), row.id + '.feeCnyCents', '手续费折算金额无效');
-      assert(row.origin === 'approved' ? row.applicationId : row.number && row.reason && !row.applicationId,
+      assert(row.origin === 'approved' ? row.applicationId : row.number && !row.applicationId,
         row.id + '.origin', '付款来源不完整');
       assert(Boolean(row.confirmedPayeeId) === Boolean(row.payeeConfirmation) &&
         (!row.confirmedPayeeId || (row.origin === 'exceptional' && !row.payeeId)),

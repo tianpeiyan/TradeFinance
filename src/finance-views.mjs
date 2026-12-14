@@ -1,6 +1,5 @@
 import { action, e, money, orderLink, panel, table } from './view-components.mjs';
 import { recordLink, sourceLink, settlementLink } from './cash-views.mjs';
-import { collectionLabels } from './actual-payments.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 
 const amount = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -10,36 +9,14 @@ function followUp(row) {
   return `<small class="cash-cell-note">${e(row.expectedReceiptDate)} ${label}</small>`;
 }
 
-function targetsFor(task) {
-  if (task.status === 'surplus') return recordLink('receipts', task.sourceId, '查看余款');
-  if (task.status === 'currency') return '<span class="muted">币种不同</span>';
-  if (!task.targets.length) return '—';
-  const buttons = task.targets
-    .map(
-      (doc) => `<button type="button" class="button secondary"
-    data-action="review-cash-collections" data-id="${e(doc.id)}" data-share="${e(task.fundAllocationId)}">
-    ${task.kind === 'receipt' ? '核销收款' : '关联结汇单'} · ${e(doc.number)}</button>${
-      task.targets.length > 1
-        ? '<small class="cash-cell-note">未核销金额 ' + money(doc.outstandingAmount, doc.currency) + '</small>'
-        : ''
-    }`,
-    )
-    .join('');
-  return task.targets.length === 1
-    ? buttons
-    : `<details class="task-targets"><summary>选择结汇单（${task.targets.length}）</summary>${buttons}</details>`;
-}
-
 export function financeTasks(session, sales, customerName) {
   const { receivables, collections, unassigned } = session.listFinanceTasks();
   const orders = new Map(sales.map((sale) => [sale.id, sale]));
   const order = (id) => (orders.has(id) ? orderLink(orders.get(id)) : '—');
-  const rows = [],
-    optional = [];
+  const rows = [];
   const number = (x, n = x.amount) => e(x.currency) + ' ' + amount.format(n);
-  function add(group, title, party, orderText, value, source, button, attrs = '', waiting = false) {
-    (waiting ? optional : rows)
-      .push(`<tr data-task="${group}" ${attrs}><td>${title}</td><td>${party}</td><td>${orderText}</td>
+  function add(group, title, party, orderText, value, source, button, attrs = '') {
+    rows.push(`<tr data-task="${group}" ${attrs}><td>${title}</td><td>${party}</td><td>${orderText}</td>
       <td class="number">${value}</td><th scope="row">${source}</th><td>${button}</td></tr>`);
   }
   const apps = session.listPaymentApplications();
@@ -72,7 +49,6 @@ export function financeTasks(session, sales, customerName) {
         e(app.dueDate) +
         ' 已付 ' +
         money(app.paidAmount, app.currency) +
-        (app.paidAmount ? ' · ' + collectionLabels[app.collectionStatus] : '') +
         '</small>',
       candidates.length
         ? action('关联已有付款', 'associate-payment', app.id)
@@ -92,8 +68,7 @@ export function financeTasks(session, sales, customerName) {
     );
   }
   for (const r of receivables) {
-    const available = collections.filter(task => task.kind === 'receipt' &&
-      task.targets.some(target => target.id === r.id));
+    const available = collections.filter(task => task.targets.some(target => target.id === r.id));
     const pendingAmount = available.reduce((total, task) => total + Math.round(task.amount * 100), 0) / 100;
     const shared = available.some(task => task.targets.length > 1);
     add(
@@ -102,7 +77,8 @@ export function financeTasks(session, sales, customerName) {
       '收 · ' + e(customerName(r.customerId)),
       order(r.saleId),
       '未核销 ' + number(r, r.outstandingAmount),
-      recordLink('receivables', r.id, r.number) + followUp(r),
+      recordLink('receivables', r.id, r.number) + followUp(r) +
+        available.map(task => sourceLink(session, task)).join('、'),
       r.hasReceipt
         ? `<button class="button secondary" data-action="review-cash-collections" data-kind="receipt" data-id="${e(r.id)}">核销收款</button>`
         : action('登记收款', 'receipt-from-receivable', r.id),
@@ -129,45 +105,33 @@ export function financeTasks(session, sales, customerName) {
       next,
     );
   }
+  // Eligible receipts are already offered once on the corresponding receivable.
   for (const task of collections) {
-    const incoming = task.kind === 'receipt';
-    const doc = incoming ? session.getReceipt(task.sourceId) : session.getActualPayment(task.sourceId);
-    const missing = !incoming && !task.applicationId;
-    const waiting = !missing && (!incoming || task.status === 'waiting' || task.targets.length);
-    const title = missing
-      ? '已付待补手续'
-      : task.status === 'waiting'
-        ? '等待应收确认'
-        : task.targets.length
-          ? incoming ? '待核销收款' : '可关联结汇单'
-          : '余款待处理';
+    if (task.targets.length) continue;
+    const doc = session.getReceipt(task.sourceId);
     add(
       '核对',
-      title,
-      (incoming ? '收 · ' : '付 · ') + e(incoming ? doc.payerName : doc.payeeName),
+      task.status === 'currency' ? '收款币种待核对' : '余款待处理',
+      '收 · ' + e(doc.payerName),
       order(task.saleId),
       number(task),
-      sourceLink(session, task) +
-        '<small class="cash-cell-note">' +
-        (incoming ? '客户收款' : paymentTypes[task.type]) +
-        (task.partial ? incoming ? ' · 部分核销' : ' · 部分关联' : '') +
-        '</small>',
-      missing ? `<a href="#/payments/${task.sourceId}">补充手续</a>` : targetsFor(task),
+      sourceLink(session, task),
+      recordLink('receipts', task.sourceId, task.status === 'currency' ? '查看收款' : '查看余款'),
       `data-collection-task="${task.fundAllocationId}"`,
-      waiting,
     );
   }
-  const reminders = new Set(collections.map((task) => task.fundAllocationId));
   for (const doc of session.listActualPayments()) {
     for (const share of doc.allocations) {
-      if (share.status !== 'active' || share.applicationId || reminders.has(share.id) || !share.saleId) continue;
+      if (share.status !== 'active' || !share.saleId || share.applicationId) continue;
       add(
         '核对',
         '已付待补手续',
         '付 · ' + e(doc.payeeName),
         order(share.saleId),
         number(share),
-        recordLink('payments', doc.id, doc.number),
+        recordLink('payments', doc.id, doc.number) +
+          '<small class="cash-cell-note">' + paymentTypes[share.type] +
+          (share.type === 'goods' && !share.purchaseId ? ' · 待补合同和申请' : ' · 待补申请') + '</small>',
         `<a href="#/payments/${doc.id}">补充手续</a>`,
       );
     }
@@ -185,17 +149,8 @@ export function financeTasks(session, sales, customerName) {
   }
   const headers = ['需要处理', '收付 / 对方', '订单', '金额', '来源', '办理'];
   const filter = `<label>筛选待办 <select data-task-filter>${['全部', '审批', '付款', '核对', '结算'].map((x) => `<option>${x}</option>`).join('')}</select></label>`;
-  return (
-    panel(
-      '待办事项',
-      rows.length + ' 项',
-      table(headers, rows, '暂无待办', '可查看近期订单或登记业务。'),
-      filter,
-    ) +
-    (optional.length
-      ? `<details class="change-log"><summary>预收预付及分批追溯（${optional.length}）</summary>${table(headers, optional)}</details>`
-      : '')
-  );
+  return panel('待办事项', rows.length + ' 项',
+    table(headers, rows, '暂无待办', '可查看近期订单或登记业务。'), filter);
 }
 
 export function orderReceivables(session, saleId) {

@@ -330,7 +330,7 @@ export function shipmentForm(context, sale, doc) {
     ${input(requiredLabel('人民币汇率'), 'rate', doc?.rate ?? sale?.rate ?? 1, 'type="number" min="0.000001" step="0.000001" required' + (currency === 'CNY' ? ' readonly' : '') + locked)}
     ${currencyReview('已核对新币种的出运金额及汇率')}
     ${textarea('交付概述', 'description', doc?.description, '')}
-    ${attachmentsField([], doc ? '补充出运附件' : '出运附件')}
+    ${doc ? '' : attachmentsField([], '出运附件')}
     <details class="d2-extra full-width"${doc?.sourceLocked ? ' open' : ''}><summary>运输及补充信息</summary><div class="form-grid">
       ${input('发票号码', 'invoiceNumber', doc?.invoiceNumber, 'maxlength="80"')}
       ${input('价格术语', 'tradeTerm', doc?.tradeTerm, 'maxlength="80"')}
@@ -343,8 +343,9 @@ export function shipmentForm(context, sale, doc) {
       ${input('付款方式', 'paymentTerms', doc?.paymentTerms ?? sale?.paymentTerms, 'maxlength="200"')}
       ${input('包装及件数', 'packaging', doc?.packaging, 'maxlength="160"')}
       ${textarea('备注', 'notes', doc?.notes)}
+      ${doc ? attachmentsField([], '补充出运附件') : ''}
     </div></details>
-    ${doc ? textarea(requiredLabel('更正原因'), 'reason', '', 'required') : ''}
+    ${doc ? textarea('更正原因', 'reason') : ''}
   </div>${formActions(doc ? '保存更正' : '保存')}</form>`;
 }
 

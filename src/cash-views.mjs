@@ -53,7 +53,7 @@ export function settlementDisclosure(doc) {
   </div>`;
 }
 
-const reversalText = ({ reason, role, date }) => `<span class="reason">${e(reason)}</span>
+const reversalText = ({ reason, role, date }) => `${reason ? '<span class="reason">' + e(reason) + '</span>' : ''}
   <small class="muted">${roles[role]} · ${dateTime(date)}</small>`;
 
 export function incomeDetails(session, doc) {
@@ -193,7 +193,8 @@ export function receiptDetails(session, doc) {
       ['收款日期', e(doc.date)], ['客户', customer ? e(customer.name) : '待认领'],
       ...(customer?.name !== doc.payerName ? [['付款人名称', e(doc.payerName)]] : []),
       ...amountFields(doc), ...(doc.reason ? [['说明', text(doc.reason)]] : []),
-      ...(doc.claim ? [['认领依据', e(doc.claim.reason)], ['认领人及时间', roles[doc.claim.role] + ' · ' + dateTime(doc.claim.date)]] : []),
+      ...(doc.claim?.reason ? [['认领依据', e(doc.claim.reason)]] : []),
+      ...(doc.claim ? [['认领人及时间', roles[doc.claim.role] + ' · ' + dateTime(doc.claim.date)]] : []),
     ]) + bankDetails(doc, incomeDetails(session, doc)))) +
     cashSection(panel('订单分配', '', table(
       ['订单号', '分配金额', '折合人民币', '已核销金额', '结汇单', '操作'], rows,
@@ -254,7 +255,7 @@ export function actualPaymentDetails(session, doc) {
       ['付款日期', e(doc.date)], ['收款方', e(doc.payeeName)], ...amountFields(doc),
       ...(doc.reason ? [['补录说明', e(doc.reason)]] : []), ...(doc.notes ? [['备注', e(doc.notes)]] : []),
       ...(doc.confirmedPayeeId ? [['已核实往来单位', e(session.listCustomers().find((party) => party.id === doc.confirmedPayeeId)?.name)],
-        ['确认依据', e(doc.payeeConfirmation.reason) + ' · ' + roles[doc.payeeConfirmation.role] + ' · ' + dateTime(doc.payeeConfirmation.date)]] : []),
+        ['核实记录', reversalText(doc.payeeConfirmation)]] : []),
     ]) + bankDetails(doc, [
       ['付款账户', text(doc.account || '未填写')], ['银行流水号', text(bankReferenceOf(doc) || '未填写')], ['手续费', native(doc, doc.fee)],
       ...(comparison ? [['不同真实交易核实依据', reversalText(comparison)], ['已比对付款', comparison.relatedPaymentIds.map((id) => {

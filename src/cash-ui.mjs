@@ -2,7 +2,7 @@ import { incomeIdentityFields, showIncomeConflicts } from './income-identity-ui.
 import { singleReceipt, simpleAllocation, initSimple, refreshSimple, setSplit } from './simple-receipt.mjs';
 import { currencies, today } from './demo-session.mjs';
 import { setFieldRequired } from './form-validation.mjs';
-import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
+import { cashForm, cashFormError, centsInput, fileField, inputField, reasonField, selectField, syncCashParty, thirdPartyField } from './cash-fields.mjs';
 import { fundingBasis, fundLink, native, sourceLink } from './cash-views.mjs';
 import { fundLabel } from './cash-values.mjs';
 import {
@@ -47,10 +47,10 @@ function receiptForm(session, parties, source) {
     '<div class="field-with-action">' + selectField('客户', 'customerId', partyOptions(parties, '待认领'), sale?.customerId) +
     '<button type="button" class="button quiet" data-action="new-receipt-customer">新建客户</button></div>' +
     inputField('收款单号', 'number', '', 'maxlength="80"', true) +
-    inputField('付款人名称', 'payerName', '', 'maxlength="120"', !sale) +
+    inputField('付款人名称', 'payerName', '', 'maxlength="120"', true, 'data-unknown-party') +
     reasonField('未确认原因', '', true, 'data-unknown-party'),
   ) + singleReceipt(session, source) + fundingSection('receipt', source) +
-    bankFields(incomeIdentityFields() + fileField('银行回单')));
+    bankFields(incomeIdentityFields() + thirdPartyField() + fileField('银行回单')));
 }
 
 function receiptAllocationForm(session, record) {
@@ -68,7 +68,7 @@ function receiptClaimForm(record, parties) {
   return cashForm('cash-receipt-claim', record.id, '确认认领',
     `<p class="d2-reference">${e(fundLabel(record))} · 原汇款人 ${e(record.payerName)} · 到账 ${native(record)}</p>` + grid(
       selectField('归属客户', 'customerId', partyOptions(parties, '请选择客户'), '', true, 'autofocus') +
-      reasonField('认领依据'),
+      reasonField('认领依据', '', false),
     ));
 }
 
@@ -82,7 +82,7 @@ function exceptionalPaymentForm(parties, source) {
     (source.purchase ? '' : '<button type="button" class="button quiet" data-action="new-payee">新建收款方</button>') + '</div>' +
     inputField('付款单号', 'number', '', 'maxlength="80"', true) +
     inputField('收款方名称', 'payeeName', '', 'maxlength="120"', true, 'data-unknown-party class="full-width"') +
-    reasonField('补录说明'),
+    reasonField('补录说明', '', false),
   ) + fundingSection('payment', source) + bankFields(
     inputField('付款账户', 'account', '', 'maxlength="150"') +
     inputField('银行流水号', 'bankReference', '', 'maxlength="150"') +
@@ -126,7 +126,7 @@ function associationForm(session, record, share) {
       (share ? '' : inputField('分配金额', 'amount', '', centsInput + ` max="${record.unallocatedAmount}"`, true)) +
       selectField('付款申请明细', 'applicationLine', [], '', false, '', 'data-association-application') +
       paymentPreview(share?.amount) +
-      reasonField('关联说明'),
+      reasonField('关联说明', '', false),
     ));
 }
 
@@ -204,7 +204,7 @@ function splitPaymentForm(session, record, share) {
     ${knownPayee ? '' : selectField('核实往来单位', 'payeeId', partyOptions(session.listCustomers(), '暂不补充往来单位'), '')}
     <div data-split-rows>${splitRow(share, choices)}${splitRow(share, choices)}</div>
     <button type="button" class="button secondary" data-action="add-payment-split-row">添加分配</button>
-    ${reasonField('拆分依据')}`);
+    ${reasonField('拆分依据', '', false)}`);
 }
 
 function collectionForm(session, receivable, candidates, balance, kind) {
@@ -317,22 +317,9 @@ export function createCashUi(session, { openDialog, finish }) {
 
   function change(control) {
     const form = control.form;
-    if (form?.dataset.form === 'cash-receipt' && control.name === 'customerId') {
-      // Keep the original input node (and a third-party payer in a restored draft).
-      const payer = form.elements.payerName;
-      setFieldRequired(payer, !control.value);
-      const anchor = control.value ? form.elements.attachments.closest('label') : form.querySelector('[data-unknown-party]');
-      anchor.before(payer.closest('label'));
-    }
     if (['customerId', 'payeeId'].includes(control.name) &&
       ['cash-receipt', 'exceptional-payment'].includes(form?.dataset.form)) {
-      for (const wrapper of form.querySelectorAll('[data-unknown-party]')) {
-        const hidden = Boolean(control.value);
-        const field = wrapper.querySelector('input, textarea');
-        wrapper.hidden = hidden;
-        field.disabled = hidden;
-        setFieldRequired(field, !hidden);
-      }
+      syncCashParty(control);
     }
     if (form?.dataset.form === 'actual-payment-association' && ['type', 'saleId', 'payeeId', 'purchaseId'].includes(control.name)) {
       refreshAssociation(form, session);
@@ -529,7 +516,16 @@ export function createCashUi(session, { openDialog, finish }) {
           const purchaseId = row.querySelector('[name="purchaseId"]')?.value || undefined;
           return { amount: row.querySelector('[name="amount"]').value, applicationId, lineId, purchaseId, payeeId: data.get('payeeId') };
         });
-        session.splitPaymentAllocation(data.get('shareId'), { portions, reason: data.get('reason') });
+        try {
+          session.splitPaymentAllocation(data.get('shareId'), { portions, reason: data.get('reason') });
+        } catch (error) {
+          if (!error.paymentMismatch) throw error;
+          const { index, field } = error.paymentMismatch;
+          const row = form.querySelectorAll('[data-split-row]')[index];
+          const target = row.querySelector('[name="' + field + '"]') ?? row.querySelector('[name="applicationLine"]');
+          cashFormError(form, error.message, target);
+          return;
+        }
         finish('付款已拆分。', 'payments/' + form.dataset.id);
       },
       'cash-collections'(form, data) {

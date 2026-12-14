@@ -1,5 +1,6 @@
 import { action, e, money, dateTime, options, requiredLabel, contractAttachments } from './view-components.mjs';
-import { cashForm, inputField, fileField, centsInput, reasonField } from './cash-fields.mjs';
+import { cashForm, inputField, fileField, centsInput, reasonField, syncCashParty, thirdPartyField } from './cash-fields.mjs';
+import { refreshFieldError, showFieldError } from './form-validation.mjs';
 import { currencies } from './money.mjs';
 import { paymentTypes } from './actual-payments.mjs';
 
@@ -43,7 +44,7 @@ export function historyDetails(session, id) {
     .reverse()
     .map(
       ({ before: r, reason, date, action, collections, linksRetained }) =>
-        `<p>${dateTime(date)} · 老板${action === 'void' ? '作废误录' : '更正'} · ${e(reason)}</p>
+        `<p>${dateTime(date)} · 老板${action === 'void' ? '作废误录' : '更正'}${reason ? ' · ' + e(reason) : ''}</p>
     <p>原记录 ${e(r.name || r.number)} ${e(r.code || r.payeeName || r.payerName)} ${linksRetained ? '· 当次保留原分配与核销' : ''} ${e(r.date)} ${r.account ? ' · 账户 ' + e(r.account) : ''} ${r.bankReference ? ' · 银行流水号 ' + e(r.bankReference) : ''}
     ${r.currency ? money(r.amount ?? Number(r.amountCents) / 100, r.currency) : ''} ${e(r.description || r.notes)}
     ${r.advanceAmount || r.depositAmount ? '定金 ' + money(r.advanceAmount ?? r.depositAmount, r.currency) : ''}
@@ -53,6 +54,7 @@ export function historyDetails(session, id) {
         (
           a,
         ) => ` · ${a.saleId ? e(session.getSale(a.saleId).number) : '公司'} ${money(Number(a.amountCents) / 100, a.currency)}
+    ${a.type ? paymentTypes[a.type] : ''} ${a.purchaseId ? e(session.getPurchase(a.purchaseId).number) : ''}
     ${a.applicationId ? e(session.getPaymentApplication(a.applicationId).number) : ''}`,
       )
       .join('')}
@@ -126,6 +128,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
   }
   function portion(kind, a = {}) {
     const payment = kind === 'payments';
+    const payees = new Map(payment ? parties(false) : []);
     const lines = payment
       ? s
           .listPaymentApplications()
@@ -133,7 +136,8 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
           .flatMap((app) =>
             app.lines.map((l) => [
               app.id + '/' + l.id,
-              app.number + ' · ' + paymentTypes[l.type] + ' ' + money(l.amount, app.currency),
+              app.number + ' · ' + payees.get(app.payeeId) +
+                ' · ' + paymentTypes[l.type] + ' ' + money(l.amount, app.currency),
             ]),
           )
       : [];
@@ -148,7 +152,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
               [['', '无合同'], ...s.listPurchases().map((p) => [p.id, p.number])],
               a.purchaseId,
             ) +
-            select('关联申请', 'application', [['', '未关联'], ...lines], key(a))
+            '<div class="full-width">' + select('关联申请', 'application', [['', '未关联'], ...lines], key(a)) + '</div>'
           : ''),
     )}
       <div class="targets">${(a.collections ?? [])
@@ -182,8 +186,13 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
   function impact(form) {
     const id = form.dataset.id;
     const data = dataOf(form);
-    data.reason ||= '预览';
+    if (form.dataset.form === 'void-fund') data.reason ||= '预览';
     const output = form.querySelector('[data-impact]');
+    if (output.hidden) {
+      const prior = form.querySelector('[aria-invalid="true"]');
+      if (prior) refreshFieldError(prior);
+      output.hidden = false;
+    }
     try {
       const rows = s.previewCorrection(kindOf(id), id, data, form.dataset.form === 'void-fund');
       output.textContent =
@@ -199,6 +208,8 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       payment = kind === 'payments',
       tax = kind === 'taxReceipts';
     const shares = (doc.allocations ?? []).filter(active);
+    const payeeId = doc.payeeId || doc.confirmedPayeeId;
+    const customer = doc.customerId && s.listCustomers().find(p => p.id === doc.customerId);
     const fields =
       grid(
         inputField(numbers[kind], 'number', doc.number, '', true) +
@@ -225,15 +236,16 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                     '收款方',
                     'payeeId',
                     [['', '待核对'], ...parties(false)],
-                    doc.payeeId || doc.confirmedPayeeId,
+                    payeeId,
                   ) +
-                  inputField('收款方名称', 'payeeName', doc.payeeName)
+                  inputField('收款方名称', 'payeeName', payeeId ? '' : doc.payeeName, 'maxlength="120"', true, 'data-unknown-party')
                 : select('客户', 'customerId', [['', '待认领'], ...parties(true)], doc.customerId) +
-                  inputField('付款人名称', 'payerName', doc.payerName))) +
+                  inputField('付款人名称', 'payerName', customer ? '' : doc.payerName, 'maxlength="120"', true, 'data-unknown-party'))) +
           '<details class="d2-extra full-width"><summary>银行信息与凭证</summary>' + grid(
             inputField(payment ? '付款账户' : '收款账户', 'account', doc.account) +
             inputField('银行流水号', 'bankReference', doc.bankReference) +
             (payment ? inputField('手续费', 'fee', doc.fee, 'type="number" min="0" step="0.01"') : '') +
+            (kind === 'receipts' ? thirdPartyField(customer && customer.name !== doc.payerName ? doc.payerName : '') : '') +
             fileField('补充凭证'),
           ) + '</details>',
       ) +
@@ -250,11 +262,14 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
         `<p>原记录 ${e(doc.number)} · ${e(doc.date)} · ${money(doc.amount, doc.currency)} · ${e(doc.account)} ${e(doc.payeeName || doc.payerName)}</p>` +
           (voiding ? '<p>请确认这笔收付未实际发生。作废后将解除分配、核销和申请关联。</p>' : fields) +
           '<p data-impact class="approval-note" role="status"></p>' +
-          reasonField(voiding ? '作废原因' : '更正原因'),
+          reasonField(voiding ? '作废原因' : '更正原因', '', voiding),
       ),
       (form) => {
         let last = String(doc.amount);
+        const party = form.elements.payeeId ?? form.elements.customerId;
+        if (party) syncCashParty(party);
         function refresh({ target }) {
+          if (target === party) syncCashParty(party);
           if (target.name === 'currency') {
             form.elements.rate.readOnly = target.value === 'CNY';
             form.elements.rate.value = form.elements.rate.readOnly ? '1' : '';
@@ -354,9 +369,9 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                       )
                     : '') +
                   inputField('备注', 'notes', sale ? d.description : d.notes) +
-                  fileField('补充附件'),
+                  '<details class="d2-extra full-width"><summary>补充附件</summary>' + fileField('选择文件') + '</details>',
               ) +
-              reasonField('更正原因'),
+              reasonField('更正原因', '', false),
           ),
           (form) =>
             form.elements.basis?.addEventListener('change', () => {
@@ -413,7 +428,17 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
     },
     forms: {
       'correct-fund'(form) {
-        s.correctFund(kindOf(form.dataset.id), form.dataset.id, dataOf(form));
+        try {
+          s.correctFund(kindOf(form.dataset.id), form.dataset.id, dataOf(form));
+        } catch (error) {
+          if (!error.paymentMismatch) throw error;
+          const { field, index } = error.paymentMismatch;
+          const name = { saleId: 'order', type: 'nature', purchaseId: 'purchase', applicationId: 'application', amount: 'portion' }[field] ?? field;
+          const scope = ['payeeId', 'currency'].includes(field) ? form : form.querySelectorAll('.edit-portion')[index];
+          form.querySelector('[data-impact]').hidden = true;
+          showFieldError(scope.querySelector('[name="' + name + '"]'), error.message, { inlineOnly: true });
+          return;
+        }
         finish('已更正，关联和余额已更新。');
       },
       'void-fund'(form, data) {
@@ -433,7 +458,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
           [prefix + 'Basis']: data.get('basis'),
           [prefix + (data.get('basis') === 'amount' ? 'Amount' : 'Rate')]: data.get('agreement'),
         });
-        finish('已更正，原值和原因已留存。');
+        finish('已更正，原值已留存。');
       },
       'associate-payment'({ dataset: d }, data) {
         s.associatePayment(d.id, { shareId: d.share, lineId: d.line, amount: data.get('amount') });

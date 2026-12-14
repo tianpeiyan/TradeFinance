@@ -60,10 +60,12 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
 
     // Index by portion, not by target. The same money can be offered to
     // several confirmed documents but belongs in the queue only once.
-    const pending = pendingShares().filter(({ unclaimed }) => !unclaimed);
+    // Payment-to-settlement links are optional. The workbench only needs
+    // receipts with a confirmed target or an actual discrepancy to resolve.
+    const pending = pendingShares().filter(({ share, unclaimed }) => share.kind === 'receipt' && !unclaimed);
     const byShare = new Map(pending.map(({ share, balance }) => [share.id, {
       ...sourceLine(share, balance), saleId: share.saleId, targets: [], status: 'waiting',
-      guidance: '等待应收确认', partial: balance.amountCents < share.amountCents,
+      guidance: '', partial: balance.amountCents < share.amountCents,
     }]));
     const affected = new Set(pending.map(({ share }) => share.saleId));
     const receivables = [];
@@ -76,7 +78,7 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
         const task = byShare.get(candidate.fundAllocationId);
         if (!task) continue;
         if (candidate.eligible) {
-          if (task.kind === 'receipt') hasReceipt = true;
+          hasReceipt = true;
           task.targets.push({ id, number, currency, outstandingAmount });
           task.status = 'eligible';
           task.guidance = '';
@@ -92,7 +94,7 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
       });
     }
     receivables.sort((a, b) => (a.expectedReceiptDate || '9999').localeCompare(b.expectedReceiptDate || '9999'));
-    return { businessDate, receivables, unassigned, collections: [...byShare.values()] };
+    return { businessDate, receivables, unassigned, collections: [...byShare.values()].filter(task => task.status !== 'waiting') };
   }
 
   return { listFinanceTasks, getOrderReceivableBalances };
