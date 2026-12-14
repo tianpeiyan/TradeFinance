@@ -1,0 +1,38 @@
+name: Independent trial 40 policy audit
+on:
+  push:
+    branches: [audit/trial-40-policy]
+permissions:
+  contents: read
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a4addd20108bab92e659b38290b2b5bacbf37b3e
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify governance-only change and unchanged algorithm
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a4addd20108bab92e659b38290b2b5bacbf37b3e
+          test "$(git diff --name-only 1f144c8f4e1bc1b5fd60a9ff068d6dcc5189075e HEAD)" = "$(printf '%s\n' docs/delivery-31-governance/trial-40-approval.md scripts/check_delivery31_contract.py)"
+          python3 - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          old = subprocess.check_output(["git","show","1f144c8f4e1bc1b5fd60a9ff068d6dcc5189075e:scripts/check_delivery31_contract.py"],text=True)
+          new = Path("scripts/check_delivery31_contract.py").read_text()
+          pattern = r"EXPECTED = json\.loads\(r'''[\s\S]*?'''\)"
+          assert re.sub(pattern,"MANIFEST",old).replace("independently reviewed #36 migration","independently reviewed #40 migration") == re.sub(pattern,"MANIFEST",new)
+          PY
+          python3 -I scripts/check_delivery31_contract.py --self-test
+      - name: Verify actual tested candidate against the trusted policy
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/review/40-acceptance
+          git cat-file -e 25e500383a8646d9c2b4d80d1cdda671c64363ff^{commit}
+          python3 -I scripts/check_delivery31_contract.py 1f144c8f4e1bc1b5fd60a9ff068d6dcc5189075e 25e500383a8646d9c2b4d80d1cdda671c64363ff
+          # Old approved baseline remains usable without test changes.
+          python3 -I scripts/check_delivery31_contract.py 1f144c8f4e1bc1b5fd60a9ff068d6dcc5189075e 1f144c8f4e1bc1b5fd60a9ff068d6dcc5189075e
