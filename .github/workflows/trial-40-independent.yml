@@ -1,0 +1,43 @@
+name: Independent trial 40 acceptance
+on:
+  push:
+    branches: [audit/trial-40-independent]
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 25e500383a8646d9c2b4d80d1cdda671c64363ff
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify exact review candidate
+        run: test "$(git rev-parse HEAD)" = 25e500383a8646d9c2b4d80d1cdda671c64363ff
+      - run: python3 scripts/check_repo.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Integration regression
+        run: node --test acceptance/integration/*.test.mjs
+      - name: Install browser
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Full browser regression
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-40-independent
+          path: |
+            playwright-report/
+            acceptance/test-results/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
