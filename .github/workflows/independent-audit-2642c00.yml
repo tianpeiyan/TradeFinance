@@ -1,0 +1,46 @@
+name: Independent product audit 2642c00
+on:
+  push:
+    branches: [audit/independent-2642c00]
+permissions:
+  contents: read
+jobs:
+  independent:
+    name: independent-audit-2642c00
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2642c007a077e18ce47239565c65dac3a3a442f8
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = 2642c007a077e18ce47239565c65dac3a3a442f8
+      - name: Repository checks
+        run: python3 scripts/check_repo.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Integration regression
+        run: node --test acceptance/integration/*.test.mjs
+      - name: Install browser
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Real browser full suite
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-2642c00-evidence
+          path: |
+            playwright-report/
+            acceptance/test-results/
+            test-results/
+            dist/
+          if-no-files-found: warn
+          retention-days: 7
