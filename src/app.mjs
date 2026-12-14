@@ -30,12 +30,21 @@ import {
 const app = document.querySelector('#app');
 bindSections(app, markScrollableTables);
 const dialog = document.querySelector('#dialog');
+let pendingNotice;
 const session = createSession({
   storage: {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
   },
-  onSaveStatus: (status) => updateDemoSaveStatus(app, status),
+  onSaveStatus(status) {
+    updateDemoSaveStatus(app, status);
+    if (status.phase === 'saved' && pendingNotice) showNotice(pendingNotice);
+    if (status.phase !== 'saved') {
+      const notice = app.querySelector('[data-notice]');
+      if (notice) notice.textContent = '';
+    }
+    pendingNotice = undefined;
+  },
 });
 
 let filters = {};
@@ -384,7 +393,10 @@ function finish(message, page, clearFilters, { focusId, forceShell = false } = {
   if (page==='payments' && message.includes('申请')) history.replaceState({...history.state,view:'1'},'',location.hash);
   render({ forceShell });
   restoreContext(target === previousHash && !forceShell ? context : null, focusId && document.getElementById(focusId));
-  showNotice(message);
+  // A successful edit can still fail when the browser writes its attachments.
+  const { phase } = session.demoSaveStatus;
+  if (phase === 'saving') pendingNotice = message;
+  else if (phase === 'saved' || phase === 'empty') showNotice(message);
 }
 
 function finishReplacement(message) {
