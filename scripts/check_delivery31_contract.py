@@ -327,10 +327,22 @@ def approved(changes):
         different = sorted(k for k in set(changes) & set(EXPECTED) if changes[k] != EXPECTED[k])
         raise ValueError(f"Unreviewed protected change: extra={extra}; missing={missing}; different={different}")
 
+def candidate_sha(candidate, cwd=None):
+    # CI passes the checked-out merge commit as literal HEAD. Resolve only
+    # that trusted, fixed alias; do not accept arbitrary symbolic revisions.
+    if candidate == "HEAD":
+        candidate = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+            cwd=cwd, text=True,
+        ).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", candidate):
+        raise ValueError("Expected an exact full Git SHA or literal HEAD")
+    return candidate
+
 def verify(base, candidate):
-    for revision in (base, candidate):
-        if not re.fullmatch(r"[0-9a-f]{40}", revision):
-            raise ValueError("Expected an exact full Git SHA")
+    if not re.fullmatch(r"[0-9a-f]{40}", base):
+        raise ValueError("Expected an exact full Git base SHA")
+    candidate = candidate_sha(candidate)
     raw = subprocess.check_output([
         "git", "diff", "--raw", "-z", "--no-abbrev", "--no-renames",
         base, candidate, "--", *PROTECTED,
@@ -354,6 +366,15 @@ def self_test():
         path.write_text("before")
         git("add", "sample")
         git("commit", "-qm", "before")
+        current = git("rev-parse", "HEAD").decode().strip()
+        assert candidate_sha("HEAD", cwd=tmp) == current
+        assert candidate_sha(current) == current
+        for bad in ("main", "HEAD~1", "--help", "deadbeef"):
+            try:
+                candidate_sha(bad, cwd=tmp)
+            except ValueError:
+                continue
+            raise AssertionError("Accepted unapproved revision syntax")
         old = git("rev-parse", "HEAD:sample").decode().strip()
         path.write_text("after")
         git("add", "sample")
