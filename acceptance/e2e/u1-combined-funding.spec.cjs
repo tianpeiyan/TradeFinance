@@ -186,7 +186,7 @@ test('U1 cash UI 2: unknown cash then claim and reuse, plus one known receipt al
   await expect(form).toBeHidden();
   await amount(page, 'receivable-outstanding-amount', 1000);
   await button(main(page), '关联已有收款').click();
-  await expect(form).toContainText('尚未保存');
+  await expect(form).not.toContainText('尚未保存');
   await expect(field(first, '核销金额')).toHaveValue('500');
   await button(form, '确认所选关联').click();
   await expect(form).toBeHidden();

@@ -96,12 +96,12 @@ test('B1-02: an owner-claimed receipt keeps the original payer, covers 700 and 3
   s.setRole('employeeA');
   assert.throws(() => s.claimReceipt(id, { customerId: a, reason: claimReason }), /老板/);
   s.setRole('owner');
-  await rejectedWithoutChanges(s, () => s.claimReceipt(id, { customerId: a, reason: '   ' }), /认领依据/);
-  s.claimReceipt(id, { customerId: a, reason: claimReason });
+  await rejectedWithoutChanges(s, () => s.claimReceipt(id, { customerId: '', reason: '' }), /客户/);
+  s.claimReceipt(id, { customerId: a, reason: '   ' });
   const claimed = s.getReceipt(id);
   assert.equal(claimed.customerId, a);
   assert.equal(claimed.claim.customerId, a);
-  assert.equal(claimed.claim.reason, claimReason);
+  assert.equal(claimed.claim.reason, '');
   assert.equal(claimed.claim.role, 'owner');
   assert.equal(new Date(claimed.claim.date).toISOString(), claimed.claim.date);
   for (const key of ['payerName', 'reason', 'account', 'date', 'amount', 'number', 'currency', 'rate', 'cnyAmount']) {
@@ -122,6 +122,18 @@ test('B1-02: an owner-claimed receipt keeps the original payer, covers 700 and 3
   assert.equal(s.getReceipt(id).unallocatedAmount, 1000);
   assert.equal(s.getReceipt(id).unallocatedCnyAmount, 1000);
   assert.equal(s.getFinancials().actualReceipts, 2000);
+  const copy = createSession();
+  await copy.importDemoState(await s.exportDemoState());
+  const saved = copy.getReceipt(id);
+  assert.deepEqual(saved.claim, claimed.claim);
+  assert.equal(saved.payerName, original.payerName);
+  assert.equal(await saved.attachments[0].text(), 'synthetic receipt\n');
+  assert.equal(copy.getFinancials().actualReceipts, 2000);
+  // A supplied explanation remains available, but is not required.
+  const other = parties();
+  const explained = unknownReceipt(other.s);
+  other.s.claimReceipt(explained, { customerId: other.a, reason: claimReason });
+  assert.equal(other.s.getReceipt(explained).claim.reason, claimReason);
 });
 
 test('B1-03: sale customer changes respect draft and confirmed receivables, unidentified allocated cash and shipments', async () => {
