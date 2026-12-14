@@ -124,30 +124,33 @@ test('S1-03/07: formatted account duplicate blocked after export, replacement, i
   await proof(page, 'S1-03-single-credit-2500');
 });
 
-test('S1-03: two same-day receipts without references require an explicit, auditable distinction', async ({ page }) => {
+test('S1-03: two same-day 500 receipts save normally and remain 1000 after date correction and refresh', async ({ page }) => {
   await page.goto('/');
   await customerSetup(page);
   await receive(page, 'S1-UNKNOWN-1');
+  await field(page, '到账金额').fill('500');
   await submit(page, '保存收款');
   await saved(page);
-  await expect(main(page)).toContainText(incomplete);
   await receive(page, 'S1-UNKNOWN-2');
-  await submit(page, '保存收款');
-  await expect(dialog(page)).toContainText('疑似重复');
-  await expect(dialog(page)).toContainText('S1-UNKNOWN-1');
-  await proof(page, 'S1-03-weak-match');
-  const reason = '合成对账单显示两笔不同的客户到账，已逐项核对';
-  await dialog(page).getByRole('checkbox').check();
-  await field(page, '不同交易依据').fill(reason);
+  await field(page, '到账金额').fill('500');
   await submit(page, '保存收款');
   await saved(page);
+  for (const correctedDate of ['2026-06-21', '2026-06-20']) {
+    await button(main(page), '更正记录').click();
+    await field(page, '资金日期').fill(correctedDate);
+    await field(page, '更正原因').fill('核对原回单日期');
+    await submit(page, '确认更正');
+    await saved(page);
+  }
   await page.reload();
-  await expect(main(page)).toContainText(reason);
-  await expect(main(page)).toContainText(incomplete);
-  await proof(page, 'S1-03-review-recovered');
-  await backup(page, 'S1-03-reviewed-receipts.json');
+  await saved(page);
+  await proof(page, 'S1-03-independent-receipts');
+  const archived = await backup(page, 'S1-03-independent-receipts.json');
+  const rows = JSON.parse(archived.buffer.toString('utf8')).state.tables.receipts;
+  expect(rows).toHaveLength(2);
+  expect(rows.map(row => row.date)).toEqual(['2026-06-20', '2026-06-20']);
   await nav(page, '财务看板');
-  await amount(page, 'cash-receipts', 5000);
+  await amount(page, 'cash-receipts', 1000);
 });
 
 async function extract(page) {

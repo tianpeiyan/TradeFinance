@@ -246,7 +246,11 @@ test('B1-09: account scope, incomplete or conflicting bank facts, reviewed overr
   const state = (await s.exportDemoState()).state;
   assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-B', bankReference: 'different' }), /内部登记编号.*已存在/);
   assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', amount: 999, payeeId: otherSupplierId }), /冲突.*收款方.*本金/);
-  assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', bankReference: '' }), /疑似重复.*参考号/);
+  const independent = createSession();
+  await independent.importDemoState(await s.exportDemoState());
+  independent.recordExceptionalPayment({ ...input, number: 'B1-INDEPENDENT', bankReference: '' });
+  assert.equal(independent.listActualPayments().length, 3);
+  testCash(independent, 3000, 15, 3015);
   assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', confirmDistinct: true }), /核实依据/);
   assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', confirmDistinct: true,
     distinctReason: '另一笔资金', reviewedPaymentIds: [second] }), /核对已有实付/);

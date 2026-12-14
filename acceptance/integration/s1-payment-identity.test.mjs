@@ -39,18 +39,15 @@ test('S1-03/07: an unknown payee and an internal number are not external bank id
   const first = s.recordExceptionalPayment({ ...input, number: 'OUT-1' });
   assert.equal(s.getActualPayment(first).bankReference, '');
   const second = { ...input, account: '0123', number: 'OUT-2', bankReference: 'REF-S' };
-  const before = await s.exportDemoState();
-  assert.throws(() => s.recordExceptionalPayment(second), /疑似重复/);
-  assert.deepEqual((await s.exportDemoState()).state, before.state);
-  const next = s.recordExceptionalPayment({ ...second, reviewedPaymentIds: [first], confirmDistinct: true,
-    distinctReason: '第二笔已另附凭证' });
-  const third = { ...second, number: 'OUT-3', bankReference: 'REF-T', reviewedPaymentIds: [first],
-    confirmDistinct: true, distinctReason: '第三笔付款凭证已核对' };
+  const next = s.recordExceptionalPayment(second);
+  const third = { ...second, number: 'OUT-3', bankReference: 'REF-T' };
   s.recordExceptionalPayment(third);
   const backup = await s.exportDemoState();
   const restored = createSession();
   await restored.importDemoState(backup);
-  assert.deepEqual(restored.getActualPayment(next).distinctTransaction.relatedPaymentIds, [first]);
+  assert.equal(restored.getActualPayment(first).amount, 2500);
+  assert.equal(restored.getActualPayment(next).distinctTransaction, undefined);
+  assert.equal(restored.listActualPayments().length, 3);
   backup.state.tables.payments[2].bankReference = 'ＲＥＦ－Ｓ';
   await assert.rejects(restored.importDemoState(backup), /银行|重复/);
   assert.equal(restored.getFinancials().actualPayments, 7500);

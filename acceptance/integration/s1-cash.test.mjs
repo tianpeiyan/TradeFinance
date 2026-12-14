@@ -133,38 +133,31 @@ test('S1-03: moving a bank receipt to another order is a conflict even without a
   }
 });
 
-test('S1-03/04: weak matches need every candidate and a reason, including a new tax credit resembling a customer receipt', async () => {
+test('S1-03/04: equal dates and amounts do not identify a bank transaction or require extra confirmation', async () => {
   const { s, receipt, tax } = setup();
-  const input = { ...receipt, bankReference: '' };
+  const input = { ...receipt, amount: 500, bankReference: '' };
   const first = s.createReceipt(input);
   const next = { ...input, number: 'S1-IN-2' };
-  await blocked(s, () => s.createReceipt(next), /疑似重复/);
-  await blocked(s, () => s.createReceipt({ ...next, ...review(first), distinctReason: '   ' }));
-  await blocked(s, () => s.createReceipt({ ...next, confirmDistinct: true, distinctReason: reason }));
-  const second = s.createReceipt({ ...next, ...review(first) });
-  assert.equal(s.getFinancials().actualReceipts, 5000);
-  const third = { ...tax, bankReference: '', amount: 2500, submissionId: 'S1-REVIEW' };
-  for (const reviewed of [[], [first], [first, first], [second, 'unknown']]) {
-    await blocked(s, () => s.recordTaxReceipt({ ...third, ...review(...reviewed) }));
-  }
-  const reviewed = { ...third, ...review(first, second) };
-  const id = s.recordTaxReceipt(reviewed);
+  const second = s.createReceipt(next);
+  assert.equal(s.listReceipts().length, 2);
+  assert.equal(s.getFinancials().actualReceipts, 1000);
+  s.correctFund('receipts', second, { date: '2026-06-21', reason: '修正登记日期' });
+  s.correctFund('receipts', second, { date, reason: '核对原回单日期' });
+  assert.equal(s.getFinancials().actualReceipts, 1000);
+  const third = { ...tax, bankReference: '', amount: 500, submissionId: 'S1-INDEPENDENT-TAX' };
+  const id = s.recordTaxReceipt(third);
   for (const restored of await recover(s)) {
-    assert.equal(restored.recordTaxReceipt(reviewed), id);
-    await blocked(restored, () => restored.recordTaxReceipt({ ...reviewed, distinctReason: '另一核对说明' }), /提交身份|冲突/);
-    await blocked(restored, () => restored.recordTaxReceipt({ ...reviewed, reviewedIncomeIds: [first] }), /提交身份|冲突/);
-    const audit = restored.getTaxReceipt(id).distinctTransaction;
-    assert.equal(audit.reason, reason);
-    assert.equal(audit.role, 'owner');
-    assert.deepEqual(audit.relatedIncomeIds, [first, second]);
-    assert.deepEqual(restored.getReceipt(second).distinctTransaction.relatedIncomeIds, [first]);
-    assert.equal(restored.getFinancials().cashReceipts, 7500);
-    await blocked(restored, () => restored.createReceipt({ ...input, number: 'S1-IN-3', ...review(first, second) }));
-  }
-  for (const table of ['receipts', 'taxReceipts']) {
-    const stripped = await s.exportDemoState();
-    delete stripped.state.tables[table].at(-1).distinctTransaction;
-    await rejectedArchive(s, stripped);
+    assert.equal(restored.recordTaxReceipt(third), id);
+    await blocked(restored, () => restored.recordTaxReceipt({ ...third, amount: 501 }), /提交身份|冲突/);
+    assert.equal(restored.getReceipt(first).date, date);
+    assert.equal(restored.getReceipt(second).date, date);
+    assert.equal(restored.listReceipts().length, 2);
+    assert.equal(restored.getFinancials().actualReceipts, 1000);
+    assert.equal(restored.getFinancials().actualTaxReceipts, 500);
+    assert.equal(restored.getFinancials().cashReceipts, 1500);
+    assert.equal(restored.getReceipt(second).distinctTransaction, undefined);
+    assert.equal(restored.getTaxReceipt(id).distinctTransaction, undefined);
+    await blocked(restored, () => restored.createReceipt({ ...input, number: next.number }), /编号|已有|存在/);
   }
 });
 
@@ -176,7 +169,6 @@ test('S1-04: a full-width internal tax number cannot turn 6,000 into 12,000 or a
   const retry = { saleId, amount: 6000, date: '2026-07-06', number: 'ＤＥＭＯ－Ｄ６－Ａ－ＴＡＸ', attachments: tax.attachments };
   for (const session of [s, ...await recover(s)]) {
     await blocked(session, () => session.recordTaxReceipt({ ...retry, ...review(tax.id) }), /编号|流水号/);
-    await blocked(session, () => session.recordTaxReceipt({ ...retry, number: 'OTHER' }), /疑似重复/);
     assert.equal(session.getFinancials().actualTaxReceipts, 6000);
     assert.equal(session.getOrderFinancials(saleId).actualTaxReceipts, 6000);
     assert.equal(session.previewSettlement(saleId).result, 35000);
@@ -234,7 +226,12 @@ test('S1-03/07: normalized payment matches block both entry points, audited B1 e
   const id = s.recordExceptionalPayment(payment);
   const input = { ...payment, ...compact, number: 'S1-OUT-2' };
   await blocked(s, () => s.recordExceptionalPayment(input));
-  await blocked(s, () => s.recordExceptionalPayment({ ...input, bankReference: undefined }), /疑似重复/);
+  const independent = createSession();
+  await independent.importDemoState(await s.exportDemoState());
+  independent.recordExceptionalPayment({ ...input, bankReference: undefined });
+  assert.equal(independent.getFinancials().actualPayments, 5000);
+  assert.equal(independent.listActualPayments().length, 2);
+  await recover(independent);
   await blocked(s, () => s.recordPayment(applicationId, { ...input, bankReference: 'ｂａｎｋ－０００１' }));
   await blocked(s, () => s.recordExceptionalPayment({ ...input, confirmDistinct: true, distinctReason: reason }));
   assert.equal(s.getPaymentApplication(applicationId).remainingAmount, 5000);
@@ -257,7 +254,7 @@ test('S1-03/07: normalized payment matches block both entry points, audited B1 e
   await rejectedArchive(s, legacy);
 });
 
-test('S1-07: historical cash without bank identifiers remains counted and requires review on new registration', async () => {
+test('S1-07: historical cash without bank identifiers remains counted and permits independent new registrations', async () => {
   const { s, receipt, tax } = setup();
   const first = s.createReceipt({ ...receipt, account: '', bankReference: '' });
   const second = s.createReceipt({ ...receipt, number: 'S1-IN-2', account: '', bankReference: '', ...review(first) });
@@ -274,8 +271,12 @@ test('S1-07: historical cash without bank identifiers remains counted and requir
     for (const row of [restored.getReceipt(first), restored.getReceipt(second), restored.getTaxReceipt(refund)]) {
       assert.ok(!row.account && !row.bankReference && !row.submissionId && !row.distinctTransaction);
     }
-    await blocked(restored, () => restored.createReceipt({ ...receipt, number: 'NEW' }), /疑似重复/);
-    await blocked(restored, () => restored.recordTaxReceipt({ ...tax, number: 'NEW-TAX' }), /疑似重复/);
+    restored.createReceipt({ ...receipt, number: 'NEW' });
+    restored.recordTaxReceipt({ ...tax, number: 'NEW-TAX', bankReference: 'NEW-TAX-REF' });
+    assert.equal(restored.getFinancials().actualReceipts, 7500);
+    assert.equal(restored.getFinancials().actualTaxReceipts, 12000);
+    assert.equal(restored.getFinancials().cashReceipts, 19500);
+    await recover(restored);
   }
 });
 
