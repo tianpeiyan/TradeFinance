@@ -1,0 +1,1375 @@
+{
+  "kind": "trade-finance-demo",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-14T02:21:04.827Z",
+  "scenario": null,
+  "state": {
+    "nextId": 29,
+    "tables": {
+      "customers": [
+        {
+          "id": "customer-1",
+          "name": "明川客户",
+          "type": "customer",
+          "createdBy": "owner",
+          "code": "WL-71F41C28",
+          "shortName": "",
+          "contact": "",
+          "bank": ""
+        },
+        {
+          "id": "customer-5",
+          "name": "启禾供应商",
+          "type": "supplier",
+          "createdBy": "owner",
+          "code": "WL-AAD44D8F",
+          "shortName": "",
+          "contact": "",
+          "bank": ""
+        }
+      ],
+      "sales": [
+        {
+          "id": "sale-2",
+          "number": "XS-31",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:20:59.861Z"
+            },
+            {
+              "status": "approved",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:20:59.961Z"
+            }
+          ],
+          "customerId": "customer-1",
+          "currency": "CNY",
+          "amount": 100000,
+          "cnyCents": "10000000",
+          "rate": 1,
+          "customerContractNumber": "",
+          "paymentTerms": "",
+          "description": "",
+          "itemTotalReason": "",
+          "advanceBasis": "percent",
+          "advanceRate": 30,
+          "advanceAmount": 30000,
+          "items": [],
+          "itemTotal": null,
+          "itemTotalMismatch": false
+        }
+      ],
+      "purchases": [
+        {
+          "id": "purchase-6",
+          "number": "CG-31",
+          "date": "2026-12-14",
+          "attachments": [
+            {
+              "encoding": "base64",
+              "type": "text/plain",
+              "name": "contract.txt",
+              "lastModified": 1797214860160,
+              "bytes": "RGVsaXZlcnkgMzEgc3ludGhldGljIHB1cmNoYXNlIGNvbnRyYWN0"
+            }
+          ],
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:00.261Z"
+            },
+            {
+              "status": "approved",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:00.394Z"
+            }
+          ],
+          "amountCents": "5000000",
+          "cnyCents": "5000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "saleId": "sale-2",
+          "supplierId": "customer-5",
+          "description": "",
+          "contact": "",
+          "email": "",
+          "deliveryPlace": "",
+          "coordinator": "",
+          "notes": "",
+          "deliveryDate": "",
+          "invoiceRequired": false,
+          "depositBasis": "percent",
+          "depositRate": null,
+          "depositAmount": null
+        }
+      ],
+      "applications": [
+        {
+          "id": "payment-7",
+          "number": "FK-31",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:00.478Z"
+            },
+            {
+              "status": "approved",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:00.577Z"
+            }
+          ],
+          "payeeId": "customer-5",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "5000000",
+          "purpose": "",
+          "payeeBank": "",
+          "payeeAccount": "",
+          "notes": "",
+          "dueDate": "",
+          "lines": [
+            {
+              "id": "line-1",
+              "type": "goods",
+              "saleId": "sale-2",
+              "purchaseId": "purchase-6",
+              "amountCents": "5000000"
+            }
+          ]
+        },
+        {
+          "id": "payment-24",
+          "number": "FK-31-S",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "status": "approved",
+          "rejectionReason": "",
+          "history": [
+            {
+              "status": "pending",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:02.810Z"
+            },
+            {
+              "status": "approved",
+              "reason": "",
+              "role": "owner",
+              "date": "2026-12-14T02:21:02.943Z"
+            }
+          ],
+          "payeeId": "customer-5",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "amountCents": "200000",
+          "purpose": "",
+          "payeeBank": "",
+          "payeeAccount": "",
+          "notes": "",
+          "dueDate": "",
+          "lines": [
+            {
+              "id": "line-1",
+              "type": "direct",
+              "saleId": "sale-2",
+              "purchaseId": "",
+              "amountCents": "200000"
+            }
+          ]
+        }
+      ],
+      "payments": [
+        {
+          "id": "actual-8",
+          "number": "ZF-30000",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "3000000",
+          "cnyCents": "3000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:00.711Z",
+          "identityVersion": 1,
+          "reference": "OUT-30000",
+          "feeCents": "0",
+          "feeCnyCents": "0",
+          "payeeId": "customer-5",
+          "account": "合成付款户",
+          "payeeName": "启禾供应商",
+          "origin": "approved",
+          "allocations": [
+            {
+              "amountCents": "3000000",
+              "cnyCents": "3000000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "3000000"
+                }
+              ],
+              "sourceId": "actual-8",
+              "status": "active",
+              "id": "fund-9",
+              "kind": "payment",
+              "saleId": "sale-2",
+              "type": "goods",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "history": []
+            }
+          ],
+          "notes": "",
+          "applicationId": "payment-7",
+          "bankReference": "OUT-30000",
+          "submissionId": "b068a2ae148c0f2420cd20de3d94a6d2"
+        },
+        {
+          "id": "actual-10",
+          "number": "ZF-20000",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "2000000",
+          "cnyCents": "2000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:00.811Z",
+          "identityVersion": 1,
+          "reference": "OUT-20000",
+          "feeCents": "0",
+          "feeCnyCents": "0",
+          "payeeId": "customer-5",
+          "account": "合成付款户",
+          "payeeName": "启禾供应商",
+          "origin": "approved",
+          "allocations": [
+            {
+              "amountCents": "2000000",
+              "cnyCents": "2000000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "2000000"
+                }
+              ],
+              "sourceId": "actual-10",
+              "status": "active",
+              "id": "fund-11",
+              "kind": "payment",
+              "saleId": "sale-2",
+              "type": "goods",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "history": []
+            }
+          ],
+          "notes": "",
+          "applicationId": "payment-7",
+          "bankReference": "OUT-20000",
+          "submissionId": "d314e23d4c20135e41b21ad9118bc724"
+        },
+        {
+          "id": "actual-18",
+          "number": "ZF-31-L",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "250000",
+          "cnyCents": "250000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:02.194Z",
+          "identityVersion": 1,
+          "reference": "ZF-31-L",
+          "feeCents": "0",
+          "feeCnyCents": "0",
+          "payeeId": "customer-5",
+          "account": "合成付款户",
+          "payeeName": "启禾供应商",
+          "origin": "exceptional",
+          "allocations": [
+            {
+              "amountCents": "250000",
+              "cnyCents": "250000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "250000"
+                }
+              ],
+              "sourceId": "actual-18",
+              "status": "active",
+              "id": "fund-19",
+              "kind": "payment",
+              "saleId": "sale-2",
+              "type": "direct",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "payeeId": "customer-5",
+              "history": [
+                {
+                  "reason": "本单费用",
+                  "role": "owner",
+                  "date": "2026-12-14T02:21:02.194Z"
+                }
+              ]
+            }
+          ],
+          "reason": "先付后补申请",
+          "bankReference": "SYN-ZF-31-L",
+          "submissionId": "aa0f6c2d54c20a9c44a356d911682b67",
+          "submissionAllocations": "[{\"amountCents\":\"250000\",\"reason\":\"本单费用\",\"type\":\"direct\",\"saleId\":\"sale-2\",\"purchaseId\":\"\",\"applicationId\":\"\",\"lineId\":\"\",\"payeeId\":\"\"}]"
+        },
+        {
+          "id": "actual-22",
+          "number": "ZF-31-S",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "200000",
+          "cnyCents": "200000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:02.661Z",
+          "identityVersion": 1,
+          "reference": "ZF-31-S",
+          "feeCents": "0",
+          "feeCnyCents": "0",
+          "payeeId": "customer-5",
+          "account": "合成付款户",
+          "payeeName": "启禾供应商",
+          "origin": "exceptional",
+          "allocations": [],
+          "reason": "先付后补申请",
+          "bankReference": "SYN-ZF-31-S",
+          "submissionId": "f89fc388e4b02765e30eaa1f72a6259d",
+          "submissionAllocations": "[{\"amountCents\":\"200000\",\"reason\":\"本单费用\",\"type\":\"direct\",\"saleId\":\"sale-2\",\"purchaseId\":\"\",\"applicationId\":\"\",\"lineId\":\"\",\"payeeId\":\"\"}]",
+          "voided": true
+        }
+      ],
+      "shipments": [
+        {
+          "amountCents": "9500000",
+          "cnyCents": "9500000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "number": "CY-31",
+          "date": "2026-12-14",
+          "attachments": [],
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "description": "",
+          "invoiceNumber": "",
+          "origin": "",
+          "destination": "",
+          "country": "",
+          "transport": "",
+          "tradeTerm": "",
+          "paymentTerms": "",
+          "packaging": "",
+          "notes": "",
+          "id": "shipment-12",
+          "createdBy": "owner",
+          "createdAt": "2026-12-14T02:21:00.993Z",
+          "vessel": "",
+          "voyage": "",
+          "status": "active",
+          "version": 1,
+          "sourceVersion": 1,
+          "history": []
+        }
+      ],
+      "receivables": [
+        {
+          "id": "receivable-13",
+          "number": "JH-31",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "9800000",
+          "cnyCents": "9800000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:01.461Z",
+          "saleId": "sale-2",
+          "customerId": "customer-1",
+          "sourceType": "shipment",
+          "shipmentIds": [
+            "shipment-12"
+          ],
+          "sources": [
+            {
+              "id": "shipment-12",
+              "type": "shipment",
+              "number": "CY-31",
+              "currency": "CNY",
+              "date": "2026-12-14",
+              "rate": 1,
+              "amountCents": "9500000",
+              "version": 1
+            }
+          ],
+          "sourceHistory": [],
+          "version": 2,
+          "sourceCents": "9500000",
+          "adjustedCents": "300000",
+          "adjustments": [
+            {
+              "reason": "客户承担运费",
+              "amountCents": "300000"
+            }
+          ],
+          "invoiceNumber": "",
+          "settlementMethod": "",
+          "notes": "",
+          "expectedReceiptDate": "",
+          "status": "confirmed",
+          "confirmedBy": "owner",
+          "confirmedAt": "2026-12-14T02:21:01.527Z"
+        }
+      ],
+      "receipts": [
+        {
+          "id": "receipt-3",
+          "number": "SK-31-A",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "3000000",
+          "cnyCents": "3000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:00.078Z",
+          "customerId": "customer-1",
+          "reason": "",
+          "account": "",
+          "payerName": "明川客户",
+          "allocations": [
+            {
+              "amountCents": "3000000",
+              "cnyCents": "3000000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "3000000"
+                }
+              ],
+              "sourceId": "receipt-3",
+              "status": "active",
+              "id": "fund-4",
+              "kind": "receipt",
+              "saleId": "sale-2",
+              "customerId": "customer-1",
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-14T02:21:00.078Z"
+                }
+              ]
+            }
+          ],
+          "identityVersion": 1,
+          "submissionId": "15af8d23-2d0e-4f1e-9f9e-117b22b43ddf",
+          "submissionAllocations": "[{\"saleId\":\"sale-2\",\"amountCents\":\"3000000\",\"reason\":\"\",\"collections\":[]}]"
+        },
+        {
+          "id": "receipt-15",
+          "number": "SK-31-B",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "6800000",
+          "cnyCents": "6800000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:01.960Z",
+          "customerId": "customer-1",
+          "reason": "",
+          "account": "",
+          "payerName": "明川客户",
+          "allocations": [
+            {
+              "amountCents": "6800000",
+              "cnyCents": "6800000",
+              "currency": "CNY",
+              "rateUnits": "1000000",
+              "ranges": [
+                {
+                  "start": "0",
+                  "end": "6800000"
+                }
+              ],
+              "sourceId": "receipt-15",
+              "status": "active",
+              "id": "fund-16",
+              "kind": "receipt",
+              "saleId": "sale-2",
+              "customerId": "customer-1",
+              "history": [
+                {
+                  "reason": "",
+                  "role": "owner",
+                  "date": "2026-12-14T02:21:01.960Z"
+                }
+              ]
+            }
+          ],
+          "identityVersion": 1,
+          "submissionId": "7e4e6ac2-eb16-4feb-bda5-0b3794f91410",
+          "submissionAllocations": "[{\"saleId\":\"sale-2\",\"amountCents\":\"6800000\",\"reason\":\"\",\"collections\":[{\"receivableId\":\"receivable-13\",\"amountCents\":\"6800000\"}]}]"
+        }
+      ],
+      "collections": [
+        {
+          "amountCents": "3000000",
+          "cnyCents": "3000000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "ranges": [
+            {
+              "start": "0",
+              "end": "3000000"
+            }
+          ],
+          "sourceId": "receipt-3",
+          "status": "active",
+          "id": "collection-14",
+          "kind": "receipt",
+          "fundAllocationId": "fund-4",
+          "receivableId": "receivable-13",
+          "saleId": "sale-2",
+          "collectedBy": "owner",
+          "collectedAt": "2026-12-14T02:21:01.845Z"
+        },
+        {
+          "amountCents": "6800000",
+          "cnyCents": "6800000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "ranges": [
+            {
+              "start": "0",
+              "end": "6800000"
+            }
+          ],
+          "sourceId": "receipt-15",
+          "status": "active",
+          "id": "collection-17",
+          "kind": "receipt",
+          "fundAllocationId": "fund-16",
+          "receivableId": "receivable-13",
+          "saleId": "sale-2",
+          "collectedBy": "owner",
+          "collectedAt": "2026-12-14T02:21:01.960Z"
+        }
+      ],
+      "taxReceipts": [
+        {
+          "id": "tax-20",
+          "number": "TS-31",
+          "date": "2026-12-14",
+          "attachments": [],
+          "createdBy": "owner",
+          "amountCents": "500000",
+          "cnyCents": "500000",
+          "currency": "CNY",
+          "rateUnits": "1000000",
+          "createdAt": "2026-12-14T02:21:02.327Z",
+          "identityVersion": 1,
+          "submissionId": "98336d8b-2797-4b45-bd89-0f33e47e246c",
+          "account": "",
+          "saleId": "sale-2",
+          "notes": ""
+        }
+      ],
+      "settlements": [
+        {
+          "customerName": "明川客户",
+          "id": "settlement-21",
+          "number": "JS-31-1",
+          "date": "2026-12-14",
+          "saleId": "sale-2",
+          "saleNumber": "XS-31",
+          "sourceRevision": "sale-2:15",
+          "version": 1,
+          "savedBy": "owner",
+          "savedAt": "2026-12-14T02:21:02.426Z",
+          "extractedAt": "2026-12-14T02:21:02.361Z",
+          "sourceIds": [
+            "sale-2",
+            "receipt-3",
+            "fund-4",
+            "collection-14",
+            "receivable-13",
+            "receipt-15",
+            "fund-16",
+            "collection-17",
+            "actual-8",
+            "fund-9",
+            "purchase-6",
+            "payment-7",
+            "actual-10",
+            "fund-11",
+            "actual-18",
+            "fund-19",
+            "tax-20"
+          ],
+          "unresolved": [
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "message": "已付待补手续",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "options": {
+            "scopeMode": "order",
+            "taxDivisor": 1.13,
+            "taxMultiplier": 0.13,
+            "includedUncollected": [
+              {
+                "fundAllocationId": "fund-9",
+                "amount": 30000,
+                "reason": "全单结算"
+              },
+              {
+                "fundAllocationId": "fund-11",
+                "amount": 20000,
+                "reason": "全单结算"
+              },
+              {
+                "fundAllocationId": "fund-19",
+                "amount": 2500,
+                "reason": "全单结算"
+              }
+            ],
+            "adjustments": []
+          },
+          "receipts": 98000,
+          "goodsPayments": 50000,
+          "directExpenses": 2500,
+          "taxBaseGoodsPayments": 50000,
+          "theoreticalRefund": 5752.21,
+          "actualRefund": 5000,
+          "adjustmentTotal": 0,
+          "result": 50500,
+          "uncollectedReceipts": 0,
+          "uncollectedPayments": 52500,
+          "formalSources": [
+            {
+              "kind": "receipt",
+              "bankReference": "",
+              "transactionAmount": 30000,
+              "partyName": "明川客户",
+              "sourceId": "receipt-3",
+              "fundAllocationId": "fund-4",
+              "collectionId": "collection-14",
+              "receivableId": "receivable-13",
+              "receivableNumber": "JH-31",
+              "number": "SK-31-A",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "receipt",
+              "bankReference": "",
+              "transactionAmount": 68000,
+              "partyName": "明川客户",
+              "sourceId": "receipt-15",
+              "fundAllocationId": "fund-16",
+              "collectionId": "collection-17",
+              "receivableId": "receivable-13",
+              "receivableNumber": "JH-31",
+              "number": "SK-31-B",
+              "date": "2026-12-14",
+              "amount": 68000,
+              "cnyAmount": 68000,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ],
+          "includedSources": [
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-30000",
+              "transactionAmount": 30000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-8",
+              "fundAllocationId": "fund-9",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-30000",
+              "purpose": "",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-20000",
+              "transactionAmount": 20000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-10",
+              "fundAllocationId": "fund-11",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-20000",
+              "purpose": "",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 20000,
+              "cnyAmount": 20000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "uncollectedSources": [
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-30000",
+              "transactionAmount": 30000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-8",
+              "fundAllocationId": "fund-9",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-30000",
+              "purpose": "",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-20000",
+              "transactionAmount": 20000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-10",
+              "fundAllocationId": "fund-11",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-20000",
+              "purpose": "",
+              "date": "2026-12-14",
+              "amount": 20000,
+              "cnyAmount": 20000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "taxSources": [
+            {
+              "kind": "tax",
+              "bankReference": "",
+              "taxNotes": "",
+              "attachmentCount": 0,
+              "sourceId": "tax-20",
+              "number": "TS-31",
+              "date": "2026-12-14",
+              "amount": 5000,
+              "cnyAmount": 5000,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ],
+          "obligations": [
+            {
+              "kind": "receivable",
+              "sourceId": "receivable-13",
+              "number": "JH-31",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "goods",
+              "overpaidAmount": 0,
+              "sourceId": "purchase-6",
+              "number": "CG-31",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "authorization",
+              "purchaseNumber": "CG-31",
+              "sourceId": "payment-7",
+              "purchaseId": "purchase-6",
+              "lineId": "line-1",
+              "number": "FK-31",
+              "purpose": "",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ]
+        },
+        {
+          "customerName": "明川客户",
+          "id": "settlement-25",
+          "number": "JS-31-2",
+          "date": "2026-12-14",
+          "saleId": "sale-2",
+          "saleNumber": "XS-31",
+          "sourceRevision": "sale-2:19",
+          "version": 2,
+          "savedBy": "owner",
+          "savedAt": "2026-12-14T02:21:03.310Z",
+          "extractedAt": "2026-12-14T02:21:03.243Z",
+          "sourceIds": [
+            "sale-2",
+            "receipt-3",
+            "fund-4",
+            "collection-14",
+            "receivable-13",
+            "receipt-15",
+            "fund-16",
+            "collection-17",
+            "actual-8",
+            "fund-9",
+            "purchase-6",
+            "payment-7",
+            "actual-10",
+            "fund-11",
+            "actual-18",
+            "fund-19",
+            "actual-22",
+            "fund-23",
+            "payment-24",
+            "tax-20"
+          ],
+          "unresolved": [
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "message": "已付待补手续",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "options": {
+            "scopeMode": "order",
+            "taxDivisor": 1.13,
+            "taxMultiplier": 0.13,
+            "includedUncollected": [
+              {
+                "fundAllocationId": "fund-9",
+                "amount": 30000,
+                "reason": "全单结算"
+              },
+              {
+                "fundAllocationId": "fund-11",
+                "amount": 20000,
+                "reason": "全单结算"
+              },
+              {
+                "fundAllocationId": "fund-19",
+                "amount": 2500,
+                "reason": "全单结算"
+              },
+              {
+                "fundAllocationId": "fund-23",
+                "amount": 2000,
+                "reason": "全单结算"
+              }
+            ],
+            "adjustments": []
+          },
+          "receipts": 98000,
+          "goodsPayments": 50000,
+          "directExpenses": 4500,
+          "taxBaseGoodsPayments": 50000,
+          "theoreticalRefund": 5752.21,
+          "actualRefund": 5000,
+          "adjustmentTotal": 0,
+          "result": 48500,
+          "uncollectedReceipts": 0,
+          "uncollectedPayments": 54500,
+          "formalSources": [
+            {
+              "kind": "receipt",
+              "bankReference": "",
+              "transactionAmount": 30000,
+              "partyName": "明川客户",
+              "sourceId": "receipt-3",
+              "fundAllocationId": "fund-4",
+              "collectionId": "collection-14",
+              "receivableId": "receivable-13",
+              "receivableNumber": "JH-31",
+              "number": "SK-31-A",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "receipt",
+              "bankReference": "",
+              "transactionAmount": 68000,
+              "partyName": "明川客户",
+              "sourceId": "receipt-15",
+              "fundAllocationId": "fund-16",
+              "collectionId": "collection-17",
+              "receivableId": "receivable-13",
+              "receivableNumber": "JH-31",
+              "number": "SK-31-B",
+              "date": "2026-12-14",
+              "amount": 68000,
+              "cnyAmount": 68000,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ],
+          "includedSources": [
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-30000",
+              "transactionAmount": 30000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-8",
+              "fundAllocationId": "fund-9",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-30000",
+              "purpose": "",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-20000",
+              "transactionAmount": 20000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-10",
+              "fundAllocationId": "fund-11",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-20000",
+              "purpose": "",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 20000,
+              "cnyAmount": 20000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            },
+            {
+              "kind": "payment",
+              "applicationNumber": "FK-31-S",
+              "bankReference": "SYN-ZF-31-S",
+              "transactionAmount": 2000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-22",
+              "fundAllocationId": "fund-23",
+              "purchaseId": "",
+              "applicationId": "payment-24",
+              "lineId": "line-1",
+              "number": "ZF-31-S",
+              "purpose": "",
+              "reason": "全单结算",
+              "date": "2026-12-14",
+              "amount": 2000,
+              "cnyAmount": 2000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "uncollectedSources": [
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-30000",
+              "transactionAmount": 30000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-8",
+              "fundAllocationId": "fund-9",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-30000",
+              "purpose": "",
+              "date": "2026-12-14",
+              "amount": 30000,
+              "cnyAmount": 30000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "purchaseNumber": "CG-31",
+              "applicationNumber": "FK-31",
+              "bankReference": "OUT-20000",
+              "transactionAmount": 20000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-10",
+              "fundAllocationId": "fund-11",
+              "purchaseId": "purchase-6",
+              "applicationId": "payment-7",
+              "lineId": "line-1",
+              "number": "ZF-20000",
+              "purpose": "",
+              "date": "2026-12-14",
+              "amount": 20000,
+              "cnyAmount": 20000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "goods",
+              "origin": "approved"
+            },
+            {
+              "kind": "payment",
+              "bankReference": "SYN-ZF-31-L",
+              "transactionAmount": 2500,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-18",
+              "fundAllocationId": "fund-19",
+              "purchaseId": "",
+              "applicationId": "",
+              "lineId": "",
+              "number": "ZF-31-L",
+              "date": "2026-12-14",
+              "amount": 2500,
+              "cnyAmount": 2500,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            },
+            {
+              "kind": "payment",
+              "applicationNumber": "FK-31-S",
+              "bankReference": "SYN-ZF-31-S",
+              "transactionAmount": 2000,
+              "partyName": "启禾供应商",
+              "sourceId": "actual-22",
+              "fundAllocationId": "fund-23",
+              "purchaseId": "",
+              "applicationId": "payment-24",
+              "lineId": "line-1",
+              "number": "ZF-31-S",
+              "purpose": "",
+              "date": "2026-12-14",
+              "amount": 2000,
+              "cnyAmount": 2000,
+              "currency": "CNY",
+              "rate": 1,
+              "type": "direct",
+              "origin": "exceptional"
+            }
+          ],
+          "taxSources": [
+            {
+              "kind": "tax",
+              "bankReference": "",
+              "taxNotes": "",
+              "attachmentCount": 0,
+              "sourceId": "tax-20",
+              "number": "TS-31",
+              "date": "2026-12-14",
+              "amount": 5000,
+              "cnyAmount": 5000,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ],
+          "obligations": [
+            {
+              "kind": "receivable",
+              "sourceId": "receivable-13",
+              "number": "JH-31",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "goods",
+              "overpaidAmount": 0,
+              "sourceId": "purchase-6",
+              "number": "CG-31",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "authorization",
+              "purchaseNumber": "CG-31",
+              "sourceId": "payment-7",
+              "purchaseId": "purchase-6",
+              "lineId": "line-1",
+              "number": "FK-31",
+              "purpose": "",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            },
+            {
+              "kind": "direct",
+              "sourceId": "payment-24",
+              "lineId": "line-1",
+              "number": "FK-31-S",
+              "purpose": "",
+              "amount": 0,
+              "cnyAmount": 0,
+              "currency": "CNY",
+              "rate": 1
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "id": "change-28",
+          "kind": "payments",
+          "before": {
+            "id": "actual-22",
+            "number": "ZF-31-S",
+            "date": "2026-12-14",
+            "attachments": [],
+            "createdBy": "owner",
+            "amountCents": "200000",
+            "cnyCents": "200000",
+            "currency": "CNY",
+            "rateUnits": "1000000",
+            "createdAt": "2026-12-14T02:21:02.661Z",
+            "identityVersion": 1,
+            "reference": "ZF-31-S",
+            "feeCents": "0",
+            "feeCnyCents": "0",
+            "payeeId": "customer-5",
+            "account": "合成付款户",
+            "payeeName": "启禾供应商",
+            "origin": "exceptional",
+            "allocations": [
+              {
+                "amountCents": "200000",
+                "cnyCents": "200000",
+                "currency": "CNY",
+                "rateUnits": "1000000",
+                "ranges": [
+                  {
+                    "start": "0",
+                    "end": "200000"
+                  }
+                ],
+                "sourceId": "actual-22",
+                "status": "active",
+                "id": "fund-23",
+                "kind": "payment",
+                "saleId": "sale-2",
+                "type": "direct",
+                "purchaseId": "",
+                "applicationId": "payment-24",
+                "lineId": "line-1",
+                "payeeId": "customer-5",
+                "history": [
+                  {
+                    "reason": "本单费用",
+                    "role": "owner",
+                    "date": "2026-12-14T02:21:02.661Z"
+                  },
+                  {
+                    "reason": "从申请核对并关联已有付款",
+                    "role": "owner",
+                    "date": "2026-12-14T02:21:03.144Z"
+                  }
+                ]
+              }
+            ],
+            "reason": "先付后补申请",
+            "bankReference": "SYN-ZF-31-S",
+            "submissionId": "f89fc388e4b02765e30eaa1f72a6259d",
+            "submissionAllocations": "[{\"amountCents\":\"200000\",\"reason\":\"本单费用\",\"type\":\"direct\",\"saleId\":\"sale-2\",\"purchaseId\":\"\",\"applicationId\":\"\",\"lineId\":\"\",\"payeeId\":\"\"}]"
+          },
+          "collections": [],
+          "action": "void",
+          "reason": "银行对账单复核录入错误",
+          "role": "owner",
+          "date": "2026-12-14T02:21:04.560Z"
+        }
+      ],
+      "orderRevisions": [
+        {
+          "id": "sale-2",
+          "revision": 20
+        }
+      ]
+    }
+  }
+}

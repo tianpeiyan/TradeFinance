@@ -1,0 +1,11 @@
+P01-units #/customers
+P02-paid-30000 #/payments/payment-8
+P02-paid-20000 #/payments/payment-8
+P03-credited #/sales/sale-4
+P04-verified #/settlement/settlement-23
+P05-clear #/workbench
+P06-cash #/dashboard
+L07-save-failure #/receipts/receipt-24
+L07-recovered #/receipts/receipt-24
+PASS separate receipt 123.45, storage fault, retry, reload, JS-M37 retained
+PASS from blank to saved 50500 and no outstanding tasks

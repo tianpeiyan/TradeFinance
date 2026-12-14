@@ -1,0 +1,6 @@
+52ff28420f3cfde3cad8c0ab47bb20e56367f100
+d55cf76c198072819143dbffa32aa8214bac5314
+Matched all 30 protected source and target blobs. Run the full suite.
+PR #38 exit=0
+Unapproved protected change: 'acceptance/e2e/b1-coverage.spec.cjs'
+PR #36 local candidate exit=1
