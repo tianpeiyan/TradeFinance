@@ -65,32 +65,40 @@ for (const [kind, key, amount, result, due] of [
   ['payments', 'service', 2300, 48200, 0],
 ])
   test('31 independent correction ' + key + ' ' + amount, async () => {
-    const w = business(),
-      { s, saleId, app, ar } = w,
-      id = w[key];
-    const input = { reason, amount };
-    if (key === 'service')
-      input.allocations = [{ saleId, amount, type: 'direct', applicationId: app, lineId: 'line-1' }];
-    if (key === 'tail') input.allocations = [{ saleId, amount, collections: [{ receivableId: ar, amount }] }];
-    await unchanged(s, () => s.correctFund(kind, id, { ...input, reason: '' }));
-    if (amount) s.correctFund(kind, id, input);
-    else s.voidFund(kind, id, { reason });
-    for (const x of [s, await restore(s)]) {
-      assert.equal(x.previewSettlement(saleId).result, result);
-      assert.equal(x.getFinancials().netCash, result);
-      assert.equal(x.getOrderFinancials(saleId).currentCashDifference, result);
-      assert.equal(x.getPaymentApplication(app).remainingAmount, due);
-      assert.equal(x.getReceivableFinancials(ar).outstandingAmount, key === 'tail' ? 1000 : 0);
-      assert.deepEqual(
-        x.listSettlements(saleId).map((v) => [v.result, v.status]),
-        [
-          [50500, 'stale'],
-          [48500, 'stale'],
-        ],
-      );
-      assert.equal(x.correctionHistory(id)[0].reason, reason);
-      if (!amount) assert.throws(() => x.voidFund(kind, id, { reason }));
-      if (amount === 2300) assert.equal(x.getActualPayment(id).allocations[1].amount, 300);
+    // Keep each monetary expectation and exercise both empty and supplied explanations.
+    for (const explanation of amount ? ['', reason] : [reason]) {
+      const w = business(),
+        { s, saleId, app, ar } = w,
+        id = w[key];
+      const input = { reason: explanation, amount };
+      if (key === 'service')
+        input.allocations = [{ saleId, amount, type: 'direct', applicationId: app, lineId: 'line-1' }];
+      if (key === 'tail') input.allocations = [{ saleId, amount, collections: [{ receivableId: ar, amount }] }];
+      if (amount) s.correctFund(kind, id, input);
+      else {
+        await unchanged(s, () => s.voidFund(kind, id, { reason: '' }));
+        s.voidFund(kind, id, { reason });
+      }
+      for (const x of [s, await restore(s)]) {
+        assert.equal(x.previewSettlement(saleId).result, result);
+        assert.equal(x.getFinancials().netCash, result);
+        assert.equal(x.getOrderFinancials(saleId).currentCashDifference, result);
+        assert.equal(x.getPaymentApplication(app).remainingAmount, due);
+        assert.equal(x.getReceivableFinancials(ar).outstandingAmount, key === 'tail' ? 1000 : 0);
+        assert.deepEqual(
+          x.listSettlements(saleId).map((v) => [v.result, v.status]),
+          [
+            [50500, 'stale'],
+            [48500, 'stale'],
+          ],
+        );
+        const change = x.correctionHistory(id)[0];
+        assert.equal(change.reason, explanation);
+        assert.equal(change.role, 'owner');
+        assert.ok(change.date);
+        if (!amount) assert.throws(() => x.voidFund(kind, id, { reason }));
+        if (amount === 2300) assert.equal(x.getActualPayment(id).allocations[1].amount, 300);
+      }
     }
   });
 

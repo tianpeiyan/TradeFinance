@@ -33,10 +33,14 @@ async function loadVersion(page, session, number) {
 
 test('L04 L08 · one payment, two parts, original references after corrections', async ({ page }, info) => {
   const { stage, save } = await import('../fixtures/s2-orders.mjs');
-  const { s, saleId, share, purchaseId, applicationId, receivableId } = stage();
+  const { s, saleId, share, purchaseId, applicationId, receivableId, supplierId } = stage();
   s.correctFund('payments', share.sourceId, { number: 'FK-20261210-001', reason: '合成单号' });
   save(s, saleId, 'JS-001');
-  s.correctFund('payments', share.sourceId, { number: 'FK-002', bankReference: 'BANK-NEW', payeeName: '更名供应商', reason: '更正单号和名称' });
+  const supplier = s.listCustomers().find(p => p.id === supplierId);
+  s.updateCustomer(supplierId, { ...supplier, name: '更名供应商' });
+  s.correctFund('payments', share.sourceId, { number: 'FK-002', bankReference: 'BANK-NEW', payeeId: supplierId, payeeName: '不应覆盖已选单位', reason: '更正单号和名称' });
+  expect(s.getActualPayment(share.sourceId).payeeName).toBe('更名供应商');
+  expect(s.correctionHistory(share.sourceId).at(-1).before.payeeName).toBe('S2 合成供应商');
   for (const [kind, id, number] of [['purchases', purchaseId, 'PO-NEW'], ['applications', applicationId, 'APP-NEW'],
     ['receivables', receivableId, 'AR-NEW'], ['sales', saleId, 'SALE-NEW']]) {
     s.correctDocument(kind, id, { number, reason: '更正单号' });
