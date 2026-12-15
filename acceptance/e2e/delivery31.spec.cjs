@@ -296,7 +296,8 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await fill('amount', 5000);
   await done('保存退税');
   await act('重新提取');
-  await expect(main.getByTestId('settlement-theoretical-refund')).toHaveText('¥5,752.21');
+  await expect(main.getByTestId('settlement-theoretical-refund')).toHaveCount(0);
+  await expect(main.getByTestId('settlement-preview-result')).toHaveText('¥50,500.00');
   await submitSettlement('JS-31-1', '¥50,500.00');
   await attach('A08-first');
   await order();

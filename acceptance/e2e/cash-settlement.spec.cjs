@@ -21,8 +21,8 @@ const { test, expect } = require('@playwright/test');
 // - 付款单详情: 补充关联 -> 付款类型 / 销售订单 / 采购合同 (for goods) /
 //   分配金额 / 关联说明 -> 保存关联. Existing draft purchases may be linked to facts without
 //   manufacturing approvals; original payment date and cash are preserved.
-// - 出口结算: 发起结算 -> 销售订单 -> 提取数据. The review exposes editable
-//   退税除数 / 退税乘数 (defaults 1.13 / 0.13), and 重新提取.
+// - 出口结算: 发起结算 -> 销售订单 -> 提取数据. Actual-only review exposes
+//   重新提取, not theoretical refund parameters.
 // - 登记实际退税 -> 退税单号 / 收款金额 / 收款日期 -> 保存退税.
 //   Saving the actual refund visibly prompts "请重新提取"; it is a separate cash
 //   event, not a side effect of saving a settlement.
@@ -40,8 +40,7 @@ const { test, expect } = require('@playwright/test');
 // - receipt-unallocated-amount: receipt detail, remaining original-currency amount.
 // - receipt-uncollected-amount: order detail, CNY receipts allocated to the order
 //   but not yet formally collected. These journeys use CNY only.
-// - settlement-theoretical-refund, settlement-preview-result: current extraction,
-//   CNY theoretical refund and proposed saved result.
+// - settlement-preview-result: current extraction, proposed saved CNY result.
 // - settlement-saved-result: displayed saved version's CNY result.
 // All metric elements contain the amount (currency symbols/commas are permitted).
 // The financial dashboard initially includes all cash dates, including these June
@@ -436,9 +435,9 @@ test('D5: formal cash produces a 35000 saved result, a later paid expense makes 
   await field(modal(page), '销售订单').selectOption({ label: saleNumber });
   await button(modal(page), '提取数据').click();
   await expect(modal(page)).toBeHidden();
-  await expect(field(page, '退税除数')).toHaveValue('1.13');
-  await expect(field(page, '退税乘数')).toHaveValue('0.13');
-  await amount(main(page), 'settlement-theoretical-refund', 6902.65);
+  await expect(field(page, '退税除数')).toHaveCount(0);
+  await expect(field(page, '退税乘数')).toHaveCount(0);
+  await expect(main(page).getByTestId('settlement-theoretical-refund')).toHaveCount(0);
   await amount(main(page), 'settlement-preview-result', 29000);
 
   await button(page, '登记实际退税').click();
@@ -449,7 +448,7 @@ test('D5: formal cash produces a 35000 saved result, a later paid expense makes 
   await expect(page.getByText(/请重新提取/).first()).toBeVisible();
   await button(page, '重新提取').click();
   await amount(main(page), 'settlement-preview-result', 35000);
-  await amount(main(page), 'settlement-theoretical-refund', 6902.65);
+  await expect(main(page).getByTestId('settlement-theoretical-refund')).toHaveCount(0);
   await saveSettlement(page, settlement1, '2026-06-20');
   await amount(main(page), 'settlement-saved-result', 35000);
   await companyCash(page, 98000, 69000, 6000, 35000);
@@ -463,7 +462,7 @@ test('D5: formal cash produces a 35000 saved result, a later paid expense makes 
   await expect(main(page)).toContainText('待更新');
   await button(page, '重新提取').click();
   await amount(main(page), 'settlement-preview-result', 33000);
-  await amount(main(page), 'settlement-theoretical-refund', 6902.65);
+  await expect(main(page).getByTestId('settlement-theoretical-refund')).toHaveCount(0);
   await saveSettlement(page, settlement2, '2026-06-25');
   await amount(main(page), 'settlement-saved-result', 33000);
   await page.getByRole('tab', { name: '历史版本', exact: true }).click();

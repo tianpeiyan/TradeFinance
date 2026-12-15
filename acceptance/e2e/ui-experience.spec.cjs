@@ -279,7 +279,7 @@ test('U1-03: recording actual tax keeps unapplied settlement edits and requires 
   await button(main(page), '重新提取').click();
   await amount(main(page), 'settlement-preview-result', 35000);
   await page.getByRole('tab', { name: '调整与退税' }).click();
-  await field(main(page), '退税乘数').fill('0.08');
+  await expect(field(main(page), '退税乘数')).toHaveCount(0);
   await button(main(page), '添加核算调整').click();
   await field(main(page), '调整金额').fill('-100');
   await field(main(page), '调整原因').fill('U1 尚未更新预览的核算草稿');
@@ -290,7 +290,7 @@ test('U1-03: recording actual tax keeps unapplied settlement edits and requires 
   await field(modal(page), '收款日期').fill('2026-07-10');
   await button(modal(page), '保存退税').click();
   await expect(modal(page)).toBeHidden();
-  await expect(field(main(page), '退税乘数')).toHaveValue('0.08');
+  await expect(field(main(page), '退税乘数')).toHaveCount(0);
   await expect(field(main(page), '调整金额')).toHaveValue('-100');
   await expect(field(main(page), '调整原因')).toHaveValue('U1 尚未更新预览的核算草稿');
   await expect(main(page).getByRole('status').filter({ hasText: /重新提取/ })).toBeVisible();
@@ -301,7 +301,8 @@ test('U1-03: recording actual tax keeps unapplied settlement edits and requires 
   const versions = reader.listSettlements(sale.id);
   expect(versions).toHaveLength(1);
   expect(versions[0].result).toBe(35000);
-  expect(versions[0].options.taxMultiplier).toBe(0.13);
+  expect(versions[0].options.taxMultiplier).toBeUndefined();
+  expect(versions[0].actualRefund).toBe(6000);
   expect(reader.getOrderFinancials(sale.id).actualTaxReceipts).toBe(6100);
 });
 
