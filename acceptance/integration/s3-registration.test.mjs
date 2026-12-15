@@ -133,7 +133,7 @@ test('S3-06: suggestions confer no right to collect against an unrelated, draft 
 test('S3-07: different accounts may share a bank reference, never an identity or duplicate payment', async () => {
   const { s, id, other, payment, missing } = payments();
   const before = (await s.exportDemoState()).state;
-  assert.throws(() => s.recordExceptionalPayment({ ...payment, number: 'PAY-DUP' }), /复用/);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, number: 'PAY-DUP' }), /复用/);
   assert.deepEqual((await s.exportDemoState()).state, before);
   const copy = await restore(s);
   assert.equal(fundLabel(copy.getActualPayment(missing)), '付款单号 PAY-MISSING');

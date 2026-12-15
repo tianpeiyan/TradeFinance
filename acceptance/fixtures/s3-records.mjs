@@ -34,8 +34,8 @@ export function payments() {
   const payeeId = s.createCustomer({ name: '合成货代', type: 'forwarder' });
   const payment = { payeeId, date, number: 'PAY-TEST', amount: 180, account: 'S3-OUT', bankReference: 'BANK-TEST',
     reason: '合成运费', allocations: [{ saleId: a, amount: 180, type: 'direct', reason: '合成费用核对' }] };
-  const id = s.recordExceptionalPayment(payment);
-  const other = s.recordExceptionalPayment({ ...payment, number: 'PAY-OTHER', account: 'S3-OTHER', allocations: [] });
-  const missing = s.recordExceptionalPayment({ ...payment, number: 'PAY-MISSING', amount: 50, bankReference: '', allocations: [] });
+  const id = s.recordExceptionalPayment({ ...payment, paymentMethod: '银行转账' });
+  const other = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, number: 'PAY-OTHER', account: 'S3-OTHER', allocations: [] });
+  const missing = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, number: 'PAY-MISSING', amount: 50, bankReference: '', allocations: [] });
   return { ...w, id, ar, payment, other, missing };
 }

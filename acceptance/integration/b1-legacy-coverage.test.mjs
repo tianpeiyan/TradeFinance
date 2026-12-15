@@ -49,7 +49,7 @@ for (const [entry, reopen] of Object.entries(restore)) {
     assert.equal(session.getSettlementSourceRevision(v1.saleId), v1.sourceRevision);
     assert.deepEqual(session.getSettlement(v1.id).unresolved, []);
     assert.deepEqual(coverageRows(session.getSettlementCoverage(v1.saleId)), pendingDelivery);
-    assert.deepEqual((await session.exportDemoState()).state, archive.state, 'Recovery must preserve the saved snapshots and revision counters.');
+    assert.deepEqual((await session.exportDemoState()).state, expectedV2(archive.state), 'Recovery must preserve the saved snapshots and revision counters.');
     assert.equal(session.getFinancials().actualReceipts, 600);
     assert.equal(session.getOrderFinancials(v1.saleId).outstandingReceivablesCny, 0);
 
@@ -82,4 +82,16 @@ for (const [entry, reopen] of Object.entries(restore)) {
       assert.equal(session.getFinancials().actualReceipts, 600);
     }
   });
+}
+
+function expectedV2(state) {
+  const copy = structuredClone(state);
+  for (const row of copy.tables.customers) Object.assign(row, { accountName: '', accountNumber: '', bankName: '' });
+  for (const row of copy.tables.applications) Object.assign(row, {
+    payeeName: '', nameMissingInV1: true, payeeAccountName: '', paymentMethod: '',
+  });
+  for (const row of copy.tables.payments) Object.assign(row, {
+    payeeAccountName: '', payeeBank: '', payeeAccount: '', paymentMethod: '', methodMissingInV1: true,
+  });
+  return copy;
 }

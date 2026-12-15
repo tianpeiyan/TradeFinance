@@ -23,7 +23,7 @@ function setup() {
   const receivableId = s.createReceivable({ saleId, sourceType: 'sale', date, number: 'S1-AR' });
   s.confirmReceivable(receivableId);
   const receipt = { customerId, amount: 2500, date, number: 'S1-IN', ...bank };
-  const payment = { payeeId, amount: 2500, date, number: 'S1-OUT', reason: '合成采购预付', ...bank };
+  const payment = { paymentMethod: '银行转账', payeeId, amount: 2500, date, number: 'S1-OUT', reason: '合成采购预付', ...bank };
   const tax = { saleId, amount: 6000, date, number: 'S1-TAX', ...bank };
   return { s, saleId, second, receivableId, receipt, payment, tax };
 }
@@ -114,7 +114,7 @@ test('S1-03: preserve leading zeros, punctuation and internal reference spaces, 
   s.createReceipt({ ...receipt, bankReference: 'BANK0001', number: 'S1-IN-5' });
   s.createReceipt({ ...receipt, account: '00Ab c', number: 'S1-IN-6' });
   await blocked(s, () => s.createReceipt({ ...receipt, account: '００ＡＢＣ', number: 'S1-IN-7' }));
-  s.recordExceptionalPayment(payment);
+  s.recordExceptionalPayment({ ...payment, paymentMethod: '银行转账' });
   assert.equal(s.getFinancials().actualReceipts, 15000);
   assert.equal(s.getFinancials().actualPayments, 2500);
   await recover(s);
@@ -223,26 +223,26 @@ test('S1-03/07: normalized payment matches block both entry points, audited B1 e
   const applicationId = s.createPaymentApplication({ payeeId: payment.payeeId, number: 'S1-AP', purpose: '合成费用', date,
     lines: [{ saleId, amount: 5000, type: 'direct' }] }, { submit: true });
   s.approvePaymentApplication(applicationId);
-  const id = s.recordExceptionalPayment(payment);
+  const id = s.recordExceptionalPayment({ ...payment, paymentMethod: '银行转账' });
   const input = { ...payment, ...compact, number: 'S1-OUT-2' };
-  await blocked(s, () => s.recordExceptionalPayment(input));
+  await blocked(s, () => s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' }));
   const independent = createSession();
   await independent.importDemoState(await s.exportDemoState());
-  independent.recordExceptionalPayment({ ...input, bankReference: undefined });
+  independent.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, bankReference: undefined });
   assert.equal(independent.getFinancials().actualPayments, 5000);
   assert.equal(independent.listActualPayments().length, 2);
   await recover(independent);
-  await blocked(s, () => s.recordPayment(applicationId, { ...input, bankReference: 'ｂａｎｋ－０００１' }));
-  await blocked(s, () => s.recordExceptionalPayment({ ...input, confirmDistinct: true, distinctReason: reason }));
+  await blocked(s, () => s.recordPayment(applicationId, { paymentMethod: '银行转账', ...input, bankReference: 'ｂａｎｋ－０００１' }));
+  await blocked(s, () => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, confirmDistinct: true, distinctReason: reason }));
   assert.equal(s.getPaymentApplication(applicationId).remainingAmount, 5000);
   assert.equal(s.getFinancials().actualPayments, 2500);
-  const second = s.recordExceptionalPayment({ ...input, confirmDistinct: true, distinctReason: reason, reviewedPaymentIds: [id] });
-  await blocked(s, () => s.recordExceptionalPayment({ ...payment, bankReference: 'OTHER', number: 'Ｓ１－ＯＵＴ' }));
+  const second = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, confirmDistinct: true, distinctReason: reason, reviewedPaymentIds: [id] });
+  await blocked(s, () => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, bankReference: 'OTHER', number: 'Ｓ１－ＯＵＴ' }));
   for (const session of await recover(s)) {
     assert.equal(session.getFinancials().actualPayments, 5000);
     assert.deepEqual(session.getActualPayment(second).distinctTransaction.relatedPaymentIds, [id]);
     assert.equal(session.getActualPayment(second).distinctTransaction.reason, reason);
-    await blocked(session, () => session.recordPayment(applicationId, input));
+    await blocked(session, () => session.recordPayment(applicationId, { ...input, paymentMethod: '银行转账' }));
   }
   const legacy = await s.exportDemoState();
   for (const row of legacy.state.tables.payments) delete row.identityVersion;
@@ -286,8 +286,8 @@ test('S1-07: normalized collisions reject import atomically and preserve the exa
   s.createReceipt({ ...receipt, ...other, number: 'S1-IN-2' });
   s.recordTaxReceipt({ ...tax, bankReference: 'REF-T', submissionId: 'T1' });
   s.recordTaxReceipt({ ...tax, bankReference: 'REF-T2', number: 'S1-TAX-2', submissionId: 'T2' });
-  s.recordExceptionalPayment(payment);
-  s.recordExceptionalPayment({ ...payment, ...other, number: 'S1-OUT-2' });
+  s.recordExceptionalPayment({ ...payment, paymentMethod: '银行转账' });
+  s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, ...other, number: 'S1-OUT-2' });
   const [current] = await recover(s);
   current.createCustomer({ name: '当前数据不能被覆盖' });
   for (const tamper of [
@@ -353,14 +353,14 @@ test('S1-03/04/07: a retry cannot replace evidence with different bytes under id
 test('S1-03/07: an old exceptional payment can be retried without inventing a new bank reference', async () => {
   const { s, payment } = setup();
   const input = { ...payment, bankReference: undefined, submissionId: 'S1-LEGACY-PAYMENT' };
-  const id = s.recordExceptionalPayment(input);
+  const id = s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' });
   const backup = await s.exportDemoState();
   const [row] = backup.state.tables.payments;
   delete row.identityVersion;
   row.bankReference = row.number;
   for (const session of await recover(s, backup)) {
-    assert.equal(session.recordExceptionalPayment(input), id);
-    await blocked(session, () => session.recordExceptionalPayment({ ...input, bankReference: 'OTHER' }), /提交身份/);
+    assert.equal(session.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' }), id);
+    await blocked(session, () => session.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, bankReference: 'OTHER' }), /提交身份/);
     assert.equal(session.getFinancials().actualPayments, 2500);
     assert.deepEqual(await state(session), backup.state);
   }

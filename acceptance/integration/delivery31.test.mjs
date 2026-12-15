@@ -29,7 +29,7 @@ function business() {
   pay(goods, 30000, '第一笔');
   pay(goods, 20000, '第二笔');
   const cost = (number, amount) =>
-    s.recordExceptionalPayment({
+    s.recordExceptionalPayment({ paymentMethod: '银行转账',
       number,
       date,
       payeeId: supplierId,
@@ -144,7 +144,7 @@ for (const [name, expected, result] of [
     const s = createSession();
     await s.importDemoState(old);
     const id = s.listSales()[0].id;
-    assert.deepEqual((await s.exportDemoState()).state, old.state);
+    assert.deepEqual((await s.exportDemoState()).state, expectedV2(old.state));
     const fresh = s.previewSettlement(id);
     assert.equal(fresh.result, result);
     assert.equal(fresh.scope.excludedPayments, 0);
@@ -222,3 +222,15 @@ test('31 guards: corrected wire cannot occupy another bank transaction; employee
   s.setRole('owner');
   assert.equal(s.getFinancials().netCash, 48500);
 });
+
+function expectedV2(state) {
+  const copy = structuredClone(state);
+  for (const row of copy.tables.customers) Object.assign(row, { accountName: '', accountNumber: '', bankName: '' });
+  for (const row of copy.tables.applications) Object.assign(row, {
+    payeeName: '', nameMissingInV1: true, payeeAccountName: '', paymentMethod: '',
+  });
+  for (const row of copy.tables.payments) Object.assign(row, {
+    payeeAccountName: '', payeeBank: '', payeeAccount: '', paymentMethod: '', methodMissingInV1: true,
+  });
+  return copy;
+}

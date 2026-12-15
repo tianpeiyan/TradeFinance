@@ -34,7 +34,7 @@ export function order({ currency = 'USD', rate = 7.1, amount = 20200 } = {}) {
     return id;
   }
   function pay(applicationId, value, reference, fields = {}) {
-    const id = s.recordPayment(applicationId, { date: '2026-12-10', amount: value, account: 'S2-OUT', reference,
+    const id = s.recordPayment(applicationId, { paymentMethod: '银行转账', date: '2026-12-10', amount: value, account: 'S2-OUT', reference,
       attachments: [evidence], ...fields });
     return s.getActualPayment(id).allocations[0];
   }

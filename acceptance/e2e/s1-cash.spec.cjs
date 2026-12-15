@@ -49,7 +49,7 @@ async function download(page, target) {
 async function backup(page, filename) {
   await button(page, '演示数据').click();
   const buffer = await download(page, button(dialog(page), '导出当前演示'));
-  expect(JSON.parse(buffer.toString('utf8'))).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 1 });
+  expect(JSON.parse(buffer.toString('utf8'))).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 2 });
   await evidence(filename, buffer, 'application/json');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();

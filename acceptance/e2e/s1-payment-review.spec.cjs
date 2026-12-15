@@ -8,8 +8,8 @@ test('S1-03/07: a reviewed payment exception requires every candidate and surviv
     account: '0001 0024', bankReference: 'BANK-S1-PAY', amount: 2500,
     date, payeeId: supplierId, reason: '核对合成付款凭证',
   };
-  const first = s.recordExceptionalPayment({ ...payment, number: 'PAY-S1-01' });
-  s.recordExceptionalPayment({ ...payment, number: 'PAY-S1-02', confirmDistinct: true,
+  const first = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, number: 'PAY-S1-01' });
+  s.recordExceptionalPayment({ paymentMethod: '银行转账', ...payment, number: 'PAY-S1-02', confirmDistinct: true,
     reviewedPaymentIds: [first], distinctReason: '第二笔有独立的银行凭证' });
   await page.goto('/');
   const dialog = page.getByRole('dialog');

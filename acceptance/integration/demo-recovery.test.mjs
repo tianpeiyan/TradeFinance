@@ -50,7 +50,7 @@ async function snapshot(s) {
 
 function checkEnvelope(bundle) {
   assert.equal(bundle.kind, 'trade-finance-demo');
-  assert.equal(bundle.schemaVersion, 1);
+  assert.equal(bundle.schemaVersion, 2);
   assert.match(bundle.exportedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.ok(Number.isFinite(Date.parse(bundle.exportedAt)));
   assert.ok(bundle.state && typeof bundle.state === 'object' && !Array.isArray(bundle.state));
@@ -160,7 +160,7 @@ test('D6: complete A history survives JSON recovery and can continue with new ID
     const supplier = (await restored.listCustomers()).find(item => item.type === 'supplier');
     assert.ok(supplier);
     const app = await approvedDirect(restored, supplier.id, saleId, 'DEMO-D6-CONTINUE-' + stage, 500);
-    const payment = await restored.recordPayment(app, { date: '2026-09-01', amount: 500, currency: 'CNY', rate: 1 });
+    const payment = await restored.recordPayment(app, { paymentMethod: '银行转账', date: '2026-09-01', amount: 500, currency: 'CNY', rate: 1 });
     const share = (await restored.getActualPayment(payment)).allocations[0];
     const receivable = (await restored.listReceivables()).find(item => item.saleId === saleId && item.status === 'confirmed');
     assert.equal(receivable.number, 'DEMO-D6-A-RECEIVABLE');
@@ -372,7 +372,7 @@ test('D6: real attachment bytes survive JSON recovery in ordinary documents, cas
     currency: 'CNY', rate: 1, purpose: '模拟货款', lines: [{ type: 'goods', saleId, purchaseId, amount: 50 }],
     attachments: [files.application] }, { submit: true });
   await s.approvePaymentApplication(applicationId);
-  const paymentId = await s.recordPayment(applicationId, { date, amount: 50, currency: 'CNY', rate: 1, attachments: [files.payment] });
+  const paymentId = await s.recordPayment(applicationId, { paymentMethod: '银行转账', date, amount: 50, currency: 'CNY', rate: 1, attachments: [files.payment] });
   const shipmentId = await s.createShipment({ saleId, number: 'DEMO-D6-FILE-SHIP', date, amount: 100,
     currency: 'CNY', rate: 1, description: '模拟出运', attachments: [files.shipment] });
   const receivableId = await s.createReceivable({ saleId, number: 'DEMO-D6-FILE-INV', date, sourceType: 'shipment',
@@ -420,7 +420,7 @@ test('D6: fragmented foreign-currency allocation and reversal ranges survive rec
   const fragmented = await s.allocateReceipt(water, { saleId, amount: 0.10 });
   await s.confirmCollections([{ fundAllocationId: fragmented, receivableId: r, amount: 0.05 }]);
   const app = await approvedDirect(s, supplierId, saleId, 'DEMO-D6-RANGES-PAY', 0.03, 'USD', 6.75);
-  const payment = await s.recordPayment(app, { date, amount: 0.03, currency: 'USD', rate: 6.75 });
+  const payment = await s.recordPayment(app, { paymentMethod: '银行转账', date, amount: 0.03, currency: 'USD', rate: 6.75 });
   const paymentShare = (await s.getActualPayment(payment)).allocations[0].id;
   const [oldCost] = await s.confirmCollections([{ fundAllocationId: paymentShare, receivableId: r, amount: 0.01 }]);
   await s.reverseCollection(oldCost, { reason: '模拟成本归集撤销' });

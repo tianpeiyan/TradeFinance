@@ -126,9 +126,9 @@ test('U1 F01: known exceptional payment and purchase attribution are one cash fa
   s.approvePurchase(purchase);
   const row = { type: 'goods', saleId: saleA, purchaseId: purchase, amount: 3000, reason: '合成采购已明确' };
   const invalid = payment(w, 'U1-BANK-BAD', { allocations: [row, { ...row, saleId: saleA2, amount: 2000 }] });
-  await unchanged(s, () => s.recordExceptionalPayment(invalid));
+  await unchanged(s, () => s.recordExceptionalPayment({ ...invalid, paymentMethod: '银行转账' }));
   const input = payment(w, 'U1-BANK-GOOD', { allocations: [row, { ...row, amount: 2000 }] });
-  const id = s.recordExceptionalPayment(input);
+  const id = s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' });
   assert.equal(s.listActualPayments().length, 1);
   assert.equal(s.getActualPayment(id).amount, 5000);
   assert.equal(s.getActualPayment(id).unallocatedAmount, 0);
@@ -137,5 +137,5 @@ test('U1 F01: known exceptional payment and purchase attribution are one cash fa
   assert.equal(s.getOrderFinancials(saleA).actualGoodsPayments, 5000);
   assert.equal(s.getFinancials().actualPayments, 5000);
   assert.equal(s.getFinancials().cashPayments, 5020);
-  await retryUnchanged(s, () => s.recordExceptionalPayment(input));
+  await retryUnchanged(s, () => s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' }));
 });
