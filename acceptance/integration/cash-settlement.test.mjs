@@ -486,7 +486,8 @@ test('D4-D5: A settles at 35000; later paid after-sales makes only a new version
     actualDirectExpenses: 9000, actualTaxReceipts: 6000, currentCashDifference: fixture.A.savedResult });
   const first = await save(s, a.id, 'DEMO-A-SETTLEMENT-1');
   await amounts(first.preview, { receipts: 98000, goodsPayments: 60000, directExpenses: 9000,
-    taxBaseGoodsPayments: 60000, theoreticalRefund: fixture.A.theoreticalRefund, actualRefund: 6000, result: fixture.A.savedResult });
+    actualRefund: 6000, result: fixture.A.savedResult });
+  assert.equal(first.preview.theoreticalRefund, undefined);
   assert.equal(first.snapshot.version, 1);
   assert.equal(first.snapshot.status, 'saved');
   assert.equal(first.snapshot.savedBy, 'owner');
@@ -610,21 +611,18 @@ test('D4-D5: settlement defaults to all assigned amounts; explicit uncollected i
     { includedUncollected: [{ fundAllocationId: receiptShare, amount: 100, reason: '重复一' },
       { fundAllocationId: receiptShare, amount: 100, reason: '重复二' }] },
     { adjustments: [{ amount: -5, reason: ' ' }] },
-    { taxDivisor: 0 },
-    { taxMultiplier: -0.13 },
   ]) await unchanged(async () => s.previewSettlement(a.id, invalidOptions), read);
   await unchanged(async () => s.previewSettlement(b.id, { includedUncollected }), read);
-  // The estimate follows all actual order goods payments, even if this saved
-  // result deliberately excludes an amount still awaiting formal collection.
+  // Full-order and custom scope must keep the same real cash facts.
   const purchaseId = await purchase(s, supplierId, a.id, 'DEMO-INCLUDE-GOODS-PURCHASE', 60000);
   await paid(s, supplierId, 'DEMO-INCLUDE-GOODS-PAY', { type: 'goods', saleId: a.id, purchaseId, amount: 60000 });
   await amounts(s.previewSettlement(a.id), { receipts: 1000, goodsPayments: 60000, directExpenses: 200,
-    result: -59200, taxBaseGoodsPayments: 60000, theoreticalRefund: fixture.A.theoreticalRefund, uncollectedPayments: 60200 });
+    result: -59200, uncollectedPayments: 60200 });
   await amounts(s.previewSettlement(a.id, { includedUncollected: [] }), { receipts: 600, goodsPayments: 0, directExpenses: 0,
-    result: 600, taxBaseGoodsPayments: 60000, theoreticalRefund: fixture.A.theoreticalRefund, uncollectedPayments: 60200 });
+    result: 600, uncollectedPayments: 60200 });
 });
 
-test('D4-D5: actual tax receipts are unique cash; estimate parameters and repeated versions never create refunds', async () => {
+test('D4-D5 / R4: actual tax receipts are unique cash; repeated versions never create refunds', async () => {
   const { s, a } = await completeA();
   const taxes = await s.listTaxReceipts(a.id);
   assert.equal(taxes.length, 2);
@@ -637,12 +635,13 @@ test('D4-D5: actual tax receipts are unique cash; estimate parameters and repeat
     amount: 2000, currency: 'CNY', rate: 1 }), read);
   await unchanged(async () => s.recordTaxReceipt({ saleId: a.id, number: 'DEMO-TAX-USD', date,
     amount: 2000, currency: 'USD', rate: 7 }), read);
-  await amounts(s.previewSettlement(a.id), { theoreticalRefund: 6902.65, actualRefund: 6000, result: 35000 });
-  const options = { taxDivisor: 1, taxMultiplier: 0.2 };
-  await amounts(s.previewSettlement(a.id, options), { theoreticalRefund: 12000, actualRefund: 6000, result: 35000 });
+  const preview = await amounts(s.previewSettlement(a.id), { actualRefund: 6000, result: 35000 });
+  assert.equal(preview.theoreticalRefund, undefined);
+  assert.equal(preview.options.taxDivisor, undefined);
+  assert.equal(preview.options.taxMultiplier, undefined);
   const before = await cashSnapshot(s);
   const first = await save(s, a.id, 'DEMO-TAX-SETTLEMENT-1');
-  const second = await save(s, a.id, 'DEMO-TAX-SETTLEMENT-2', options);
+  const second = await save(s, a.id, 'DEMO-TAX-SETTLEMENT-2');
   assert.equal(first.snapshot.result, 35000);
   assert.equal(second.snapshot.result, 35000);
   assert.equal(second.snapshot.version, 2);
