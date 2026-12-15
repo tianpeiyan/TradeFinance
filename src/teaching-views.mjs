@@ -91,7 +91,7 @@ function teachingLinks(session, { scenarioId }) {
   const groups = [
     ['销售订单', sales.map(orderLink)],
     ['采购合同', session.listPurchases().filter(related).map(({ id, number }) => recordLink('purchasing', id, number))],
-    ['已确认结汇', session.listReceivables().filter((row) => row.status === 'confirmed' && related(row))
+    ['已确认结汇', session.listReceivables().filter((row) => row.status === 'confirmed' && row.lines.some(line => related({ ...line, number: row.number })))
       .map(({ id, number }) => recordLink('receivables', id, number))],
     ['收款单', session.listReceipts().filter(({ number }) => number.startsWith('DEMO-D6-' + (scenarioId === 'B' ? 'BC' : scenarioId) + '-RECEIPT'))
       .map((doc) => fundLink('receipt', doc))],

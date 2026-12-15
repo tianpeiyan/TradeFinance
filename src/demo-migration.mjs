@@ -1,3 +1,5 @@
+import { sourceRevision } from './receivable-lines.mjs';
+
 // Called only on a validated v1 JSON bundle. Keep all original attachments,
 // settlement sources and cash slices in their original serialized form.
 function upgradeRow(kind, row) {
@@ -44,4 +46,43 @@ export function upgradeV2ToV3(bundle, originalVersion) {
     };
   });
   return { ...bundle, schemaVersion: 3, state: { ...bundle.state, tables } };
+}
+
+// Run only after V3 and its full source history have passed validation.
+// Keep old document projections, ledger slices and settlement snapshots intact.
+export function upgradeV3ToV4(bundle) {
+  const tables = { ...bundle.state.tables };
+  const shipments = new Map(tables.shipments.map(row => [row.id, row]));
+  const lineId = id => id + ':order:0:1';
+  const target = row => ({ ...row, receivableLineId: lineId(row.receivableId) });
+  function expand(sources) {
+    return sources.flatMap(source => {
+      if (source.type === 'sale') return [source];
+      const revision = sourceRevision(shipments.get(source.id), source.version);
+      if (!revision) throw new Error('旧结汇来源缺少对应出运版本。');
+      return revision.lines.filter(line => BigInt(line.amountCents) > 0n).map(line => ({
+        ...source, shipmentId: source.id, shipmentLineId: line.id, amountCents: line.amountCents,
+      }));
+    });
+  }
+  function receivable(doc) {
+    const { saleId, sourceCents, adjustments, adjustedCents, amountCents, cnyCents } = doc;
+    const id = lineId(doc.id);
+    const basis = sources => ({ id, saleId, sourceType: sources[0].type, sources: expand(sources) });
+    return {
+      ...doc, lines: [{ ...basis(doc.sources), sourceCents, adjustments, adjustedCents, amountCents, cnyCents }],
+      ...(doc.sourceHistory && { sourceHistory: doc.sourceHistory.map(event => ({
+        ...event, beforeLines: [basis(event.before)], afterLines: [basis(event.after)],
+      })) }),
+      ...(doc.postConfirmationAdjustments && { postConfirmationAdjustments: doc.postConfirmationAdjustments.map(entry =>
+        ({ ...entry, receivableLineId: id })) }),
+    };
+  }
+  tables.receivables = tables.receivables.map(receivable);
+  tables.collections = tables.collections.map(target);
+  if (tables.changes) tables.changes = tables.changes.map(event => ({
+    ...event, before: event.kind === 'receivables' ? receivable(event.before) : event.before,
+    collections: event.collections.map(target),
+  }));
+  return { ...bundle, schemaVersion: 4, state: { ...bundle.state, tables } };
 }

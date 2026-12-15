@@ -1,3 +1,4 @@
+import { confirmedTargets } from './receivable-targets.mjs';
 import { recipientFacts } from './payee-ui.mjs';
 import { bankReferenceOf, fundIdentity } from './cash-values.mjs';
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
@@ -95,13 +96,13 @@ const bankDetails = (doc, fields) =>
 
 function receiptTargets(session) {
   const key = (row) => row.saleId + ':' + row.currency;
-  const confirmed = Map.groupBy(session.listReceivables().filter(d => d.status === 'confirmed'), key);
+  const confirmed = Map.groupBy(confirmedTargets(session), key);
   const cache = new Map();
   return (share) => {
     const id = key(share);
     if (!cache.has(id)) {
       const docs = confirmed.get(id) ?? [];
-      const eligible = docs.filter(d => session.getReceivableFinancials(d.id).outstandingAmount > 0);
+      const eligible = docs.filter(d => d.outstandingAmount > 0);
       cache.set(id, { eligible, label: !docs.length ? '预收' : eligible.length ? '待核销收款' : '多收待处理' });
     }
     return cache.get(id);
@@ -172,7 +173,7 @@ export function receiptDetails(session, doc) {
     const oldParty = !currentShare(share) && share.customerId ? customers.get(share.customerId) : null;
     const eligible = pending?.eligible ?? [];
     const onward = eligible.map((item) => `<button type="button" class="button secondary" data-action="review-cash-collections"
-      data-id="${e(item.id)}" data-share="${e(share.id)}" data-kind="receipt">核销收款 · ${e(item.number)}</button>`).join('');
+      data-id="${e(item.id)}" data-line="${e(item.receivableLineId)}" data-share="${e(share.id)}" data-kind="receipt">核销收款 · ${e(item.number)}</button>`).join('');
     return `<tr><th scope="row">${orderLink(sale)}${note ? `<small class="cash-cell-note">${note}</small>` : ''}
       ${oldParty ? `<small class="cash-cell-note">原分配客户 ${e(oldParty.name)}</small>` : ''}</th>
       <td class="number">${native(share)}</td><td class="number">${money(share.cnyAmount)}</td>
@@ -280,7 +281,8 @@ export function receivableCash(session, doc) {
     const source = sources.get(item.sourceId);
     const share = source.allocations.find(({ id }) => id === item.fundAllocationId);
     const basis = fundingBasis(session, share);
-    return `<tr><th scope="row">${fundLink(item.kind, source)}</th>
+    return `<tr><th scope="row">${fundLink(item.kind, source)}
+      ${doc.lines.length > 1 ? '<small class="cash-cell-note">' + orderLink(session.getSale(item.saleId)) + '</small>' : ''}</th>
       <td>${receipt ? '收款' : paymentTypes[share?.type] ?? '付款'}${basis ? `<small class="cash-cell-note">${basis}</small>` : ''}</td><td>${e(source.date)}</td>
       <td class="number">${native(item)}</td><td>${e(item.rate)}</td><td class="number">${money(item.cnyAmount)}</td>
       <td>${currentShare(item)
@@ -291,8 +293,13 @@ export function receivableCash(session, doc) {
   const unassigned = session.listReceipts().some(d => d.unallocatedAmount && d.customerId === doc.customerId && d.currency === doc.currency);
   const unassignedPayment = session.listActualPayments().some(d => d.origin === 'exceptional' && d.unallocatedAmount);
   const hasPending = balance.outstandingAmount > 0;
-  const controls = (hasPending && unassigned ? action('关联已有收款', 'existing-receipt-from-receivable', doc.id) : '') +
-    (unassignedPayment ? action('关联已有付款', 'existing-payment-from-receivable', doc.id) : '');
+  const existing = (kind, label) => doc.lines.map(row => {
+    if (kind === 'receipt' && !session.getReceivableFinancials(doc.id, row.id).outstandingAmount) return '';
+    return `<button class="button secondary" type="button" data-action="existing-${kind}-from-receivable" data-id="${e(doc.id)}"
+      data-line="${e(row.id)}">${label}${doc.saleId ? '' : ' · ' + e(session.getSale(row.saleId).number)}</button>`;
+  }).join('');
+  const controls = (hasPending && unassigned ? existing('receipt', '关联已有收款') : '') +
+    (unassignedPayment ? existing('payment', '关联已有付款') : '');
   return `<div class="metrics cash-metrics">
     ${metric('未核销金额', native(balance, balance.outstandingAmount), '已核销金额 ' + native(balance, balance.receivedAmount), 'receivable-outstanding-amount', 'featured-metric')}
     ${metric('已核销收款', money(balance.receivedCnyAmount), '折合人民币', 'cash-formal-receipts')}

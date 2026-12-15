@@ -211,7 +211,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
           const used = remaining < part.remaining ? remaining : part.remaining;
           if (used)
             cash.mutations.confirmCollections([
-              { fundAllocationId: part.shareId, receivableId: target.receivableId, amount: toAmount(used) },
+              { fundAllocationId: part.shareId, receivableId: target.receivableId, receivableLineId: target.receivableLineId, amount: toAmount(used) },
             ]);
           remaining -= used;
           part.remaining -= used;
@@ -254,6 +254,8 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
         applied.every(
           (link, j) =>
             link.receivableId === proposed[j].receivableId &&
+            (link.receivableLineId === proposed[j].receivableLineId ||
+              (proposed[j].receivableLineId === undefined && tables.receivables.get(link.receivableId).lines.length === 1)) &&
             link.amountCents === decimalUnits(proposed[j].amount, 2, kind === 'receipts' ? '核销金额' : '关联金额'),
         )
       );
@@ -359,7 +361,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
               amount: toAmount(a.amountCents),
               collections: event.collections
                 .filter((c) => active(c) && c.fundAllocationId === a.id)
-                .map((c) => ({ receivableId: c.receivableId, amount: toAmount(c.amountCents) })),
+                .map((c) => ({ receivableId: c.receivableId, receivableLineId: c.receivableLineId, amount: toAmount(c.amountCents) })),
             }));
           if (!Array.isArray(rows)) throw new Error('请核对分配。');
           if (kind === 'receipts') {

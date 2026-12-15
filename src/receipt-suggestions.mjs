@@ -16,7 +16,7 @@ export function allocationSuggestion(available, rows, row) {
 }
 
 export function collectionSuggestion(outstanding, rows, row, entry) {
-  const sameTarget = rows.flatMap((item) => item.collections).filter((item) => item.receivableId === entry.receivableId);
+  const sameTarget = rows.flatMap((item) => item.collections).filter((item) => item.receivableId === entry.receivableId && item.receivableLineId === entry.receivableLineId);
   const source = remaining(row.amount, row.collections, entry);
   const target = remaining(outstanding, sameTarget, entry);
   return toAmount(source < target ? source : target);

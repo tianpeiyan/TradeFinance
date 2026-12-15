@@ -63,14 +63,14 @@ export function financeTasks(session, sales, customerName) {
       '核对',
       '确认应收',
       '收 · ' + e(customerName(doc.customerId)),
-      order(doc.saleId),
+      applicationOrders(doc),
       number(doc),
       recordLink('receivables', doc.id, doc.number),
       `<a href="#/receivables/${doc.id}">查看结汇单</a>`,
     );
   }
   for (const r of receivables) {
-    const available = collections.filter(task => task.targets.some(target => target.id === r.id));
+    const available = collections.filter(task => task.targets.some(target => target.receivableLineId === r.receivableLineId));
     const pendingAmount = available.reduce((total, task) => total + Math.round(task.amount * 100), 0) / 100;
     const shared = available.some(task => task.targets.length > 1);
     add(
@@ -82,8 +82,8 @@ export function financeTasks(session, sales, customerName) {
       recordLink('receivables', r.id, r.number) + followUp(r) +
         available.map(task => sourceLink(session, task)).join('、'),
       r.hasReceipt
-        ? `<button class="button secondary" data-action="review-cash-collections" data-kind="receipt" data-id="${e(r.id)}">核销收款</button>`
-        : action('登记收款', 'receipt-from-receivable', r.id),
+        ? `<button class="button secondary" data-action="review-cash-collections" data-kind="receipt" data-id="${e(r.id)}" data-line="${e(r.receivableLineId)}">核销收款</button>`
+        : `<button class="button secondary" data-action="receipt-from-receivable" data-id="${e(r.id)}" data-line="${e(r.receivableLineId)}">登记收款</button>`,
       `data-receivable-task="${r.id}"`,
     );
   }

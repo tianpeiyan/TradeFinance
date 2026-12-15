@@ -72,14 +72,14 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
     for (const doc of shipping.confirmedReceivables()) {
       const { id, number, saleId, customerId, currency, expectedReceiptDate } = doc;
       const outstandingAmount = toAmount(receivableBalance(doc).outstanding);
-      const candidates = affected.has(saleId) ? getCollectionCandidates(id) : [];
+      const candidates = affected.has(saleId) ? getCollectionCandidates(id, doc.receivableLineId) : [];
       let hasReceipt = false;
       for (const candidate of candidates) {
         const task = byShare.get(candidate.fundAllocationId);
         if (!task) continue;
         if (candidate.eligible) {
           hasReceipt = true;
-          task.targets.push({ id, number, currency, outstandingAmount });
+          task.targets.push({ id, receivableLineId: doc.receivableLineId, number, currency, outstandingAmount });
           task.status = 'eligible';
           task.guidance = '';
         } else if (!task.targets.length && (task.status === 'waiting' || currency === task.currency)) {
@@ -88,7 +88,7 @@ export function createFinanceTasks({ tables, requireOwner, readSale, shipping, r
         }
       }
       if (outstandingAmount > 0) receivables.push({
-        id, number, saleId, customerId, currency, outstandingAmount, hasReceipt, expectedReceiptDate,
+        id, receivableLineId: doc.receivableLineId, number, saleId, customerId, currency, outstandingAmount, hasReceipt, expectedReceiptDate,
         dueStatus: !expectedReceiptDate ? 'unset' : expectedReceiptDate < businessDate ? 'overdue'
           : expectedReceiptDate === businessDate ? 'today' : 'upcoming',
       });

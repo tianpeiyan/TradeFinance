@@ -1,4 +1,4 @@
-import { cashForm, cashFormError, fileField, inputField, reasonField } from './cash-fields.mjs';
+import { cashForm, cashFormError, fileField, inputField, reasonField, selectField } from './cash-fields.mjs';
 import { clean } from './money.mjs';
 import { roles } from './demo-session.mjs';
 import { dataList, dateTime, e, money, table } from './view-components.mjs';
@@ -12,7 +12,7 @@ function adjustmentNumber(doc, id) {
   return index < 0 ? '—' : '第 ' + (index + 1) + ' 笔';
 }
 
-export function confirmedAdjustmentHistory(doc, owner) {
+export function confirmedAdjustmentHistory(doc, owner, context) {
   const history = doc.postConfirmationAdjustments;
   const reversed = new Set(history.map((entry) => entry.reversesAdjustmentId));
   const rows = history.map((entry) => {
@@ -24,7 +24,7 @@ export function confirmedAdjustmentHistory(doc, owner) {
         data-adjustment="${e(entry.id)}">反向更正</button>`
       : '—';
     return `<tr><th scope="row">${adjustmentNumber(doc, entry.id)}</th><td class="number">${entry.amount > 0 ? '+' : ''}${money(entry.amount, doc.currency)}</td>
-      <td>${e(entry.reason)}</td><td>${roles[entry.role]} · ${dateTime(entry.date)}</td>
+      <td>${doc.saleId ? '' : e(context.sales.get(doc.lines.find(line => line.id === entry.receivableLineId).saleId)?.number) + ' · '}${e(entry.reason)}</td><td>${roles[entry.role]} · ${dateTime(entry.date)}</td>
       <td>${adjustmentNumber(doc, entry.reversesAdjustmentId)}</td>
       <td>${attachments.length ? '<ul class="attachments">' + attachments.join('') + '</ul>' : '—'}</td><td>${correction}</td></tr>`;
   });
@@ -32,14 +32,19 @@ export function confirmedAdjustmentHistory(doc, owner) {
     '暂无确认后应收调整', '');
 }
 
-function adjustmentForm(doc, previous) {
+function adjustmentForm(doc, previous, session) {
+  const target = doc.saleId ? '' : previous ?
+    `<input type="hidden" name="receivableLineId" value="${e(previous.receivableLineId)}">
+      <b>${e(session.getSale(doc.lines.find(line => line.id === previous.receivableLineId).saleId).number)}</b>` :
+    selectField('销售订单', 'receivableLineId', [['', '请选择调整订单'], ...doc.lines.map(line =>
+      [line.id, session.getSale(line.saleId).number + ' · ' + money(line.amount, doc.currency)])], '', true);
   const subtitle = previous
     ? `<p class="d2-reference full-width">反向更正 ${adjustmentNumber(doc, previous.id)} · 原调整 ${money(previous.amount, doc.currency)}</p>`
     : `<p class="d2-reference full-width">币种 ${e(doc.currency)} · 确认汇率 ${e(doc.rate)}</p>`;
   const hidden = `<input type="hidden" name="expectedVersion" value="${doc.version}">
     <input type="hidden" name="operationId" value="${newOperationId()}">
     <input type="hidden" name="reversesAdjustmentId" value="${e(previous?.id)}">`;
-  return cashForm(formName, doc.id, '确认调整', `<div class="form-grid">${subtitle}${hidden}
+  return cashForm(formName, doc.id, '确认调整', `<div class="form-grid">${subtitle}${hidden}${target}
     ${inputField('调整金额', 'amount', previous ? -previous.amount : '', 'type="number" step="0.01" inputmode="decimal"' + (previous ? ' readonly' : ' autofocus'), true)}
     ${reasonField('调整原因')}
     ${fileField('调整凭证')}
@@ -50,7 +55,7 @@ function adjustmentForm(doc, previous) {
 function inputFor(form) {
   const { amount, reason, operationId, expectedVersion, reversesAdjustmentId, attachments } = form.elements;
   return {
-    amount: amount.value, reason: reason.value, operationId: operationId.value, expectedVersion: Number(expectedVersion.value),
+    receivableLineId: form.elements.receivableLineId?.value, amount: amount.value, reason: reason.value, operationId: operationId.value, expectedVersion: Number(expectedVersion.value),
     reversesAdjustmentId: reversesAdjustmentId.value, attachments: [...attachments.files],
   };
 }
@@ -90,7 +95,7 @@ export function createReceivableAdjustmentUi(session, { openDialog, finish, down
     if (session.role !== 'owner' || doc.status !== 'confirmed') return;
     const previous = doc.postConfirmationAdjustments.find(({ id }) => id === target);
     if (target && (!previous || doc.postConfirmationAdjustments.some((entry) => entry.reversesAdjustmentId === target))) return;
-    openDialog(previous ? '反向更正应收' : '调整应收', adjustmentForm(doc, previous), {
+    openDialog(previous ? '反向更正应收' : '调整应收', adjustmentForm(doc, previous, session), {
       initialize: renderPreview, restoreDraft: renderPreview,
     });
   }
@@ -98,7 +103,7 @@ export function createReceivableAdjustmentUi(session, { openDialog, finish, down
   function input(target) {
     const form = target.form;
     if (form?.dataset.form !== formName) return;
-    if (target.name === 'amount') renderPreview(form);
+    if (['amount', 'receivableLineId'].includes(target.name)) renderPreview(form);
   }
 
   return {

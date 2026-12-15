@@ -1,6 +1,6 @@
 export const demoStorageKey = 'tradefinance.demo.state.v1';
 
-export const beforeUpgradeKey = demoStorageKey + '.before-v3';
+export const beforeUpgradeKey = demoStorageKey + '.before-v4';
 
 // Decoder messages can include property paths. Only the user-facing
 // relationship error is suitable for both import and automatic recovery.
@@ -113,7 +113,7 @@ export function createDemoStorage({ storage, prepare, replace, exportArchive, on
     get rejectedBackup() { return rejectedBackup; },
     get originalBackup() {
       if (originalBackup !== null) return originalBackup;
-      try { return storage.getItem(beforeUpgradeKey) ?? storage.getItem(demoStorageKey + '.before-v2'); }
+      try { return storage.getItem(beforeUpgradeKey) ?? storage.getItem(demoStorageKey + '.before-v3') ?? storage.getItem(demoStorageKey + '.before-v2'); }
       catch { return null; }
     },
     get revision() { return revision; },

@@ -48,28 +48,30 @@ async function backup(page, info, name) {
 }
 async function enterTerms(form, discount) {
   await field(form, '结汇单号').fill('S1-AR-A');
-  await field(form, '发票号码').fill('S1-INV-A');
+  await expect(field(form, '发票号码')).toHaveCount(0);
   await field(form, '备注').fill('甲单独有的约定');
   await field(form, '预计收款日期').fill('2026-12-31');
-  await field(form, '结汇方式').fill('甲单付款条件');
+  await expect(field(form, '结汇方式')).toHaveCount(0);
   await button(form, '添加调整').click();
   await field(form, '调整金额').fill(discount);
   await field(form, '调整原因').fill('甲单约定折让');
   await field(form, '结汇附件').setInputFiles(proof);
 }
 async function expectBlank(form) {
-  for (const name of ['结汇单号', '发票号码', '备注', '预计收款日期', '结汇方式', '结汇附件']) {
+  for (const name of ['结汇单号', '备注', '预计收款日期', '结汇附件']) {
     await expect(field(form, name)).toHaveValue(name === '结汇单号' ? /^[A-Z]+-[A-F0-9]{8}$/ : '');
   }
   await expect(field(form, '调整金额')).toHaveCount(0);
+  await expect(field(form, '发票号码')).toHaveCount(0);
+  await expect(field(form, '结汇方式')).toHaveCount(0);
   await expect(form).not.toContainText('甲单约定折让');
 }
 async function expectTerms(form) {
   await expect(field(form, '结汇单号')).toHaveValue('S1-AR-A');
-  await expect(field(form, '发票号码')).toHaveValue('S1-INV-A');
+  await expect(field(form, '发票号码')).toHaveCount(0);
   await expect(field(form, '备注')).toHaveValue('甲单独有的约定');
   await expect(field(form, '预计收款日期')).toHaveValue('2026-12-31');
-  await expect(field(form, '结汇方式')).toHaveValue('甲单付款条件');
+  await expect(field(form, '结汇方式')).toHaveCount(0);
   await expect(field(form, '调整金额')).toHaveValue('-500');
   await expect(field(form, '调整原因')).toHaveValue('甲单约定折让');
   await expect(field(form, '结汇附件')).toHaveValue(/synthetic-A-terms\.txt$/);

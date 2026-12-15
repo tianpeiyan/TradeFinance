@@ -1,14 +1,12 @@
+import { confirmedTargets, readTarget, targetValue } from './receivable-targets.mjs';
 import { inputField, selectField } from './cash-fields.mjs';
 import { action, money } from './view-components.mjs';
 import { optionalCents } from './receipt-suggestions.mjs';
 import { toAmount } from './money.mjs';
 
-const openDocs = (s) =>
-  s.listReceivables().filter((d) => d.status === 'confirmed' && s.getReceivableFinancials(d.id).outstandingAmount > 0);
-
 export function singleReceipt(s, { sale, receivable }) {
   const orders = s.listSales().filter((x) => x.status === 'approved');
-  const docs = openDocs(s).filter((d) => orders.some((order) => order.id === d.saleId));
+  const docs = confirmedTargets(s).filter((d) => d.outstandingAmount > 0 && orders.some((order) => order.id === d.saleId));
   return `<fieldset class="single-receipt" data-simple>
     <div class="form-grid">
       ${selectField('销售订单', 'order', [['', '不指定订单'], ...orders.map((d) => [d.id, d.number])], sale?.id)}
@@ -19,15 +17,15 @@ export function singleReceipt(s, { sale, receivable }) {
         [
           ['', '暂不核销'],
           ...docs.map((d) => [
-            d.id,
+            d.value,
             d.number +
               ' · ' +
               s.getSale(d.saleId).number +
               ' · 未核销 ' +
-              money(s.getReceivableFinancials(d.id).outstandingAmount, d.currency),
+              money(d.outstandingAmount, d.currency),
           ]),
         ],
-        receivable?.id,
+        receivable && targetValue(receivable, receivable.lines.find(row => row.saleId === sale?.id)?.id),
       )}</div>
     </div>
     <p class="d2-reference" role="status" data-simple-summary></p>
@@ -51,7 +49,7 @@ export function simpleAllocation(form) {
     {
       saleId: order.value,
       amount: assigned,
-      collections: due.value && Number(writeOff.value) ? [{ receivableId: due.value, amount: writeOff.value }] : [],
+      collections: due.value && Number(writeOff.value) ? [{ ...readTarget(due.value), amount: writeOff.value }] : [],
     },
   ];
 }
@@ -97,8 +95,8 @@ export function refreshSimple(form, s, target) {
     searchDoc.value = '';
     reset();
     if (target === order) due.value = '';
-    const doc = due.value ? s.getReceivable(due.value) : null;
-    if (doc) order.value = doc.saleId;
+    const doc = due.value ? s.getReceivable(readTarget(due.value).receivableId) : null;
+    if (doc) order.value = doc.saleId || doc.lines.find(row => row.id === readTarget(due.value).receivableLineId).saleId;
     if (order.value) {
       const sale = s.getSale(order.value);
       customerId.value = sale.customerId;
@@ -115,13 +113,13 @@ export function refreshSimple(form, s, target) {
     const sale = s.getSale(order.value);
     if (
       sale.customerId !== customerId.value ||
-      (due.value ? s.getReceivable(due.value) : sale).currency !== currency.value
+      (due.value ? s.getReceivable(readTarget(due.value).receivableId) : sale).currency !== currency.value
     ) {
       clearTarget();
     }
   }
   if (target === writeOff) writeOff.dataset.manual = 'true';
-  const ar = due.value && s.getReceivableFinancials(due.value);
+  const ar = due.value && s.getReceivableFinancials(...due.value.split('/'));
   form.querySelector('[data-simple-adjust]').hidden = !ar;
   writeOff.required = false;
   writeOff.disabled = false;

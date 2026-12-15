@@ -1,11 +1,11 @@
-import { upgradeV1ToV2, upgradeV2ToV3 } from './demo-migration.mjs';
+import { upgradeV1ToV2, upgradeV2ToV3, upgradeV3ToV4 } from './demo-migration.mjs';
 import { checkDemoLinks } from './demo-state-links.mjs';
 import { attachmentBytes } from './copy-business-data.mjs';
-import { array, integer, invalid, legacyTableSchemas, v2TableSchemas, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
+import { array, integer, invalid, legacyTableSchemas, v2TableSchemas, v3TableSchemas, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
 import { teachingSelection } from './teaching-scenarios.mjs';
 
 const kind = 'trade-finance-demo';
-const schemaVersion = 3;
+const schemaVersion = 4;
 export const tableNames = Object.freeze(Object.keys(tableSchemas));
 
 const scenarioMetadata = record({
@@ -20,7 +20,7 @@ function stateReader(schemas) {
   const tables = record(Object.fromEntries(tableNames.map((name) => [name, array(schemas[name])])));
   return record({ nextId: integer(1), tables });
 }
-const readers = new Map([[1, stateReader(legacyTableSchemas)], [2, stateReader(v2TableSchemas)], [3, stateReader(tableSchemas)]]);
+const readers = new Map([[1, stateReader(legacyTableSchemas)], [2, stateReader(v2TableSchemas)], [3, stateReader(v3TableSchemas)], [4, stateReader(tableSchemas)]]);
 
 async function encodeFile(file) {
   return {
@@ -78,6 +78,10 @@ export function prepareDemoState(bundle) {
   }
   if (archive.schemaVersion === 2) {
     archive = upgradeV2ToV3(archive, bundle.schemaVersion);
+    candidate = readBundle(archive);
+  }
+  if (archive.schemaVersion === 3) {
+    archive = upgradeV3ToV4(archive);
     candidate = readBundle(archive);
   }
   return { candidate, archive, upgraded: archive !== bundle };
