@@ -1,0 +1,59 @@
+name: R2 preimplementation acceptance preflight
+on:
+  push:
+    branches: [review/r2-red-preflight-46]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2e5cc4a1beeb525327eb2cf4c270a33709b9e693
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "2e5cc4a1beeb525327eb2cf4c270a33709b9e693"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Baseline check and lint
+        run: |
+          python3 scripts/check_repo.py
+          npm run lint
+          npm run build
+      - name: Execute all business tests against unchanged R1 (new R2 expectations intentionally red)
+        run: |
+          set +e
+          node --test acceptance/integration/*.test.mjs > /tmp/r2-red.log 2>&1
+          rc=$?
+          cat /tmp/r2-red.log
+          echo "R2_BASELINE_NODE_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: List all browser cases, including new R2 E2E
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs --list
+      - name: Install Chromium
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Historical browser acceptance should still work on R1
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs s1-shipping.spec.cjs
+      - name: New R2 browser acceptance should reject old implementation
+        if: always()
+        run: |
+          set +e
+          npm exec -- playwright test --config=acceptance/playwright.config.cjs r2-reconstruction.spec.cjs
+          rc=$?
+          echo "R2_BASELINE_E2E_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-preimplementation-evidence
+          path: |
+            /tmp/r2-red.log
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
