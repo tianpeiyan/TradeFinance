@@ -1,0 +1,38 @@
+name: R4 targeted corrected test preflight
+on:
+  push:
+    branches: [review/r4-corrected-preflight-48]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c58985bec51f029e441e12e428f2a5eca387f317
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify only the one independently corrected test changed
+        run: |
+          test "$(git rev-parse HEAD)" = "c58985bec51f029e441e12e428f2a5eca387f317"
+          test "$(git diff --name-only 73728a3da269e2e9545ae012db434840f1181eb8 HEAD)" = "acceptance/integration/r4-reconstruction.test.mjs"
+          test -z "$(git diff --name-only a94f3c195618289745dc6600a1a42004f62a0901 HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate corrected main chain on R3 (theoretical fields still present)
+        run: |
+          set +e
+          node --test acceptance/integration/r4-reconstruction.test.mjs > /tmp/r4-target.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/r4-target.log
+          test "$rc" -eq 1
+          python3 - <<'PY'
+          import re
+          log=open('/tmp/r4-target.log').read()
+          assert '# tests 3' in log and '# fail 3' in log and '# skipped 0' in log,log
+          assert log.count('theoreticalRefund must be absent on new settlement') == 3,log
+          print('R4 targeted red confirmed: all financial/history assertions before new-field removal reached the intended red assertion.')
+          PY
