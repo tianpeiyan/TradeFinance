@@ -1,0 +1,43 @@
+name: R1 isolated independent validation
+on:
+  push:
+    branches: [review/r1-validation-45]
+permissions:
+  contents: read
+jobs:
+  independent-r1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a94959a33ab7cd37af5129591030d65096b2876
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "6a94959a33ab7cd37af5129591030d65096b2876"
+      - run: python3 scripts/check_repo.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Independent integration acceptance
+        run: node --test acceptance/integration/*.test.mjs
+      - name: Install Chromium
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Independent browser acceptance
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
+      - name: Browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r1-independent-browser
+          path: |
+            playwright-report/
+            acceptance/test-results/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
