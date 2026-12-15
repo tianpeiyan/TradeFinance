@@ -1,9 +1,0 @@
-S1 13.35 100.13 [{"id":"shipment-4:line:1:1","saleId":"sale-2","mode":"quantity","amount":3.33,"cnyAmount":24.98,"itemId":"sale-2:item:1:1","itemName":"A1","quantity":1},{"id":"shipment-4:line:1:2","saleId":"sale-3","mode":"amount","amount":0.02,"cnyAmount":0.15},{"id":"shipment-4:line:1:3","saleId":"sale-2","mode":"quantity","amount":10,"cnyAmount":75,"itemId":"sale-2:item:1:2","itemName":"A2","quantity":1}]
-A,B,CNY 99.98 0.15 100.13 settlement unresolved [{"kind":"shipment","sourceId":"shipment-4","number":"S1","currency":"USD","amount":13.33,"cnyAmount":99.98,"message":"出运尚无已确认结汇覆盖。"},{"kind":"notice","message":"待确认应收"}]
-S1 reordered then B removed. A-V1 status stale A/B source revisions sale-2:4 sale-3:4
-Single-sale, multi-item draft rechecked then protected 16.67 source version 3 voyage SYN-42
-final A {"currency":"USD","mode":"quantity","requiresReview":false,"shippedAmount":30,"remainingAmount":0,"totals":[{"currency":"USD","amount":30}],"items":[{"id":"sale-2:item:1:1","shippedQuantity":3,"remainingQuantity":0},{"id":"sale-2:item:1:2","shippedQuantity":2,"remainingQuantity":0}]} B {"currency":"USD","mode":"amount","requiresReview":false,"shippedAmount":0.03,"remainingAmount":49.97,"totals":[{"currency":"USD","amount":0.03}],"items":[]}
-void S2 {"currency":"USD","mode":"quantity","requiresReview":false,"shippedAmount":16.67,"remainingAmount":13.33,"totals":[{"currency":"USD","amount":16.67}],"items":[{"id":"sale-2:item:1:1","shippedQuantity":2,"remainingQuantity":1},{"id":"sale-2:item:1:2","shippedQuantity":1,"remainingQuantity":1}]} {"currency":"USD","requiresReview":false,"shippedAmount":0,"remainingAmount":50,"totals":[],"items":[]}
-USD 0.01/3, one unit: 出运金额须大于零，请合并登记数量。
-all three units 0.01
-PASS
