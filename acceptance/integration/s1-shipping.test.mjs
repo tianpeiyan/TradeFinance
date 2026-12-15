@@ -106,7 +106,7 @@ test('S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, wit
   tampered.state.tables.receivables[0].sourceHistory[0].currencyReview.after.adjustments[0].amountCents = '-72000';
   await assert.rejects(fresh.importDemoState(tampered), /换币核对/);
   assert.deepEqual((await fresh.exportDemoState()).state, original);
-  assert.equal(await record.attachments[0].text(), 'customer A only');
+  assert.equal(await record.attachments[0].text(), 'S1 synthetic A-only terms\n签收依据');
   assert.equal(fresh.getOrderFinancials(saleId).receivableAmount, 71280);
   assert.equal(fresh.getFinancials().actualReceipts, 0);
   await unchanged(fresh, () => update(fresh, ship, { ...modify, currency: 'EUR' }, reviewed), /已有确认结汇/);

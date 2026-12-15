@@ -40,6 +40,7 @@ async function sale(page,number,amount,quantity) {
 
 async function source(form,index,number,mode,value){
   const row=form.getByTestId('shipment-source-row').nth(index);
+  await expect(row).toBeVisible();
   await field(row,'销售订单').selectOption({label:number});
   // Stable, accessible business input; no prescription of visual layout.
   await field(row,'登记方式').selectOption(mode);
