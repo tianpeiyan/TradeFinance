@@ -1,0 +1,34 @@
+name: R5 independent continuity and blank order preflight
+on:
+  push:
+    branches: [review/r5-system-preflight-49]
+permissions:
+  contents: read
+jobs:
+  r5-independent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact R4 product throughout
+        run: |
+          git diff --exit-code 2a475d48ebfbcc0c84d71c4f97f482c7dd5e8736 HEAD -- . ':(exclude)acceptance/r5-system' ':(exclude).github/workflows/r5-isolated.yml'
+          git rev-parse HEAD HEAD:src HEAD:acceptance/r5-system
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node acceptance/r5-system/r5-continuity.mjs
+      - run: npm ci && npm run build
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: node acceptance/r5-system/r5-simple.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: R5-independent-synthetic
+          path: test-results/r5-independent/
+          retention-days: 7
+          if-no-files-found: warn
