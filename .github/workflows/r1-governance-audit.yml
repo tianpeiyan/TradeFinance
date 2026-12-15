@@ -1,0 +1,34 @@
+name: R1 isolated governance audit
+on:
+  push:
+    branches: [review/r1-governance-validation-45]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 848d69f84b0f00d406d614b4d1886489b11a2cea
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact governance and unchanged algorithm
+        run: |
+          test "$(git rev-parse HEAD)" = "848d69f84b0f00d406d614b4d1886489b11a2cea"
+          git fetch origin 282cc8821003ff39b03391da3658031f84e6dd29 6a94959a33ab7cd37af5129591030d65096b2876
+          python3 - <<'PY'
+          import subprocess, re
+          base = "282cc8821003ff39b03391da3658031f84e6dd29"
+          path = "scripts/check_delivery31_contract.py"
+          orig = subprocess.check_output(["git", "show", base + ":" + path]).decode()
+          current = open(path).read()
+          pattern = r"EXPECTED = json\.loads\(r'''[\s\S]*?'''\)"
+          assert re.sub(pattern, "EXPECTED", orig) == re.sub(pattern, "EXPECTED", current)
+          expected = {"scripts/check_delivery31_contract.py", "docs/delivery-31-governance/r1-approval.md", "docs/reconstruction-r0/implementation.md"}
+          assert set(subprocess.check_output(["git", "diff", "--name-only", base, "HEAD"]).decode().splitlines()) == expected
+          PY
+      - name: Verifier self-test and exact reviewed acceptance blobs
+        run: |
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py 282cc8821003ff39b03391da3658031f84e6dd29 6a94959a33ab7cd37af5129591030d65096b2876
