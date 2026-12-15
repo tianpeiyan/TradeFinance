@@ -1,0 +1,80 @@
+name: R3 isolated acceptance preapproval audit
+on:
+  push:
+    branches: [review/r3-governance-validation-47]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5b468f7bc962f654e9732c6c6328c7555cc310fd
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact governance candidate, unchanged algorithm
+        run: |
+          test "$(git rev-parse HEAD)" = "5b468f7bc962f654e9732c6c6328c7555cc310fd"
+          git fetch origin 1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b d3fb27259ddab4cb4783bb35cc616131ce07276d
+          python3 - <<'PY'
+          import subprocess,re
+          base="1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b"
+          path="scripts/check_delivery31_contract.py"
+          pattern=r"EXPECTED = json\.loads\(r'''[\s\S]*?'''\)"
+          old=subprocess.check_output(["git","show",base+":"+path]).decode()
+          new=open(path).read()
+          assert re.sub(pattern,"EXPECTED",old)==re.sub(pattern,"EXPECTED",new)
+          assert set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"]).decode().splitlines())=={path,"docs/delivery-31-governance/r3-preapproval.md"}
+          PY
+      - name: Verify exact eleven reviewed files, six negative cases
+        run: |
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py 1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b d3fb27259ddab4cb4783bb35cc616131ce07276d
+      - name: Checkout exact preimplementation acceptance
+        run: |
+          git checkout --detach d3fb27259ddab4cb4783bb35cc616131ce07276d
+          test "$(git rev-parse HEAD)" = "d3fb27259ddab4cb4783bb35cc616131ce07276d"
+          test -z "$(git diff --name-only 1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Classify only explicitly identified R3 red cases
+        run: |
+          set +e
+          node --test acceptance/integration/*.test.mjs > /tmp/r3-red.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/r3-red.log
+          test "$rc" -eq 1
+          python3 - <<'PY'
+          import re
+          log=open('/tmp/r3-red.log').read()
+          expected=[
+            'D6: complete A history survives JSON recovery',
+            'D6: invalid archive envelopes and unsupported versions',
+            'D6: real attachment bytes survive JSON recovery',
+            'D6: fragmented foreign-currency allocation and reversal ranges',
+            'D6: exports, replacement and teaching loads require the owner',
+            'R1 independent | approved unbound purchase',
+            'R2 T06/T07/T10/T30 |',
+            'R2 T24–T26 |',
+            'R3 T11-T16 |',
+            'R3 T11/T12/T15/T29/T30 |',
+            'R3 T10/T12/T17/T18 |',
+            'R3 T17/T31 |',
+            'R3 T19/T32 |',
+            'R3 R2 boundary |',
+            'R3 T24-T26/T30 |',
+          ]
+          failed=re.findall(r'^not ok \d+ - (.+)$',log,re.M)
+          assert len(failed)==len(expected) and all(sum(s.startswith(p) for s in failed)==1 for p in expected),failed
+          for summary in ['# tests 148','# pass 133','# fail 15','# skipped 0']:
+            assert summary in log,summary
+          print('FINAL R3 RED BASELINE: 133 passed; 15 expected failures; zero unexpected failures, zero skips.')
+          PY
+      - name: List exact browser cases
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs --list
