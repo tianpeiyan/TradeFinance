@@ -42,6 +42,13 @@ function progress(s,id,shipped,remaining) {
   assert.equal(p.shippedAmount,shipped);
   assert.equal(p.remainingAmount,remaining);
 }
+function quantityProgress(s,saleId,itemId,shippedQuantity,remainingQuantity) {
+  const p=s.getShipmentProgress(saleId);
+  const row=p.items.find(x=>x.id===itemId);
+  assert.ok(row, 'Item progress must be traceable by its stable ID');
+  assert.equal(row.shippedQuantity,shippedQuantity);
+  assert.equal(row.remainingQuantity,remainingQuantity);
+}
 const lineFacts=d=>d.lines.map(x=>[x.saleId,x.itemId,x.quantity,x.amount]);
 function noMoney(s) {
   const f=s.getFinancials();
@@ -62,6 +69,7 @@ test('R2 T06/T07/T10/T30 | actual session: two sales, two partial shipments, sta
   assert.equal(new Set(ids).size,2);
   assert.ok(ids.every(id=>typeof id==='string' && id.length>0));
   progress(s,a,4000,6000);progress(s,b,3000,2000);
+  quantityProgress(s,a,ai,40,60);quantityProgress(s,b,bi,30,20);
   assert.equal(s.getOrderFinancials(a).shippedAmount,28000);
   assert.equal(s.getOrderFinancials(b).shippedAmount,21000);
   assert.equal(s.getFinancials().shippedAmount,49000);
@@ -81,6 +89,7 @@ test('R2 T06/T07/T10/T30 | actual session: two sales, two partial shipments, sta
   assert.equal(ordered.amount,7000);
   const second=ship(s,'R2-S2',[q(a,ai,60),q(b,bi,20)]);
   progress(s,a,10000,0);progress(s,b,5000,0);
+  quantityProgress(s,a,ai,100,0);quantityProgress(s,b,bi,50,0);
   assert.equal(s.getShipment(second).amount,8000);
   assert.equal(s.getFinancials().shippedAmount,105000);
   await noSideEffects(s,()=>ship(s,'R2-TOO-MUCH',[q(a,ai,1)]),/余额|剩余|超|数量|出运/);
