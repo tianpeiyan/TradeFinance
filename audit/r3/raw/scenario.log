@@ -1,0 +1,19 @@
+uncovered subset {
+  kind: 'shipment',
+  sourceId: 'shipment-4',
+  number: 'S',
+  currency: 'USD',
+  amount: 200.01,
+  cnyAmount: 1500.07,
+  message: '出运尚无已确认结汇覆盖。',
+  shipmentLineIds: [ 'shipment-4:line:1:2' ]
+}
+R2 cumulative rounding: B before/after changing A { shipment: 750.08, confirmed: 750.08 } { shipment: 750.07, confirmed: 750.08 }
+partial coverage, edit and rollback, remaining line confirmation V4 roundtrip OK {"actualReceipts":0,"actualPayments":0,"receivableAmount":3000.24,"due":[["sale-2","receivable-5:order:1:1",100.01],["sale-3","receivable-5:order:1:2",100.01],["sale-2","receivable-7:order:1:1",200.01]],"settlements":[["A-before","stale",0]],"links":[]}
+one receipt with two separate allocations and one payment trace V4 roundtrip OK {"actualReceipts":1500.15,"actualPayments":20,"receivableAmount":3000.24,"due":[["sale-2","receivable-7:order:1:1",200.01]],"settlements":[["A-before","stale",0],["A-after","saved",730.08],["B-after","saved",750.07]],"links":[["receipt","sale-2","receivable-5:order:1:1",100.01,750.08,"active"],["receipt","sale-3","receivable-5:order:1:2",100.01,750.07,"active"],["payment","sale-2","receivable-5:order:1:1",20,20,"active"]]}
+cash correction, header renumber, original snapshots retained V4 roundtrip OK {"actualReceipts":1420.14,"actualPayments":21,"receivableAmount":3000.24,"due":[["sale-2","receivable-7:order:1:1",200.01]],"settlements":[["A-before","stale",0],["A-after","stale",730.08],["B-after","stale",750.07]],"links":[["receipt","sale-2","receivable-5:order:1:1",100.01,710.07,"active"],["receipt","sale-3","receivable-5:order:1:2",100.01,710.07,"active"],["payment","sale-2","receivable-5:order:1:1",21,21,"active"]]}
+Rejected atomically: archived link
+Rejected atomically: settled line
+Rejected atomically: current source amount
+Rejected atomically: duplicate row
+Rejected atomically: header rounding

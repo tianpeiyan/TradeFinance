@@ -1,0 +1,56 @@
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { createSession as oldSession } from './base/src/demo-acceptance-adapter.mjs';
+const { createSession } = await import(resolve('src/demo-acceptance-adapter.mjs'));
+const { demoStorageKey, beforeUpgradeKey } = await import(resolve('src/demo-storage.mjs'));
+const { assertV2FactsPreserved } = await import(resolve('acceptance/fixtures/r2-migration-contract.mjs'));
+const sha = raw => createHash('sha256').update(raw).digest('hex');
+const facts = s => {
+  const {shippedAmount,receivableAmount,actualReceipts,actualPayments,actualTaxReceipts}=s.getFinancials();
+  return {shippedAmount,receivableAmount,actualReceipts,actualPayments,actualTaxReceipts,
+    receivables:s.listReceivables().map(({id,number,currency,amount,invoiceNumber,settlementMethod,sources}) =>
+      ({id,number,currency,amount,invoiceNumber,settlementMethod,sources,balances:s.getReceivableFinancials(id)})),
+    shipments:s.listShipments().map(({number,currency,amount,sourceVersion,status})=>({number,currency,amount,sourceVersion,status})),
+    settlements:s.listSales().flatMap(sale=>s.listSettlements(sale.id).map(({number,result})=>({number,result})))};
+};
+const fixtures = ['r3/legacy-v3-history','r2/legacy-v2-exceptions','r2/legacy-v2-s1-first','r2/legacy-v2-s1-history',
+  'delivery31/legacy-b2','delivery31/legacy-s2','b1-legacy-coverage'].map(x=>'acceptance/fixtures/'+x+'.json');
+for (const file of [...fixtures,'audit/r1/synthetic-v1.json']) {
+  const raw = await readFile(file,'utf8'), bundle = JSON.parse(raw);
+  const data = new Map([[demoStorageKey,raw]]);
+  const storage = {getItem:key=>data.get(key)??null, setItem:(key,value)=>data.set(key,value), removeItem:key=>data.delete(key)};
+  const old=oldSession(), manual=createSession(), auto=createSession({storage});
+  await old.importDemoState(bundle);
+  await manual.importDemoState(bundle);
+  const baseline = await old.exportDemoState(), v4 = await manual.exportDemoState();
+  console.log(file, 'sha256',sha(raw), 'schema',bundle.schemaVersion,'->',v4.schemaVersion);
+  console.log('before (f6b5963)',JSON.stringify(facts(old)));
+  console.log('after (R3)',JSON.stringify(facts(manual)));
+  assert.equal(v4.schemaVersion,4);
+  assertV2FactsPreserved(v4.state,baseline.state);
+  assert.deepEqual(facts(old),facts(manual));
+  assert.deepEqual(auto.getOriginalDemoBackup(), raw);
+  assert.deepEqual((await auto.exportDemoState()).state,v4.state);
+  console.log('line mapping',JSON.stringify(manual.listReceivables().map(d=>[d.number,d.lines.map(row=>[row.id,row.saleId,row.sources.map(src=>[src.shipmentLineId??src.id,src.version,src.amount])]), manual.listCollections(d.id).map(c=>[c.id,c.receivableLineId,c.amount,c.status])])));
+  const reopened = createSession({storage});
+  assert.equal(reopened.demoSaveStatus.phase,'saved');
+  assert.deepEqual((await reopened.exportDemoState()).state,v4.state);
+  const restored = createSession();
+  await restored.importDemoState(v4);
+  assert.deepEqual((await restored.exportDemoState()).state,v4.state);
+  for (const sale of restored.listSales()) {
+    const p = restored.getShipmentProgress(sale.id);
+    if(p.mode) console.log(sale.number,JSON.stringify(p),restored.listShipments().flatMap(d=>d.lines.filter(l=>l.saleId===sale.id).map(l=>l.id)));
+  }
+  console.log('PASS exact R2 facts including attachments and snapshots, manual = automatic = re-open = V4 import, original bytes identical');
+  const original = new Map([[demoStorageKey,raw],[beforeUpgradeKey,'earlier-original']]);
+  const blocked=createSession({storage:{getItem:k=>original.get(k)??null,setItem(k,v){
+    if(k===demoStorageKey) throw new Error('Synthetic quota exceeded'); original.set(k,v);
+  }}});
+  assert.equal(blocked.demoSaveStatus.phase,'recovery-failed');
+  assert.equal(original.get(demoStorageKey),raw);
+  assert.equal(original.get(beforeUpgradeKey),'earlier-original');
+  console.log('PASS simulated quota failure: main key and earlier original retained');
+}

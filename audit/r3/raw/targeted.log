@@ -1,0 +1,27 @@
+[WebServer] (node:13053) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 16 tests using 1 worker
+
+(node:13054) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 acceptance/e2e/b2-shipment-corrections.spec.cjs:66:1 › B2 U01: correct a shipment, re-review the same draft, and trace voids and protected sources (6.2s)
+  ✓   2 acceptance/e2e/s1-shipping.spec.cjs:98:3 › S1-01 / R2: migrated currency review survives saved draft (4.1s)
+  ✓   3 acceptance/e2e/s1-shipping.spec.cjs:98:3 › S1-01 / R2: migrated currency review survives unsaved editor (3.8s)
+  ✓   4 acceptance/e2e/s1-shipping.spec.cjs:158:1 › S1-02: editable orders stay isolated across customers, same-customer orders, closing and saving the other order (2.5s)
+  ✓   5 acceptance/e2e/s1-shipping.spec.cjs:203:1 › S1-02: moving a shipment to a different customer cannot restore the previous order editor (2.4s)
+  ✓   6 acceptance/e2e/s3-registration.spec.cjs:67:1 › S3-01/02 | 空供应商列表就地建档，取消、重码、关闭恢复和最终合同附件 (2.1s)
+  ✓   7 acceptance/e2e/s3-registration.spec.cjs:129:1 › S3-03/04 / R3 | 来源选择、字段精简和不同订单草稿隔离 (1.7s)
+  ✓   8 acceptance/e2e/s3-registration.spec.cjs:206:1 › S3-05 | 到账1200、核销1000、原水单待处理200，搜索追溯同一次到账 (2.2s)
+  ✓   9 acceptance/e2e/s3-registration.spec.cjs:249:1 › S3-06 | 两个独立应收及同一目标占用，手改、重复点击、非法提交无部分落账 (2.8s)
+  ✓  10 acceptance/e2e/s3-registration.spec.cjs:312:1 › S3-06 | 已有水单使用实时余额，分配内多行扣除占用，无应收时指明等待条件 (2.2s)
+  ✓  11 acceptance/e2e/s3-registration.spec.cjs:359:1 › S3-07 | 同一实付跨入口双号与稳定链接，缺参考号、不同账户共用参考号和结算追溯 (3.6s)
+  ✓  12 acceptance/e2e/s3-registration.spec.cjs:437:1 › S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追溯，现金和应收不被差异改变 (5.2s)
+(node:13155) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  13 acceptance/e2e/r2-reconstruction.spec.cjs:94:1 › R2 T06–T09/T30 | boss creates two sales, combines shipments twice, validates progress, restores a backup and keeps ordinary entry simple (8.0s)
+  ✓  14 acceptance/e2e/r3-reconstruction.spec.cjs:106:1 › R3 T11/T14/T15 | combined shipment to confirmed receivables and one real bank record across four line targets (5.3s)
+  ✓  15 acceptance/e2e/r3-reconstruction.spec.cjs:163:1 › R3 T23/T24 | migrated V3 receivable retains old invoice/method as history and stale draft must be reviewed (1.7s)
+  ✓  16 acceptance/e2e/shipment-receivables.spec.cjs:10:1 › D3: order → shipment → receivable draft → owner confirmation → order and company finance (2.4s)
+
+  16 passed (59.3s)
