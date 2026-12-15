@@ -42,7 +42,8 @@ function business() {
   assert.equal(s.previewSettlement(saleId).result, 45500);
   const tax = s.recordTaxReceipt({ date, saleId, amount: 5000, number: '退税' });
   const first = save(s, saleId, '第一版');
-  assert.deepEqual([first.result, first.theoreticalRefund], [50500, 5752.21]);
+  assert.deepEqual([first.result, first.actualRefund], [50500, 5000]);
+  assert.equal(first.theoreticalRefund, undefined);
   const service = cost('售后', 2000);
   const app = application('售后申请', [{ type: 'direct', saleId, amount: 2000 }]);
   const candidate = s.paymentCandidates(app).find((i) => i.id === service);

@@ -1,7 +1,7 @@
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { paymentTypes } from './purchase-payment.mjs';
 import { cashSection, native, recordLink } from './cash-views.mjs';
-import { e, money, panel, table } from './view-components.mjs';
+import { contractAttachments, e, money, panel, table } from './view-components.mjs';
 
 const routes = { receipt: 'receipts', payment: 'payments', tax: 'settlement' };
 const totals = (items, key) => toAmount(sumCents(items,
@@ -41,7 +41,15 @@ function splitLine(item) {
     ${facts.filter(Boolean).map((fact) => `<div>${fact}</div>`).join('')}</li>`;
 }
 
-function ledgerEntry({ source, allocated, amount, parts, items, cnyAmount }) {
+function originalEvidence(session, source) {
+  if (!source.attachmentCount) return '';
+  const read = { payment: session.getActualPayment, receipt: session.getReceipt, tax: session.getTaxReceipt };
+  const record = read[source.kind](source.sourceId);
+  // Changes only append files. Never show later additions in an earlier version.
+  return contractAttachments({ id: record.id, attachments: record.attachments.slice(0, source.attachmentCount) });
+}
+
+function ledgerEntry(session, { source, allocated, amount, parts, items, cnyAmount }) {
   const payment = source.kind === 'payment';
   const tax = source.kind === 'tax';
   const original = tax ? source.amount : source.transactionAmount;
@@ -59,25 +67,26 @@ function ledgerEntry({ source, allocated, amount, parts, items, cnyAmount }) {
     bank === undefined && '银行流水号 ' + unavailable,
     tax && source.taxNotes === undefined && '备注与凭证 ' + unavailable,
     tax && source.taxNotes && '备注 ' + e(source.taxNotes),
-    tax && source.attachmentCount && '原始凭证 ' + source.attachmentCount + ' 份',
+    source.attachmentCount && '原始凭证 ' + source.attachmentCount + ' 份',
   ];
   const showParts = parts.length > 1 || parts.some((item) => item.receivableId || item.purchaseId || item.applicationId);
   const reasons = items.filter((item) => item.reason && !['全单结算', '全订单有效收支'].includes(item.reason));
   return `<details class="ledger-entry"><summary>查看明细</summary>
     ${details.filter(Boolean).map((fact) => `<div>${fact}</div>`).join('')}
+    ${originalEvidence(session, source)}
     ${showParts ? `<ul>${parts.map(splitLine).join('')}</ul>` : ''}
     ${reasons.map((item) => `<div>调整说明 ${e(item.reason)}</div>`).join('')}
   </details>`;
 }
 
-export function detailTable(lines) {
+export function detailTable(session, lines) {
   const rows = lines.filter((line) => line.items.length).map((line) => {
     const { source, items, cnyAmount } = line;
     const payment = source.kind === 'payment';
     const name = [...new Set(items.map((item) => item.type === 'direct' && item.purpose && item.purpose !== '按申请明细付款'
       ? item.purpose : lineLabel(item)))].join('、');
     return `<tr><td class="document-date">${e(source.date)}</td>
-      <th scope="row">${cashLink(source)}${ledgerEntry(line)}</th>
+      <th scope="row">${cashLink(source)}${ledgerEntry(session, line)}</th>
       <td>${e(source.partyName || (source.kind === 'tax' ? '—' : unavailable))}</td><td>${e(name)}</td>
       <td class="number">${payment ? '—' : money(cnyAmount)}</td>
       <td class="number">${payment ? money(cnyAmount) : '—'}</td></tr>`;

@@ -221,7 +221,7 @@ test('B2 U02: an agreed allowance closes the receivable and preserves both 900 s
     await shot(page, testInfo, 'b2-u02-previous-settlement-900-stale');
     await button(main(page), '重新提取').click();
     await metric(main(page), 'settlement-preview-result', 900);
-  await page.locator('summary').filter({ hasText: '查看结算明细与退税差异' }).click();
+  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
     await detailAmount(panel(main(page), '结算金额'), '独立核算调整', 0);
   await page.getByRole('tab', { name: '待处理事项', exact: true }).click();
     await expect(main(page).getByText('暂无未结事项', { exact: true })).toBeVisible();
@@ -297,7 +297,7 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
   await page.locator('[data-settlement-fund] [name=include]').uncheck();
   await page.getByRole('button', { name: '更新预览' }).click();
     await metric(main(page), 'settlement-preview-result', 800);
-  await page.locator('summary').filter({ hasText: '查看结算明细与退税差异' }).click();
+  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
     await detailAmount(panel(main(page), '结算金额'), '独立核算调整', 0);
     await detailAmount(panel(main(page), '结算金额'), '未核销收款', 100);
     await saveSettlement(page, docs.firstVersion);
@@ -327,7 +327,7 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
     expect(proof).toEqual({ name: receiptProof.name, data: receiptProof.buffer });
     await openRecord(page, '出口结算', docs.firstVersion);
     await metric(main(page), 'settlement-saved-result', 800);
-  await page.locator('summary').filter({ hasText: '查看结算明细与退税差异' }).click();
+  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
     await detailAmount(panel(main(page), '结算金额'), '未核销收款', 100);
     await shot(page, testInfo, 'b2-u03-restored-settlement-800-pending-100');
   });

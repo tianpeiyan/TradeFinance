@@ -1,3 +1,4 @@
+import { checkSettlementCash } from './settlement-archive.mjs';
 import { checkReceivableLines } from './receivable-archive.mjs';
 import { orderRow } from './receivable-lines.mjs';
 import { checkShipmentLines, sameLines, shipmentShare } from './shipment-lines.mjs';
@@ -338,6 +339,7 @@ function checkSettlements(tables, allRecords, funds) {
         assert((incoming || source.kind === 'payment') && source.transactionAmount >= source.amount &&
           [record, ...past(record.id)].some((revision) =>
             revision.amountCents === centsOf(source.transactionAmount) && source.currency === revision.currency &&
+            (row.refundBasis !== 'actual' || revision.attachments.length === source.attachmentCount) &&
             source.date === revision.date && source.rate === Number(revision.rateUnits) / Number(rateScale) &&
             source.partyName === (incoming ? revision.payerName : revision.payeeName) &&
             (source.paymentMethod === undefined || ['paymentMethod', 'payeeBank', 'payeeAccount', 'payeeAccountName']
@@ -378,14 +380,17 @@ function checkSettlements(tables, allRecords, funds) {
       assert(reference(funds, fundAllocationId, row.id + '.includedUncollected').saleId === row.saleId,
         row.id + '.includedUncollected', '引用了其他订单的资金分配');
     }
+    checkSettlementCash(row, { tables, past, funds, allRecords, assert, centsOf, checkOverlap });
     const { receipts, actualRefund, goodsPayments, directExpenses, adjustmentTotal, result } = row;
     const { taxDivisor, taxMultiplier, adjustments } = row.options;
     assert(sumCents(adjustments, (item) => centsOf(item.amount)) === centsOf(adjustmentTotal) &&
       centsOf(receipts) + centsOf(actualRefund) - centsOf(goodsPayments) - centsOf(directExpenses) +
-      centsOf(adjustmentTotal) === centsOf(result) &&
-      roundRatio(centsOf(row.taxBaseGoodsPayments) * decimalUnits(taxMultiplier, 6, '退税乘数', { allowZero: true }),
+      centsOf(adjustmentTotal) === centsOf(result), row.id + '.result', '历史结算金额与当时的资金及调整不符');
+    if (row.refundBasis !== 'actual') {
+      assert(roundRatio(centsOf(row.taxBaseGoodsPayments) * decimalUnits(taxMultiplier, 6, '退税乘数', { allowZero: true }),
         decimalUnits(taxDivisor, 6, '退税除数')) === centsOf(row.theoreticalRefund),
-    row.id + '.result', '历史结算金额与当时的资金及调整不符');
+      row.id, '历史退税估算与当时参数不符');
+    }
   }
   for (const [saleId, rows] of bySale) {
     assert(rows.every((row, index) => row.version === index + 1),
@@ -403,7 +408,7 @@ function checkPayeeSnapshot(row, kind) {
   }
 }
 
-export function checkDemoLinks(tables, nextId, version = 4) {
+export function checkDemoLinks(tables, nextId, version = 5) {
   const { customers, sales, purchases, applications, payments, shipments, receivables,
     receipts, collections, taxReceipts, settlements, orderRevisions } = tables;
   const allRecords = new Map();

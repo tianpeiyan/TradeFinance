@@ -434,16 +434,18 @@ async function saveVersion(page, number) {
   await expect(page.getByRole('heading', { name: '结算详情', exact: true })).toBeVisible();
 }
 
-test('S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追溯，现金和应收不被差异改变', async ({ page }, info) => {
+test('S3-08/09 / R4 | 实际退税分次到账、版本独立及凭证可追溯，不录理论差异', async ({ page }, info) => {
   const { stage } = await import('../fixtures/s2-orders.mjs');
   const { s, saleId } = stage();
   await seed(page, info, 'S3-08-stage', s);
   await open(page, '销售管理', 'S2-SALE');
   await btn(main(page), '提取订单结算').click();
   const form = modal(page);
-  const difference = main(page).locator('[data-refund-difference]');
-  const note = field(main(page), '退税核对说明');
-  const reason = '分批到账，依据合成退税回执 TAX-1';
+  async function absent(){
+    for (const label of ['退税除数','退税乘数','退税核对说明']) await expect(field(main(page),label)).toHaveCount(0);
+    await expect(page.getByTestId('settlement-theoretical-refund')).toHaveCount(0);
+    await expect(main(page).locator('[data-refund-difference]')).toHaveCount(0);
+  }
   async function tax(number, amount) {
     await btn(main(page), '登记实际退税').click();
     await field(form, '退税单号').fill(number);
@@ -458,54 +460,41 @@ test('S3-08/09 | 退税差异正、零、负及说明分版保存，凭证可追
     await expect(form).toBeHidden();
     await expect(btn(main(page), '保存结算')).toBeDisabled();
     await btn(main(page), '重新提取').click();
-  await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
-  await page.locator('summary').filter({ hasText: '选择结算范围' }).click();
-  await page.locator('[data-settlement-fund] [name=include]').uncheck();
-  await page.getByRole('button', { name: '更新预览' }).click();
-  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
+    await page.getByRole('tab', { name: '调整与退税', exact: true }).click();
+    await page.locator('summary').filter({ hasText: '选择结算范围' }).click();
+    await page.locator('[data-settlement-fund] [name=include]').uncheck();
+    await page.getByRole('button', { name: '更新预览' }).click();
+    await absent();
   }
-  await expect(page.getByTestId('settlement-theoretical-refund')).toHaveText('¥10,400.00');
+  await absent();
   await tax('TAX-1', '9500');
-  await expect(difference).toHaveText('¥900.00');
   await expect(page.getByTestId('settlement-preview-result')).toHaveText('¥24,980.00');
-  await note.fill(reason);
-  await btn(main(page), '更新预览').click();
-  await expect(panel(page, '结算金额')).toContainText(reason);
-  await shot(page, info, 'S3-08-positive');
+  await shot(page, info, 'S3-08-actual');
   await page.getByRole('tab', { name: '收支明细', exact: true }).click();
   await link(panel(page, '收支明细'), 'TAX-1').click();
   await expect(main(page)).toContainText('合成到账凭证 TAX-1');
   await main(page).getByText('银行信息与凭证', { exact: true }).click();
   expect(await download(page, main(page), proof.name)).toEqual(proof.buffer);
   await link(main(page), '返回本次结算').click();
-  await expect(note).toHaveValue(reason);
   await saveVersion(page, 'S3-V1');
-  await expect(difference).toHaveText('¥900.00');
+  await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥24,980.00');
+  await absent();
   await btn(main(page), '重新提取').click();
   await tax('TAX-2', '900');
-  await expect(difference).toHaveText('¥0.00');
-  await expect(panel(page, '结算金额')).toContainText('无差异');
-  await note.fill('已核对第二次到账');
   await saveVersion(page, 'S3-V2');
-  await shot(page, info, 'S3-09-zero');
+  await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥25,880.00');
   await btn(main(page), '重新提取').click();
   await tax('TAX-3', '1.01');
-  await expect(difference).toHaveText('-¥1.01');
-  await note.fill('待核对');
   await saveVersion(page, 'S3-V3');
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥25,881.01');
-  await shot(page, info, 'S3-09-negative');
+  await shot(page, info, 'S3-09-actual');
   await page.reload();
   await open(page, '出口结算', 'S3-V1');
-  await expect(difference).toHaveText('¥900.00');
-  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
-  await expect(panel(page, '结算金额')).toContainText(reason);
-  await expect(panel(page, '结算金额')).not.toContainText('已核对第二次到账');
   await expect(page.getByTestId('settlement-saved-result')).toHaveText('¥24,980.00');
-  await shot(page, info, 'S3-08-old-version');
+  await absent();
   const copy = await backup(page, info, 'S3-09-history');
   expect(copy.getFinancials().actualTaxReceipts).toBe(10401.01);
   expect(copy.listReceivables()).toHaveLength(1);
-  expect(copy.listSettlements(saleId).map(doc => [doc.refundDifference, doc.options.refundReview])).toEqual(
-    [[900, reason], [0, '已核对第二次到账'], [-1.01, '待核对']]);
+  expect(copy.listSettlements(saleId).map(doc => [doc.actualRefund, doc.result])).toEqual(
+    [[9500, 24980], [10400, 25880], [10401.01, 25881.01]]);
 });

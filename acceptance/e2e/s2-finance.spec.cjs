@@ -128,7 +128,7 @@ async function disclosure(scope, excluded) {
 
 async function checkVersion(page, result, excluded, saved = false) {
   await expect(page.getByTestId(saved ? 'settlement-saved-result' : 'settlement-preview-result')).toHaveText('¥' + result);
-  await page.locator('summary').filter({ hasText: '查看结算明细与退税差异' }).click();
+  await page.locator('summary').filter({ hasText: '查看结算明细' }).click();
   const cash = main(page).locator('.metric').filter({ hasText: saved ? '保存时收支差额' : '提取时收支差额' });
   await expect(cash).toContainText('-¥47,800.00');
   await disclosure(main(page).locator('.result-line'), excluded);

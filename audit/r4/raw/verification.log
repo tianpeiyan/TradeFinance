@@ -1,0 +1,28 @@
+42075fac2055dd335df1963db185823f2bcbe8a0
+fe8c988dc553b2bf77b5a31d9d28b8176f3611a7
+dd859e253853b4a5a52de5bce33ccf9272133f60
+46c13d44aa3da4ae0c624c94342a8804d843bc56
+46c13d44aa3da4ae0c624c94342a8804d843bc56
+v24.24.0
+11.21.3
+Version 1.65.2
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+Verifier self-test: exact set and unchanged accepted; 6 tampering cases rejected.
+Acceptance integrity passed: 18 protected changes; exact reviewed contract required.
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 65 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:   0.40 kB
+dist/assets/index-BYsdabb7.css   31.02 kB │ gzip:   7.53 kB
+dist/assets/index-cr7sO-RQ.js   435.43 kB │ gzip: 140.49 kB
+✓ built in 285ms

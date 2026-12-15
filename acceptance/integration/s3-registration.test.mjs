@@ -174,35 +174,39 @@ test('S3-07: recover historic reference-only sources by stable ID, leave the ori
   }
 });
 
-test('S3-08/09: 10400 less 9500 is informational. New notes, receipts, zero and negative differences cannot revise history', async () => {
+test('S3-08/09 / R4: actual refund records, notes and attachments preserve each saved cash result', async () => {
   const { s, saleId } = stage();
   const due = s.listReceivables();
   const add = (number, amount) => s.recordTaxReceipt({ saleId, number, amount, date, notes: '合成到账说明',
     attachments: [proof], account: 'TAX', bankReference: 'BANK-' + number });
   const first = add('REF-1', 9500);
   const funds = s.getFinancials();
-  const one = save(s, saleId, 'V1', { includedUncollected: [], refundReview: '分批到账，核对凭证 REF-1' });
-  assert.deepEqual([one.theoreticalRefund, one.actualRefund, one.refundDifference, one.result, one.scope.cashDifference],
-    [10400, 9500, 900, 24980, -38300]);
+  const one = save(s, saleId, 'V1', { includedUncollected: [] });
+  assert.deepEqual([one.actualRefund, one.result, one.scope.cashDifference], [9500, 24980, -38300]);
   assert.deepEqual(s.getFinancials(), funds);
   assert.deepEqual(s.listReceivables(), due);
   add('REF-2', 900);
-  const two = save(s, saleId, 'V2', { includedUncollected: [], refundReview: '第二次核对' });
-  assert.deepEqual([two.refundDifference, two.result], [0, 25880]);
+  const two = save(s, saleId, 'V2', { includedUncollected: [] });
+  assert.deepEqual([two.actualRefund, two.result], [10400, 25880]);
   add('REF-3', 1.01);
-  const three = save(s, saleId, 'V3', { includedUncollected: [], refundReview: '待核对' });
-  assert.deepEqual([three.refundDifference, three.result], [-1.01, 25881.01]);
+  const three = save(s, saleId, 'V3', { includedUncollected: [] });
+  assert.deepEqual([three.actualRefund, three.result], [10401.01, 25881.01]);
   const copy = await restore(s);
-  assert.deepEqual(copy.listSettlements(saleId).map(d => [d.actualRefund, d.refundDifference, d.options.refundReview]),
-    [[9500, 900, '分批到账，核对凭证 REF-1'], [10400, 0, '第二次核对'], [10401.01, -1.01, '待核对']]);
+  assert.deepEqual(copy.listSettlements(saleId).map(d => [d.actualRefund, d.result]),
+    [[9500, 24980], [10400, 25880], [10401.01, 25881.01]]);
+  for(const d of copy.listSettlements(saleId)) {
+    assert.equal(d.theoreticalRefund, undefined);
+    assert.equal(d.refundDifference, undefined);
+    assert.equal(d.options.refundReview, undefined);
+  }
   assert.equal(copy.getTaxReceipt(first).notes, '合成到账说明');
   assert.deepEqual(await copy.getTaxReceipt(first).attachments[0].bytes(), await proof.bytes());
   assert.equal(copy.getFinancials().actualTaxReceipts, 10401.01);
   assert.deepEqual(copy.listReceivables(), due);
-  const revised = copy.previewSettlement(saleId, { includedUncollected: [], taxMultiplier: 0 });
-  assert.deepEqual([revised.refundDifference, revised.result], [-10401.01, 25881.01]);
+  const revised = copy.previewSettlement(saleId, { includedUncollected: [] });
+  assert.deepEqual([revised.actualRefund, revised.result], [10401.01, 25881.01]);
   const bad = await copy.exportDemoState();
-  bad.state.tables.settlements[0].options.refundReview = { amount: 900 };
+  bad.state.tables.settlements[0].actualRefund = 900;
   await assert.rejects(copy.importDemoState(bad));
-  assert.equal(copy.getSettlement(one.id).options.refundReview, '分批到账，核对凭证 REF-1');
+  assert.equal(copy.getSettlement(one.id).actualRefund, 9500);
 });

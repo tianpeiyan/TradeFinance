@@ -281,7 +281,8 @@ async function checkStage(s, manifest, scenarioId, stage) {
       assert.equal(first.number, 'DEMO-D6-A-SET-1');
       assert.equal(first.result, fixture.A.savedResult);
       assert.equal(first.status, later ? 'stale' : 'saved');
-      assert.equal(first.theoreticalRefund, fixture.A.theoreticalRefund);
+      assert.equal(first.actualRefund, 6000);
+      assert.equal(first.theoreticalRefund, undefined);
       if (stage === 'updated') {
         const second = versions.find(item => item.version === 2);
         assert.equal(second.number, 'DEMO-D6-A-SET-2');

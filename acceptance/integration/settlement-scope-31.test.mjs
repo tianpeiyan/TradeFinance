@@ -110,9 +110,10 @@ test('31 S2/S3: keep both historical scopes and tax notes apart from the current
   assert.deepEqual([pending.amount, pending.cnyAmount], [53280, 53280]);
   const id = s.recordTaxReceipt({ saleId, date, amount: 9500, number: 'TAX-OLD',
     notes: '初次到账说明', attachments: [evidence], account: 'REFUND', bankReference: 'BANK-OLD' });
-  const version = save(s, saleId, 'V1', { refundReview: '第一版退税核对' });
-  assert.deepEqual([version.theoreticalRefund, version.actualRefund, version.refundDifference, version.result],
-    [10400, 9500, 900, -38300]);
+  const version = save(s, saleId, 'V1');
+  assert.deepEqual([version.actualRefund, version.result], [9500, -38300]);
+  assert.equal(version.theoreticalRefund, undefined);
+  assert.equal(version.refundDifference, undefined);
   assert.equal(s.previewSettlement(saleId, formal).result, 24980);
   s.correctFund('taxReceipts', id, {
     number: 'TAX-NEW', notes: '改后到账说明', bankReference: 'BANK-NEW', reason: '更正编号与备注', attachments: [evidence],

@@ -124,20 +124,22 @@ test('U1-03 save reveals an invalid field in a hidden adjustment tab, retaining 
   await open(page, 'S2-SALE');
   await button(main(page), '提取订单结算').click();
   await tab(page, '调整与退税').click();
-  const divisor = main(page).getByLabel('退税除数', { exact: true });
-  await divisor.fill('0');
-  await main(page).getByLabel('退税核对说明').fill('保留本次草稿');
+  await expect(main(page).getByLabel('退税除数', { exact: true })).toHaveCount(0);
+  await button(main(page), '添加核算调整').click();
+  const adjustment = main(page).getByLabel('调整金额', { exact: true });
+  await main(page).getByLabel('调整原因', { exact: true }).fill('保留本次草稿');
   await tab(page, '收支明细').click();
   await button(main(page), '保存结算').click();
-  await expect(divisor).toBeFocused();
+  await expect(adjustment).toBeFocused();
   await expect(main(page).locator('.field-error')).toBeInViewport({ ratio: 1 });
-  await expect(main(page).getByRole('alert')).toContainText('退税除数');
+  await expect(main(page).getByRole('alert')).toContainText('调整金额');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(main(page).getByLabel('退税核对说明')).toHaveValue('保留本次草稿');
+  await expect(main(page).getByLabel('调整原因', { exact: true })).toHaveValue('保留本次草稿');
+  await expect(page.getByTestId('settlement-preview-result')).toHaveText('-¥47,800.00');
   await capture(page, info, 'U1-invalid-tab');
-  await divisor.fill('1.13');
+  await adjustment.fill('-100');
   await button(main(page), '保存结算').click();
-  await expect(page.getByRole('dialog')).toContainText('-¥47,800.00');
+  await expect(page.getByRole('dialog')).toContainText('-¥47,900.00');
 });
 
 test('R1 a closed receivable in a simple draft cannot silently become an order advance through split mode', async ({ page }, info) => {

@@ -85,7 +85,6 @@ function saveVersion(session, saleId, number, settlementDate) {
   const expectedSourceRevision = session.previewSettlement(saleId).sourceRevision;
   return session.saveSettlement(saleId, {
     number, date: settlementDate, expectedSourceRevision,
-    taxDivisor: finance.A.refundDivisor, taxMultiplier: finance.A.refundMultiplier,
   });
 }
 

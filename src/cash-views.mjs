@@ -50,7 +50,8 @@ export function settlementDisclosure(doc) {
     ${provisional ? '<span class="badge pending">阶段结算</span>' : ''}
     ${provisional || doc.status === 'stale' ? '<a href="#/workbench">查看当前待办</a>' : ''}
     ${partial ? `<span>未结算支出 <strong>${money(excludedPayments)}</strong></span>
-      <span>未结算收入 <strong>${money(excludedReceipts)}</strong></span>` : ''}
+      <span>未结算收入 <strong>${money(excludedReceipts)}</strong></span>
+      <span>全单收支差额 <strong>${money(doc.scope.cashDifference)}</strong></span>` : ''}
     ${range ? `<span class="muted">收付日期 ${e(range)}</span>` : ''}
   </div>`;
 }
