@@ -1,0 +1,67 @@
+name: R3 frozen V3 acceptance fixture
+on:
+  push:
+    branches: [review/r3-fixture-baseline-47]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate genuine V3 history and validate it on the exact R2 baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b"
+          node --input-type=module <<'JS'
+          import {createSession} from './src/demo-session.mjs';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const s=createSession(),date='2026-12-15',customerId=s.createCustomer({name:'Synthetic R3 historical customer'});
+          const proof=new File(['Frozen V3 receivable attachment'],'frozen-v3.txt',{type:'text/plain',lastModified:1781913600000});
+          function sale(number,amount,items=[]){
+            const id=s.createSale({customerId,number,date,amount,items,currency:'USD',rate:7},{submit:true});
+            s.approveSale(id);return id;
+          }
+          const a=sale('R3-V3-A',1000,[{name:'Synthetic A1',quantity:10,amount:600},{name:'Synthetic A2',quantity:10,amount:400}]);
+          const b=sale('R3-V3-B',500);
+          const [ai,aj]=s.getSale(a).items.map(x=>x.id);
+          const q=(itemId,quantity,id)=>({...(id?{id}:{}),saleId:a,mode:'quantity',itemId,quantity});
+          const ship=(number,lines)=>s.createShipment({number,date,currency:'USD',rate:7,lines,description:'Synthetic historical shipment',attachments:[proof],invoiceNumber:'SHIP-INV'});
+          const input=(number,shipmentIds)=>({saleId:a,number,date,currency:'USD',rate:7,sourceType:'shipment',shipmentIds,invoiceNumber:'OLD-INV-47',settlementMethod:'OLD-METHOD-47',attachments:[proof]});
+          const first=ship('R3-V3-FIRST',[q(ai,5),q(aj,5)]);
+          const ar=s.createReceivable(input('R3-V3-CONFIRMED',[first]));s.confirmReceivable(ar);
+          s.appendReceivableAdjustment(ar,{amount:20,reason:'Historical adjustment',operationId:'R3-V3-ADJ',expectedVersion:s.getReceivable(ar).version,attachments:[proof]});
+          const bank=s.createReceipt({customerId,date,number:'R3-V3-BANK',amount:300,currency:'USD',rate:7.1,allocations:[{saleId:a,amount:300,collections:[{receivableId:ar,amount:300}]}]});
+          const share=s.getReceipt(bank).allocations[0].id;
+          const original=s.listCollections(ar)[0].id;
+          s.reverseCollection(original,{reason:'Historical reversal'});
+          s.confirmCollections([{fundAllocationId:share,receivableId:ar,amount:250}]);
+          const payment=s.recordExceptionalPayment({number:'R3-V3-PAY',date,amount:50,payeeName:'Synthetic temporary recipient',paymentMethod:'现金',allocations:[{saleId:a,type:'direct',amount:50}]});
+          s.confirmCollections([{fundAllocationId:s.getActualPayment(payment).allocations[0].id,receivableId:ar,amount:50}]);
+          const saved=s.saveSettlement(a,{number:'R3-V3-SET',date,expectedSourceRevision:s.getSettlementSourceRevision(a)});
+          const next=ship('R3-V3-DRAFT-SHIP',[q(ai,1),q(aj,1)]);
+          const draftInput=input('R3-V3-DRAFT',[next]);
+          const draft=s.createReceivable(draftInput);
+          function revise(x,y){const d=s.getShipment(next);s.updateShipment(next,{changes:{lines:[q(ai,x,d.lines[0].id),q(aj,y,d.lines[1].id)]},expectedVersion:d.version,reason:'Historical correction'});}
+          revise(2,1);s.updateReceivable(draft,draftInput);revise(2,2);
+          const combined=ship('R3-V3-COMBINED',[q(ai,3),q(aj,3),{saleId:b,mode:'amount',amount:250}]);
+          assert.equal(s.getShipment(first).amount,500);
+          assert.equal(s.getShipment(next).amount,200);
+          assert.equal(s.getReceivable(draft).sourceAmount,160);
+          assert.equal(s.getShipment(combined).amount,550);
+          assert.equal(s.getReceivableFinancials(ar).outstandingAmount,270);
+          assert.equal(s.getFinancials().actualReceipts,2130);
+          assert.equal(s.getSettlement(saved).result,2080);
+          assert.throws(()=>s.confirmReceivable(draft));
+          const bundle=await s.exportDemoState();assert.equal(bundle.schemaVersion,3);
+          const copy=createSession();await copy.importDemoState(bundle);
+          assert.deepEqual((await copy.exportDemoState()).state,bundle.state);
+          const raw=JSON.stringify(bundle);
+          console.log('R3FIXTURE '+createHash('sha256').update(raw).digest('hex')+' '+Buffer.from(raw).toString('base64'));
+          JS
