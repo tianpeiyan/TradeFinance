@@ -1,0 +1,19 @@
+macOS arm64 READY http://127.0.0.1:17863
+PASS port already held: 无法占用本机端口 17863。请关闭占用程序或其他版本的工作台后重试。未打开网页。
+GET / 200
+GET /browser.txt 404
+GET /audit/r5/downloads/V2.json 404
+GET /assets/ 404
+POST /entry.js 403
+PASS foreign Host refused
+A 159.0.8154.59 init
+PASS fresh, duplicate tab blocked
+PASS UI sale SYNTH-R6-01 CNY 12345.67 pending, R6-proof.txt exact, sample and reset blocked
+macOS arm64 READY http://127.0.0.1:17863
+A 159.0.8154.59 open
+PASS browser and server restart, exported full state identical
+PASS cancel replacement unchanged
+B 159.0.8154.59 open
+PASS mismatched blank profile refused
+A4 print pages 1
+PASS no external page requests, no page errors
