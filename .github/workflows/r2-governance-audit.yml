@@ -1,0 +1,33 @@
+name: R2 independent preapproval audit
+on:
+  push:
+    branches: [review/r2-governance-validation-46]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7c75f915bad48e571540dfd426af13cb7b5b35f5
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact governance and unchanged algorithm
+        run: |
+          test "$(git rev-parse HEAD)" = "7c75f915bad48e571540dfd426af13cb7b5b35f5"
+          git fetch origin ddd640237b0cf8bc20952ade4aee5345d7dd6e75 0ff74da0d93cbf63dd103ba8d95bf2b30fed8fa3
+          python3 - <<'PY'
+          import subprocess,re
+          base="ddd640237b0cf8bc20952ade4aee5345d7dd6e75"
+          path="scripts/check_delivery31_contract.py"
+          pattern=r"EXPECTED = json\.loads\(r'''[\s\S]*?'''\)"
+          old=subprocess.check_output(["git","show",base+":"+path]).decode()
+          new=open(path).read()
+          assert re.sub(pattern,"EXPECTED",old)==re.sub(pattern,"EXPECTED",new)
+          assert set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"]).decode().splitlines())=={path,"docs/delivery-31-governance/r2-preapproval.md"}
+          PY
+      - name: Verify reviewed exact acceptance blobs, six negative cases
+        run: |
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py ddd640237b0cf8bc20952ade4aee5345d7dd6e75 0ff74da0d93cbf63dd103ba8d95bf2b30fed8fa3
