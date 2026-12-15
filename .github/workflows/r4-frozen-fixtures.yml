@@ -1,0 +1,43 @@
+name: R4 frozen V4 settlement history
+on:
+  push:
+    branches: [review/r4-fixture-baseline-48]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a94f3c195618289745dc6600a1a42004f62a0901
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and restore genuine historical settlement versions
+        run: |
+          test "$(git rev-parse HEAD)" = "a94f3c195618289745dc6600a1a42004f62a0901"
+          node --input-type=module <<'JS'
+          import { stage, save, date, evidence } from './acceptance/fixtures/s2-orders.mjs';
+          import { createSession } from './src/demo-session.mjs';
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          const {s,saleId}=stage();
+          function tax(number,amount){
+            return s.recordTaxReceipt({saleId,date,number,amount,notes:'Synthetic '+number,attachments:[evidence],account:'R4-TAX',bankReference:'BANK-'+number});
+          }
+          tax('R4-OLD-TAX-1',9500);
+          const one=save(s,saleId,'R4-OLD-V1',{includedUncollected:[],refundReview:'Historical comparison only'});
+          tax('R4-OLD-TAX-2',900);
+          const two=save(s,saleId,'R4-OLD-V2',{includedUncollected:[],taxDivisor:1,taxMultiplier:0.2,refundReview:'Historical custom parameters'});
+          assert.deepEqual([one.theoreticalRefund,one.actualRefund,one.refundDifference,one.result],[10400,9500,900,24980]);
+          assert.deepEqual([two.theoreticalRefund,two.actualRefund,two.refundDifference,two.result],[18080,10400,7680,25880]);
+          assert.equal(s.getSettlement(one.id).result,24980);
+          const archive=await s.exportDemoState();
+          assert.equal(archive.schemaVersion,4);
+          const copy=createSession();await copy.importDemoState(archive);
+          assert.deepEqual((await copy.exportDemoState()).state,archive.state);
+          const raw=JSON.stringify(archive);
+          console.log('R4FIXTURE '+createHash('sha256').update(raw).digest('hex')+' '+Buffer.from(raw).toString('base64'));
+          JS
