@@ -1,3 +1,4 @@
+import { assertV2FactsPreserved } from '../fixtures/r2-migration-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -144,7 +145,7 @@ for (const [name, expected, result] of [
     const s = createSession();
     await s.importDemoState(old);
     const id = s.listSales()[0].id;
-    assert.deepEqual((await s.exportDemoState()).state, expectedV2(old.state));
+    assertV2FactsPreserved((await s.exportDemoState()).state, expectedV2(old.state));
     const fresh = s.previewSettlement(id);
     assert.equal(fresh.result, result);
     assert.equal(fresh.scope.excludedPayments, 0);
