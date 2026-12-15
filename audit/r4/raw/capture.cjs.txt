@@ -1,0 +1,116 @@
+const {readFile}=require('node:fs/promises');
+const {resolve}=require('node:path');
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const {chromium}=require(resolve('node_modules/playwright'));
+const env='http://127.0.0.1:48483/';
+const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+const field=(scope,name)=>scope.getByLabel(name,{exact:true});
+const link=(scope,name)=>scope.getByRole('link',{name,exact:true});
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+async function capture(browser){
+  const {createSession}=await import(resolve('src/demo-acceptance-adapter.mjs'));
+  const {buildV1,collectMiddle,saveVersion,addTail,date,proof}=await import(resolve('acceptance/fixtures/r4-world.mjs'));
+  console.log('Chromium',browser.version());
+  let page,main,modal;
+  async function seed(bytes){
+    if(page)await page.context().close();
+    page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'reduce'});
+    main=page.getByRole('main');modal=page.getByRole('dialog');page.setDefaultTimeout(5000);
+    page.on('pageerror',e=>console.error(e));
+    await page.goto(env);
+    await button(page,'演示数据').click();
+    await field(modal,'演示备份文件').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:bytes});
+    await button(modal,'导入并替换').click();
+    await modal.waitFor({state:'hidden'});
+  }
+  async function download(scope,name){
+    const wait=page.waitForEvent('download');
+    await button(scope,name).first().click();
+    return readFile(await (await wait).path());
+  }
+  async function backup(name='导出当前演示'){
+    await button(page,'演示数据').click();const bytes=await download(modal,name);
+    await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});return bytes;
+  }
+  const nav=name=>link(page.getByRole('navigation'),name).click();
+  async function open(name,number){await nav(name);await link(main,number).first().click();}
+  async function shot(name){
+    await page.waitForFunction(()=>!document.querySelector('[data-notice]')?.textContent,null,{timeout:10000});
+    await page.evaluate(async()=>{await document.fonts.ready; window.scrollTo({top:0,behavior:'instant'});});
+    await page.screenshot({path:'audit/r4/screens/'+name+'.png',fullPage:true,animations:'disabled'});
+    console.log(name, (await main.innerText()).split('\n').filter(t=>/结算结果|未结算收入|全单收支差额|¥|待更新|退税到账|重新提取后保存/.test(t)).slice(0,15).join(' ').trimEnd());
+  }
+  const tab=name=>page.getByRole('tab',{name,exact:true}).click();
+  const refresh=()=>button(main,'重新提取').click();
+  async function check(value,saved=false){
+    const target=main.getByTestId(saved?'settlement-saved-result':'settlement-preview-result');
+    await target.waitFor();assert.equal(await target.innerText(),value);
+  }
+  async function save(number,value){
+    await check(value);await button(main,'保存结算').click();
+    await field(modal,'结算单号').fill(number);await field(modal,'结算日期').fill(date);
+    await button(modal,'保存结算').click();await modal.waitFor({state:'hidden'});await check(value,true);
+    assert.equal(await main.getByTestId('settlement-theoretical-refund').count(),0);
+  }
+  const seedSession=async s=>seed(Buffer.from(JSON.stringify(await s.exportDemoState())));
+  const w=buildV1(),{s,a,b}=w;
+  await seedSession(s);
+  await open('销售管理','R4-A');await button(main,'提取订单结算').click();await check('¥23,580.00');
+  await tab('调整与退税');await main.getByText('选择结算范围',{exact:true}).click();
+  await main.locator('[data-settlement-fund]').filter({hasText:'R4-MIDDLE'}).locator('[name=include]').uncheck();
+  await button(main,'更新预览').click();await check('¥2,700.00');await shot('01-partial');
+  await save('R4-PARTIAL','¥2,700.00');await tab('待处理事项');await shot('02-excluded');
+  await refresh();await check('¥23,580.00');console.log('PASS partial settlement did not consume the balance');
+  collectMiddle(w);
+  saveVersion(s,a,'R4-A-V1');saveVersion(s,b,'R4-B-V1');
+  await seedSession(s);await nav('财务看板');await page.getByTestId('cash-balance').waitFor();
+  assert.equal(await page.getByTestId('cash-balance').innerText(),'¥30,640.00');await shot('03-company-v1');
+  await open('出口结算','R4-A-V1');await check('¥23,580.00',true);await tab('待处理事项');await shot('04-obligations');
+  await open('出口结算','R4-B-V1');await check('¥7,660.00',true);await shot('05-b-v1');
+  s.updateCustomer(w.customerId,{name:'R4 合成客户改名'});
+  s.updateCustomer(w.supplierId,{name:'R4 合成供应商改名',type:'supplier',accountName:'R4 changed beneficiary',accountNumber:'000999',bankName:'R4 changed bank'});
+  addTail(w,{includeRefund:false});await seedSession(s);
+  await open('出口结算','R4-A-V1');await refresh();await check('¥27,680.00');
+  await tab('调整与退税');await button(main,'添加核算调整').click();
+  await field(main,'调整金额').fill('-100');await field(main,'调整原因').fill('合成草稿，核对后删除');
+  await field(main,'调整依据附件').setInputFiles({name:'draft.txt',mimeType:'text/plain',buffer:Buffer.from('draft')});
+  await button(main,'登记实际退税').click();
+  for (const [name,value] of [['退税单号','R4-TAX-A-2'],['收款金额','500'],['收款日期',date],['备注','合成补退到账']])await field(modal,name).fill(value);
+  await modal.getByText('银行信息与凭证',{exact:true}).click();
+  await field(modal,'银行流水号').fill('R4-BANK-TAX-2');
+  await field(modal,'退税到账凭证').setInputFiles({name:'r4-tax.txt',mimeType:'text/plain',buffer:Buffer.from('R4 bank refund proof')});
+  await shot('06-refund-form');await button(modal,'保存退税').click();await modal.waitFor({state:'hidden'});
+  assert.ok(await button(main,'保存结算').isDisabled());await check('¥27,680.00');await shot('07-stale');
+  await refresh();await tab('调整与退税');
+  assert.equal(await field(main,'调整金额').inputValue(),'-100');
+  assert.equal(await main.getByLabel(/^调整依据附件/).evaluate(el=>el.files[0].name),'draft.txt');
+  await button(main,'更新预览').click();await check('¥28,080.00');await shot('08-draft');
+  await button(main,'移除调整').click();await button(main,'更新预览').click();await save('R4-A-V2','¥28,180.00');await shot('09-a-v2');
+  await tab('调整与退税');await shot('10-refunds');
+  await open('出口结算','R4-B-V1');await refresh();await save('R4-B-V2','¥14,760.00');await shot('11-b-v2');
+  await nav('财务看板');await page.getByTestId('cash-balance').waitFor();
+  assert.equal(await page.getByTestId('cash-balance').innerText(),'¥42,340.00');await shot('12-company-v2');
+  await tab('订单结算');await shot('13-orders');
+  await page.reload();const bytes=await backup();const doc=JSON.parse(bytes);
+  assert.equal(doc.schemaVersion,5);const reader=createSession();await reader.importDemoState(doc);
+  for(const id of [a,b])console.log('restored',reader.listSettlements(id).map(v=>[v.number,v.result,v.actualRefund,v.customerName,v.status]));
+  assert.deepEqual([reader.listReceipts().length,reader.listActualPayments().length,reader.listTaxReceipts().length],[3,7,3]);
+  assert.equal(reader.getFinancials().netCash,42340);assert.equal(reader.getFinancials().indirectExpenses,600);
+  await seed(bytes);await open('出口结算','R4-A-V1');await check('¥23,580.00',true);
+  const paid=main.getByRole('row').filter({hasText:'R4-PAY-A-FIRST'}).first();
+  await paid.getByText('查看明细').click();assert.ok((await paid.innerText()).includes('000420'));
+  assert.equal((await download(paid,proof.name)).toString(),await proof.text());await shot('14-original-bank');
+  await open('出口结算','R4-A-V2');await check('¥28,180.00',true);
+  const refund=main.getByRole('row').filter({hasText:'R4-TAX-A-2'}).first();
+  await refund.getByText('查看明细').click();assert.equal((await download(refund,'r4-tax.txt')).toString(),'R4 bank refund proof');
+  await shot('15-restored-proof');console.log('PASS 3 receipts, 7 payments, 3 refunds, original bank and proof downloads');
+  const raw=await readFile('acceptance/fixtures/r4/legacy-v4-settlements.json');
+  await seed(raw);const downloaded=await backup('下载升级前备份');assert.deepEqual(downloaded,raw);
+  assert.deepEqual(JSON.parse(await backup()).state,JSON.parse(raw).state);console.log('PASS original V4 byte-for-byte',hash(downloaded));
+  await open('出口结算','R4-OLD-V2');await check('¥25,880.00',true);await main.locator('summary').filter({hasText:'查看结算明细'}).click();await shot('16-legacy-parameters');
+  await refresh();await save('R4-NEW-ACTUAL','-¥37,400.00');await shot('17-full-order');
+  await seed(await backup());await open('出口结算','R4-OLD-V1');await check('¥24,980.00',true);await shot('18-mixed-history');
+  console.log('PASS V4 history and V5 new version coexist');
+}
+(async()=>{const browser=await chromium.launch();try{await capture(browser)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
