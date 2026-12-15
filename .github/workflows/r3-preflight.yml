@@ -1,0 +1,72 @@
+name: R3 preimplementation red baseline
+on:
+  push:
+    branches: [review/r3-red-preflight-47]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d3fb27259ddab4cb4783bb35cc616131ce07276d
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact baseline, no product changes
+        run: |
+          test "$(git rev-parse HEAD)" = "d3fb27259ddab4cb4783bb35cc616131ce07276d"
+          test -z "$(git diff --name-only 1b5ab2751b6595c6dcbc3feb8d40ad5448130c1b HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Repository check and build
+        run: |
+          python3 scripts/check_repo.py
+          npm run lint
+          npm run build
+      - name: Run complete integration suite on unchanged R2
+        run: |
+          set +e
+          node --test acceptance/integration/*.test.mjs > /tmp/r3-red.log 2>&1
+          rc=$?
+          cat /tmp/r3-red.log
+          echo "R3_BASELINE_NODE_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: List exact browser cases
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs --list
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d3fb27259ddab4cb4783bb35cc616131ce07276d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Targeted changed browser contracts (new R3 rules deliberately red on R2)
+        run: |
+          set +e
+          npm exec -- playwright test --config=acceptance/playwright.config.cjs r2-reconstruction.spec.cjs r3-reconstruction.spec.cjs s1-shipping.spec.cjs s3-registration.spec.cjs --grep 'R3|R2 T06|S1-01 / R2|S1-02:'
+          rc=$?
+          echo "R3_BASELINE_E2E_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r3-preimplementation-evidence
+          path: |
+            playwright-report/
+            acceptance/test-results/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
