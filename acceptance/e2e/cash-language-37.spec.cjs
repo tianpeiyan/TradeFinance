@@ -6,7 +6,7 @@ test('L01 L06 L11 | 代付资料随草稿恢复，核销保留实际到账，间
   const { order, date } = await import('../fixtures/s2-orders.mjs');
   const w = order({ currency: 'CNY', rate: 1, amount: 1000 });
   w.receivable();
-  w.s.recordExceptionalPayment({
+  w.s.recordExceptionalPayment({ paymentMethod: '银行转账',
     number: 'L37-FEE', payeeId: w.supplierId, date, amount: 80, reason: '办公用品',
     allocations: [{ type: 'indirect', amount: 80, reason: '公司支出' }],
   });

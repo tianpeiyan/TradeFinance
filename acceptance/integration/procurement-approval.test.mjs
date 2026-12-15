@@ -156,7 +156,7 @@ test('D3.1: advance procurement and payment approval do not create cash; only th
   await s.setRole('owner');
   await s.approvePaymentApplication(paymentId);
   await noCash(s);
-  await s.recordPayment(paymentId, { date: '2026-06-01', amount: 250, currency: 'CNY', rate: 1 });
+  await s.recordPayment(paymentId, { paymentMethod: '银行转账', date: '2026-06-01', amount: 250, currency: 'CNY', rate: 1 });
   assert.equal((await s.getFinancials()).actualPayments, 250);
   assert.equal((await s.getOrderFinancials(saleId)).actualGoodsPayments, 250);
   assert.equal((await s.getPaymentApplication(paymentId)).remainingAmount, 250);

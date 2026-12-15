@@ -167,7 +167,7 @@ test('S1-05: the same line is identifiable in normal payment and follow-up linki
   const expense = s.createPaymentApplication({ date, payeeId: supplierId, number: 'S1-EXP', purpose: '合成运费',
     lines: [{ type: 'direct', saleId, amount: 500 }] }, { submit: true });
   s.approvePaymentApplication(expense);
-  const id = s.recordExceptionalPayment({ number: 'S1-FOLLOW', bankReference: 'S1-FOLLOW-BANK', account: 'TEST',
+  const id = s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'S1-FOLLOW', bankReference: 'S1-FOLLOW-BANK', account: 'TEST',
     amount: 4200, date, payeeId: supplierId, reason: '合成补充手续' });
   s.allocateExceptionalPayment(id, { saleId, type: 'goods', amount: 4000, reason: '先归订单' });
   await restore(page, Buffer.from(JSON.stringify(await s.exportDemoState())));

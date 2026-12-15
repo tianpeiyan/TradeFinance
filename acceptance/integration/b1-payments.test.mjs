@@ -46,7 +46,7 @@ function approvedApp({ s, saleId, supplierId }, number, amount, options = {}) {
 }
 
 function earlyPayment({ s, saleId, supplierId }, { purchaseId, amount = 5000, fee = 20, facts } = {}) {
-  const id = s.recordExceptionalPayment({
+  const id = s.recordExceptionalPayment({ paymentMethod: '银行转账',
     number: 'B1-INTERNAL-EXCEPTION', bankReference: 'B1-BANK-EXCEPTION', account: 'B1 模拟付款账户',
     payeeId: supplierId, amount, fee, date, reason: '款已付，采购和付款手续待补', attachments: [attachment], ...facts,
   });
@@ -190,7 +190,7 @@ test('B1-07: foreign-currency split preserves uneven rounded cent ranges and the
   const w = await world();
   const { s, saleId } = w;
   const purchaseId = purchase(w, 'B1-CENT-PURCHASE', 0.03, { currency: 'USD', rate: 6.75 });
-  const id = s.recordExceptionalPayment({ number: 'B1-CENT-BANK', payeeId: w.supplierId, amount: 0.04,
+  const id = s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'B1-CENT-BANK', payeeId: w.supplierId, amount: 0.04,
     currency: 'USD', rate: 6.75, date, reason: '微额原币拆分' });
   const shareId = s.allocateExceptionalPayment(id, { type: 'goods', saleId, amount: 0.03, reason: '先归订单' });
   const opts = { purchaseId, currency: 'USD', rate: 6.75 };
@@ -215,10 +215,10 @@ test('B1-08: both entry points identify one bank fact and allow reuse rather tha
   const a = approvedApp(w, 'B1-BANK-APP1', 1000);
   const b = approvedApp(w, 'B1-BANK-APP2', 1000);
   const bank = { date, amount: 1000, fee: 5, account: 'B1-MOCK-ACCOUNT-A', bankReference: 'B1-MOCK-REF' };
-  const id = s.recordPayment(a.applicationId, bank);
+  const id = s.recordPayment(a.applicationId, { ...bank, paymentMethod: '银行转账' });
   const duplicate = (error) => error.paymentMatches?.[0]?.id === id && /复用/.test(error.message);
-  assert.throws(() => s.recordPayment(b.applicationId, bank), duplicate);
-  assert.throws(() => s.recordExceptionalPayment({ ...bank, number: 'B1-DUP-MANUAL', payeeId: supplierId, reason: '补录重复验证' }), duplicate);
+  assert.throws(() => s.recordPayment(b.applicationId, { ...bank, paymentMethod: '银行转账' }), duplicate);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...bank, number: 'B1-DUP-MANUAL', payeeId: supplierId, reason: '补录重复验证' }), duplicate);
   testCash(s, 1000, 5, 1005);
   assert.equal(s.listActualPayments().length, 1);
 
@@ -228,12 +228,12 @@ test('B1-08: both entry points identify one bank fact and allow reuse rather tha
   assert.equal(s.getPaymentApplication(b.applicationId).remainingAmount, 700);
   testCash(s, 1000, 5, 1005);
   const c = approvedApp(w, 'B1-BANK-APP3', 1000);
-  const independent = s.recordPayment(c.applicationId, { ...bank, bankReference: 'B1-DIFFERENT-REF' });
+  const independent = s.recordPayment(c.applicationId, { paymentMethod: '银行转账', ...bank, bankReference: 'B1-DIFFERENT-REF' });
   assert.notEqual(s.getActualPayment(independent).number, s.getActualPayment(id).number);
   testCash(s, 2000, 10, 2010);
   const restored = createSession();
   await restored.importDemoState(await s.exportDemoState());
-  assert.throws(() => restored.recordPayment(b.applicationId, bank), duplicate);
+  assert.throws(() => restored.recordPayment(b.applicationId, { ...bank, paymentMethod: '银行转账' }), duplicate);
 });
 
 test('B1-09: account scope, incomplete or conflicting bank facts, reviewed overrides, and retry identities', async () => {
@@ -241,40 +241,40 @@ test('B1-09: account scope, incomplete or conflicting bank facts, reviewed overr
   const { s, supplierId, otherSupplierId } = w;
   const input = { number: 'B1-BOOK-A', bankReference: 'B1-REF-SHARED', account: 'B1-ACCT-A',
     date, amount: 1000, fee: 5, payeeId: supplierId, reason: '支付模拟交易' };
-  const id = s.recordExceptionalPayment(input);
-  const second = s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-B', account: 'B1-ACCT-B' });
+  const id = s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' });
+  const second = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-B', account: 'B1-ACCT-B' });
   const state = (await s.exportDemoState()).state;
-  assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-B', bankReference: 'different' }), /内部登记编号.*已存在/);
-  assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', amount: 999, payeeId: otherSupplierId }), /冲突.*收款方.*本金/);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-B', bankReference: 'different' }), /内部登记编号.*已存在/);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-C', amount: 999, payeeId: otherSupplierId }), /冲突.*收款方.*本金/);
   const independent = createSession();
   await independent.importDemoState(await s.exportDemoState());
-  independent.recordExceptionalPayment({ ...input, number: 'B1-INDEPENDENT', bankReference: '' });
+  independent.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-INDEPENDENT', bankReference: '' });
   assert.equal(independent.listActualPayments().length, 3);
   testCash(independent, 3000, 15, 3015);
-  assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', confirmDistinct: true }), /核实依据/);
-  assert.throws(() => s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', confirmDistinct: true,
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-C', confirmDistinct: true }), /核实依据/);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-C', confirmDistinct: true,
     distinctReason: '另一笔资金', reviewedPaymentIds: [second] }), /核对已有实付/);
   assert.deepEqual((await s.exportDemoState()).state, state);
 
-  const third = s.recordExceptionalPayment({ ...input, number: 'B1-BOOK-C', confirmDistinct: true,
+  const third = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'B1-BOOK-C', confirmDistinct: true,
     distinctReason: '银行对账时核实为两条，不同的交易凭证', reviewedPaymentIds: [id] });
   assert.deepEqual(s.getActualPayment(third).distinctTransaction.relatedPaymentIds, [id]);
   assert.equal(s.getActualPayment(third).distinctTransaction.role, 'owner');
   assert.match(s.getActualPayment(third).distinctTransaction.reason, /不同的交易凭证/);
   const noReference = { ...input, number: 'B1-NO-REF', amount: 123, fee: 0, bankReference: '', submissionId: 'B1-RETRY-EXCEPTION' };
-  const first = s.recordExceptionalPayment(noReference);
-  assert.equal(s.recordExceptionalPayment(noReference), first);
-  assert.throws(() => s.recordExceptionalPayment({ ...noReference, amount: 124 }), /提交身份/);
+  const first = s.recordExceptionalPayment({ ...noReference, paymentMethod: '银行转账' });
+  assert.equal(s.recordExceptionalPayment({ ...noReference, paymentMethod: '银行转账' }), first);
+  assert.throws(() => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...noReference, amount: 124 }), /提交身份/);
   const app = approvedApp(w, 'B1-RETRY-APP', 111);
   const ordinary = { date, amount: 111, reference: '', submissionId: 'B1-RETRY-APP-NO-REF' };
-  const paid = s.recordPayment(app.applicationId, ordinary);
-  assert.equal(s.recordPayment(app.applicationId, ordinary), paid);
+  const paid = s.recordPayment(app.applicationId, { ...ordinary, paymentMethod: '银行转账' });
+  assert.equal(s.recordPayment(app.applicationId, { ...ordinary, paymentMethod: '银行转账' }), paid);
   assert.equal(s.listActualPayments().length, 5);
   testCash(s, 3234, 15, 3249);
   const restored = createSession();
   await restored.importDemoState(await s.exportDemoState());
-  assert.equal(restored.recordExceptionalPayment(noReference), first);
-  assert.equal(restored.recordPayment(app.applicationId, ordinary), paid);
+  assert.equal(restored.recordExceptionalPayment({ ...noReference, paymentMethod: '银行转账' }), first);
+  assert.equal(restored.recordPayment(app.applicationId, { ...ordinary, paymentMethod: '银行转账' }), paid);
   assert.deepEqual(restored.getActualPayment(third).distinctTransaction.relatedPaymentIds, [id]);
   testCash(restored, 3234, 15, 3249);
 });
@@ -310,7 +310,7 @@ test('B1-12: application principal and original fee, account and credential are 
   const otherSale = sale(s, w.customerId, 'B1-PRIVATE-FOR-EMPLOYEE-B', 'employeeB');
   const a = approvedApp(w, 'B1-PART-300', 300, { author: 'employeeA' });
   const b = approvedApp({ ...w, saleId: otherSale }, 'B1-PART-200', 200, { author: 'employeeB' });
-  const shared = s.recordExceptionalPayment({ number: 'B1-MIXED-EMPLOYEES', bankReference: 'B1-REF-MIXED',
+  const shared = s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'B1-MIXED-EMPLOYEES', bankReference: 'B1-REF-MIXED',
     payeeId: w.supplierId, amount: 500, fee: 8, account: 'B1 两员工原始款项账户', date,
     reason: '同一笔原付款核对到两个员工订单', attachments: [attachment] });
   s.allocateExceptionalPayment(shared, { ...a, saleId, type: 'direct', reason: '归属 A 的订单' });

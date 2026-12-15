@@ -305,7 +305,7 @@ test('B2 U03: an over-collection blocks the reduction, and re-collection leaves 
   await test.step('导出实际界面办理的备份，清空并重新导入，复核资金与历史', async () => {
     await button(page, '演示数据').click();
     const archive = await download(page, button(modal(page), '导出当前演示'));
-    expect(JSON.parse(archive.data.toString('utf8'))).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 1 });
+    expect(JSON.parse(archive.data.toString('utf8'))).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 2 });
     await button(modal(page), '关闭窗口').click();
     if (!await page.locator('.toolbox[open]').count()) await page.locator('.toolbox summary').click(); await button(page, '重置演示').click();
     await nav(page, '收款管理');

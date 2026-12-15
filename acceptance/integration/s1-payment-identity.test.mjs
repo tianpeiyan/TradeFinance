@@ -10,18 +10,18 @@ test('S1-03/05: retries cannot divert the same approved payment from B to A', as
     allocations: [{ lineId: lineB.id, amount: 4000 }],
   };
   const before = await s.exportDemoState();
-  assert.throws(() => s.recordPayment(applicationId, {
+  assert.throws(() => s.recordPayment(applicationId, { paymentMethod: '银行转账',
     ...payment, allocations: [{ lineId: lineB.id, amount: 4000, purchaseId: a }],
   }), /采购合同/);
   assert.deepEqual((await s.exportDemoState()).state, before.state);
-  const id = s.recordPayment(applicationId, payment);
+  const id = s.recordPayment(applicationId, { ...payment, paymentMethod: '银行转账' });
   const backup = await s.exportDemoState();
   const fresh = createSession();
   await fresh.importDemoState(backup);
   for (const session of [s, fresh]) {
-    assert.equal(session.recordPayment(applicationId, { ...payment, account: '0012', bankReference: 'ex-09' }), id);
+    assert.equal(session.recordPayment(applicationId, { paymentMethod: '银行转账', ...payment, account: '0012', bankReference: 'ex-09' }), id);
     for (const allocations of [[{ lineId: lineA.id, amount: 4000 }], [{ lineId: lineB.id, amount: 4001 }], []]) {
-      assert.throws(() => session.recordPayment(applicationId, { ...payment, allocations }), /提交身份/);
+      assert.throws(() => session.recordPayment(applicationId, { paymentMethod: '银行转账', ...payment, allocations }), /提交身份/);
     }
     const original = session.getActualPayment(id);
     assert.equal(original.account, '００ １２');
@@ -36,12 +36,12 @@ test('S1-03/05: retries cannot divert the same approved payment from B to A', as
 test('S1-03/07: an unknown payee and an internal number are not external bank identities', async () => {
   const s = createSession();
   const input = { date, amount: 2500, account: '０１ 23', payeeName: '合成收款人', reason: '待补合同' };
-  const first = s.recordExceptionalPayment({ ...input, number: 'OUT-1' });
+  const first = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...input, number: 'OUT-1' });
   assert.equal(s.getActualPayment(first).bankReference, '');
   const second = { ...input, account: '0123', number: 'OUT-2', bankReference: 'REF-S' };
-  const next = s.recordExceptionalPayment(second);
+  const next = s.recordExceptionalPayment({ ...second, paymentMethod: '银行转账' });
   const third = { ...second, number: 'OUT-3', bankReference: 'REF-T' };
-  s.recordExceptionalPayment(third);
+  s.recordExceptionalPayment({ ...third, paymentMethod: '银行转账' });
   const backup = await s.exportDemoState();
   const restored = createSession();
   await restored.importDemoState(backup);

@@ -24,10 +24,10 @@ test('S1-05/07: pay only B and reject contradictory links through creation, allo
   const rowB = { saleId, type: 'goods', applicationId, lineId: lineB.id, amount: 4000, reason: '合成归属B' };
   const wrong = { ...rowB, purchaseId: a };
   const mismatch = /付款申请明细.*采购合同/;
-  await rejectsAtomically(s, () => s.recordExceptionalPayment({ ...bank, allocations: [wrong] }), mismatch);
+  await rejectsAtomically(s, () => s.recordExceptionalPayment({ paymentMethod: '银行转账', ...bank, allocations: [wrong] }), mismatch);
   assert.equal(s.getFinancials().cashPayments, 0);
   const later = await roundTrip(s);
-  const id = s.recordExceptionalPayment({ ...bank, allocations: [rowB] });
+  const id = s.recordExceptionalPayment({ paymentMethod: '银行转账', ...bank, allocations: [rowB] });
   const [share] = s.getActualPayment(id).allocations;
   assert.equal(share.purchaseId, b);
   assert.equal(share.lineId, lineB.id);
@@ -37,7 +37,7 @@ test('S1-05/07: pay only B and reject contradictory links through creation, allo
     portions: [first, { ...wrong, amount: 2000 }], reason: '第二行合同不符',
   }), mismatch);
 
-  const original = later.recordExceptionalPayment(bank);
+  const original = later.recordExceptionalPayment({ ...bank, paymentMethod: '银行转账' });
   await rejectsAtomically(later, () => later.allocateExceptionalPayment(original, wrong), mismatch);
   const bare = later.allocateExceptionalPayment(original, { type: 'goods', saleId, amount: 4000, reason: '先归订单' });
   await rejectsAtomically(later, () => later.linkPaymentAllocation(bare, wrong), mismatch);
