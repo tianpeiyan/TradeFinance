@@ -1,0 +1,9 @@
+macOS native profile.go | synthetic file tree only
+PASS no browser
+PASS Edge preferred
+PASS explicit Chrome choice
+PASS missing Chromium state blocked
+PASS pinned Chrome, profile, id, path with spaces and Chinese
+PASS no fallback to available Edge
+PASS isolated test profile
+PASS lost browser pin does not create a new ledger

@@ -2,7 +2,7 @@
 
 外贸财务管理 Web Demo。支持销售、采购与付款审批、出运与结汇、收款核销、付款关联、出口结算、财务看板和可恢复的教学演示。
 
-[老板单机版 · 一页运行、保存、备份及办理指引](docs/delivery-31/guide.md) · [业务词典](docs/delivery-37/business-language.md) · [L01—L12](docs/delivery-37/acceptance.md) · [#32 验收契约迁移登记](docs/delivery-31/contract.md)
+[Windows 11 x64 便携包、说明和待验清单](audit/r6/README.md) · [开发演示版运行与办理指引](docs/delivery-31/guide.md) · [业务词典](docs/delivery-37/business-language.md) · [L01—L12](docs/delivery-37/acceptance.md) · [#32 验收契约迁移登记](docs/delivery-31/contract.md)
 
 ## 本地运行
 

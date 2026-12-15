@@ -1,0 +1,34 @@
+
+> trade-finance-demo@0.1.0 build
+> vite build --outDir /private/tmp/tf50/中文 空格/host/site --emptyOutDir
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 65 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../private/tmp/tf50/中文 空格/host/site/index.html                   0.59 kB │ gzip:   0.40 kB
+../../../../../private/tmp/tf50/中文 空格/host/site/assets/index-BYsdabb7.css   31.02 kB │ gzip:   7.53 kB
+../../../../../private/tmp/tf50/中文 空格/host/site/assets/index-cr7sO-RQ.js   435.43 kB │ gzip: 140.49 kB
+✓ built in 261ms
+171c6eff11e53458915d11ac61b7398b5833d25eb418c857482986c54ddc1c0f site/assets/index-BYsdabb7.css
+0ee292251734819183ae2d2fa04c702353bffe279df25f99aed6a0f317a74e27 site/assets/index-cr7sO-RQ.js
+5e4a0cc3d0dfe21ad2384b26087171afaa98c219e714bc7d81bdfda5ef85793d site/entry.js
+e642db961e6832548cd596e7bd454a4827ca93f558e841d8c4f35cb4e3c3890f site/index.html
+['TradeFinance-R6.1/TradeFinance.exe', 'TradeFinance-R6.1/使用说明.html', 'TradeFinance-R6.1/Go-LICENSE.txt']
+TradeFinance.exe: PE32+ executable (console) x86-64, for MS Windows
+TradeFinance.exe: go1.27.5
+	path	command-line-arguments
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	-trimpath=true
+	build	DefaultGODEBUG=containermaxprocs=0,cryptocustomrand=1,decoratemappings=0,gotestjsonbuildtext=1,httpcookiemaxnum=0,httplaxcontentlength=1,httpmuxgo121=1,httpservecontentkeepheaders=1,httpservecontentmaxranges=1,multipathtcp=0,panicnil=1,randseednop=0,rsa1024min=0,tlsmlkem=0,tlssecpmlkem=0,tlssha1=1,tracebacklabels=0,updatemaxprocs=0,urlmaxqueryparams=0,urlstrictcolons=0,winreadlinkvolume=0,winsymlink=0,x509negativeserial=1,x509rsacrt=0,x509sha256skid=0,x509sslcertoverrideplatform=0,x509usepolicies=0
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=windows
+	build	GOAMD64=v1
+PASS EXE bytes match index-BYsdabb7.css 31018 offset 3152178
+PASS EXE bytes match index-cr7sO-RQ.js 435426 offset 3183196
+PASS EXE bytes match entry.js 2927 offset 3129898
+PASS EXE bytes match index.html 574 offset 3129324
+PASS GOOS=windows GOARCH=amd64 go vet

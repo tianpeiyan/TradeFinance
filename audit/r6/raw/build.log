@@ -1,0 +1,22 @@
+
+> trade-finance-demo@0.1.0 build
+> vite build --outDir /private/tmp/tf50/tmpdqi_ii27/site --emptyOutDir
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 65 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../private/tmp/tf50/tmpdqi_ii27/site/index.html                   0.59 kB │ gzip:   0.40 kB
+../../../../../private/tmp/tf50/tmpdqi_ii27/site/assets/index-BYsdabb7.css   31.02 kB │ gzip:   7.53 kB
+../../../../../private/tmp/tf50/tmpdqi_ii27/site/assets/index-cr7sO-RQ.js   435.43 kB │ gzip: 140.49 kB
+✓ built in 270ms
+171c6eff11e53458915d11ac61b7398b5833d25eb418c857482986c54ddc1c0f site/assets/index-BYsdabb7.css
+0ee292251734819183ae2d2fa04c702353bffe279df25f99aed6a0f317a74e27 site/assets/index-cr7sO-RQ.js
+5e4a0cc3d0dfe21ad2384b26087171afaa98c219e714bc7d81bdfda5ef85793d site/entry.js
+e642db961e6832548cd596e7bd454a4827ca93f558e841d8c4f35cb4e3c3890f site/index.html
+go version go1.27.5 darwin/arm64
+229d8daacf674c955e3fabf980a0fea054bac0e27e61997e766ea6f3aa1ea075 TradeFinance.exe
+e914a972fb5e6c27f4fd4e49cbc0d61be5bed69cb64e6d9c555c750d6a3511f9 使用说明.html
+911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad Go-LICENSE.txt
+989f501e37e2e451f408c0a74c8f666d4c02b6a6b8fc58cd815f0bf7143401bc TradeFinance-R6.1-win-x64.zip 2949722 bytes
