@@ -72,7 +72,7 @@ test('R4 T20-T23 | full R0 chain, partial scope, two saved versions, real refund
   assert.deepEqual(v1.obligations.filter(x=>x.kind==='receivable'&&x.amount>0).map(x=>[x.receivableLineId,x.amount]),[[w.two.a,4000]]);
   assert.deepEqual(b1.obligations.filter(x=>x.kind==='receivable'&&x.amount>0).map(x=>[x.receivableLineId,x.amount]),[[w.two.b,1000]]);
   assert.equal(v1.obligations.find(x=>x.kind==='goods').cnyAmount,24000);
-  assert.equal(v1.obligations.find(x=>x.kind==='authorization').cnyAmount,24000);
+  assert.equal(v1.obligations.filter(x=>x.kind==='authorization').reduce((sum,x)=>sum+x.cnyAmount,0),24000);
   assert.ok(v1.formalSources.filter(x=>x.kind==='receipt').every(x=>[w.one.a,w.two.a].includes(x.receivableLineId)));
   assert.ok(b1.formalSources.filter(x=>x.kind==='receipt').every(x=>[w.one.b,w.two.b].includes(x.receivableLineId)));
   const historical=await state(s);
