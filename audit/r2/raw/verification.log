@@ -1,0 +1,32 @@
+665d1baac31dfdc6cc49800a3425b1dd81d1c3f6
+a2deb66c78f6d757cbe7c08fa1c04b4502d6e233
+e39c90199c3adddbc446e78bd66ffccb13fa1479
+e39c90199c3adddbc446e78bd66ffccb13fa1479
+e39c90199c3adddbc446e78bd66ffccb13fa1479
+11c0564c7790d7d68dad07db2ec3f9a248a9ff9b
+v24.24.0
+11.21.3
+Version 1.65.2
+Bootstrap checks passed (documents, synthetic fixture arithmetic, basic credential/raw-file checks). No application tests implied.
+Verifier self-test: exact set and unchanged accepted; 6 tampering cases rejected.
+Acceptance integrity passed: 20 protected changes; exact reviewed contract required.
+
+> trade-finance-demo@0.1.0 lint
+> eslint .
+
+
+> trade-finance-demo@0.1.0 build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 61 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:   0.40 kB
+dist/assets/index-BYsdabb7.css   31.02 kB │ gzip:   7.53 kB
+dist/assets/index-DQ21r_7Y.js   413.15 kB │ gzip: 133.36 kB
+✓ built in 263ms
+f6df995a9c8934400d61e36deb885a4dd150ea6233ad9df412f3ba73b406d2aa  acceptance/fixtures/r2/legacy-v2-exceptions.json
+6ce53d926eac18733065204a15c917e421e6e6369dff61100578686bf7ba3d49  acceptance/fixtures/r2/legacy-v2-s1-first.json
+19896caa2995c463e7360d77788409f6bf5918d2d11bad31e1d6a9b85a17f816  acceptance/fixtures/r2/legacy-v2-s1-history.json
