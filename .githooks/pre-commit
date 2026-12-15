@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Check the Git index. Never read a user's untracked ledger or print its contents."""
+import json
+import posixpath
+import re
+import subprocess
+import sys
+from urllib.parse import unquote
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def paths(*args):
+    return git(*args).decode().split("\0")[:-1]
+
+
+# Synthetic exports used outside the CI-protected acceptance fixtures.
+frozen = {
+    "audit/r1/synthetic-v1.json": "8dd0a8d1a7179f32b730869daa4e3b37ec1058b6",
+    "audit/r5/downloads/V2.json": "88007222a0f92eaaf7402aaa9531a8fd4996a83d",
+}
+errors = []
+blobs = {}
+for entry in paths("ls-files", "--stage", "-z"):
+    meta, name = entry.split("\t", 1)
+    blobs[name] = meta.split()[1]
+for name, oid in frozen.items():
+    if blobs.get(name) != oid:
+        errors.append(f"冻结的合成恢复样本已改变或丢失，请核对暂存版本 {name}")
+
+# Filenames change when backups are shared or copied. Inspect the staged payload.
+for name in paths("diff", "--cached", "--no-renames", "--name-only", "--diff-filter=AMT", "-z"):
+    if name in frozen or name.startswith("acceptance/fixtures/"):
+        continue
+    data = git("cat-file", "blob", blobs[name])
+    if b"trade-finance-demo" not in data:
+        continue
+    try:
+        value = json.loads(data)
+    except ValueError:
+        continue
+    if isinstance(value, dict) and value.get("kind") == "trade-finance-demo":
+        errors.append(f"检测到应用账本，请移出暂存区并用合成数据复现 {name}")
+
+# Check even unchanged documents when a target is moved or deleted.
+for name, oid in blobs.items():
+    if not name.endswith(".md"):
+        continue
+    doc = git("cat-file", "blob", oid).decode()
+    doc = re.sub(r"^```.*?^```[^\n]*", "", doc, flags=re.M | re.S)
+    for href in re.findall(r"\]\(([^\s()]+)\)", doc):
+        path = unquote(re.split(r"[?#]", href, maxsplit=1)[0])
+        if not path or re.match(r"^[\w+.-]+:|^//", path):
+            continue
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
+        if target != "." and target not in blobs and not any(p.startswith(target + "/") for p in blobs):
+            errors.append(f"{name} 引用了未跟踪或已删除的路径 {path}")
+if errors:
+    sys.exit("\n".join(errors))

@@ -1,8 +1,0 @@
-const path = require('node:path');
-const config = require(path.resolve('acceptance/playwright.config.cjs'));
-config.testDir = path.resolve('acceptance/e2e');
-config.use.baseURL = config.webServer.url = 'http://127.0.0.1:48481';
-config.webServer.command = 'npm run dev -- --host 127.0.0.1 --port 48481 --strictPort';
-config.outputDir = path.resolve('test-results/issue48/full/browser');
-config.reporter[1][1].outputFolder = path.resolve('test-results/issue48/full/report');
-module.exports = config;

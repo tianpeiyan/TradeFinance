@@ -7,3 +7,25 @@ playwright-report/
 test-results/
 acceptance/test-results/
 .DS_Store
+
+# Local exports and recovery copies
+trade-finance-demo-*.json
+trade-finance-before-upgrade*.json
+trade-finance-original-backup*.json
+/backups/
+/.private/
+
+# Generated evidence belongs in test output or CI artifacts
+/audit-results/
+/audit-report/
+/audit/**/screens/
+/audit/**/images/
+/audit/**/traces/
+/audit/**/downloads/*
+!/audit/r5/downloads/V2.json
+/audit/**/*.log
+/audit/**/*.log.gz
+/audit/**/*.patch
+/docs/**/evidence/
+/docs/*-evidence/
+/docs/**/*.patch
