@@ -13,148 +13,141 @@ EXPECTED = json.loads(r'''{
   "acceptance/e2e/b2-receivable-adjustments.spec.cjs": [
     "100644",
     "100644",
-    "e308712f740ffbaab8fcf17acd1c6259560507ec",
     "cc1de1a5b33eae0ba250ab7aa455926a89c809f5",
-    "M"
-  ],
-  "acceptance/e2e/cash-language-37.spec.cjs": [
-    "100644",
-    "100644",
-    "2a9c8a30f417fe426562662bfd7fd37dc073fdd6",
-    "268f406f34e2a3f9d9193f534ef7b15a739aaa2b",
+    "41159376c1a3b1feb0053af9932f03c25215113f",
     "M"
   ],
   "acceptance/e2e/demo-recovery.spec.cjs": [
     "100644",
     "100644",
-    "eb486fea8b2a81deed11a94dc29471c66895fc13",
     "7c2ab5906201ced3faa671edc8dd18907a481d11",
+    "23685c7ff82a97f41fcbd13052386cdd9e343a33",
     "M"
+  ],
+  "acceptance/e2e/r2-reconstruction.spec.cjs": [
+    "000000",
+    "100644",
+    "0000000000000000000000000000000000000000",
+    "8efe4d6d9d0a58193626f58e7f1637834635942e",
+    "A"
   ],
   "acceptance/e2e/s1-cash.spec.cjs": [
     "100644",
     "100644",
-    "c2aecd30075c70d91de09048b6b3f0b4a1ac5e2e",
     "bc15e06f632f37cd48111ccdc8d4dd763c23b5d8",
+    "13de5d7fb7f0caf11df71fc8ed272cb773373a7d",
     "M"
   ],
-  "acceptance/e2e/s1-payment-review.spec.cjs": [
+  "acceptance/e2e/s1-shipping.spec.cjs": [
     "100644",
     "100644",
-    "b88d14f809fd416a9f32bbfac0ce45bfc57926ee",
-    "78ea49a7508b940042a94aa37ed4a572835c7264",
+    "48ef0aee6bcdfa808b2ed56200949fd2d165f129",
+    "54ae9bc57d20eef3c22731cecbfbcb7f3fb5b6d0",
     "M"
   ],
-  "acceptance/e2e/s1-purchase.spec.cjs": [
+  "acceptance/fixtures/archive-contract.cjs": [
+    "000000",
     "100644",
-    "100644",
-    "d48fce1e7fcd1df80713e1a5546fb8970774d3ea",
-    "873520a58e0e214edd4d81f3e8d173599e37e070",
-    "M"
+    "0000000000000000000000000000000000000000",
+    "4243b02614f0e453bb17fa370642adefcd26ea5a",
+    "A"
   ],
-  "acceptance/fixtures/s2-orders.mjs": [
+  "acceptance/fixtures/r2-migration-contract.mjs": [
+    "000000",
     "100644",
-    "100644",
-    "a13703a5061a351be95cc2026f2cabe4775f927d",
-    "51378e4c0da5110b215bd72a1995b94057fcfcb3",
-    "M"
+    "0000000000000000000000000000000000000000",
+    "a0557e14b28281a2374b564b62f322df4ad3ebbd",
+    "A"
   ],
-  "acceptance/fixtures/s3-records.mjs": [
+  "acceptance/fixtures/r2/legacy-v2-exceptions.json": [
+    "000000",
     "100644",
+    "0000000000000000000000000000000000000000",
+    "6a237adbad862d936e2ad67a5c5ca1c92c57812a",
+    "A"
+  ],
+  "acceptance/fixtures/r2/legacy-v2-s1-first.json": [
+    "000000",
     "100644",
-    "2fbb51773b4ebc974960fa68bd0ca5139b08660e",
-    "47f8d92131f628ab61815ec704bad6776f8eabbe",
-    "M"
+    "0000000000000000000000000000000000000000",
+    "1ba9074d81d191668eb5e3aee709d4b47721916e",
+    "A"
+  ],
+  "acceptance/fixtures/r2/legacy-v2-s1-history.json": [
+    "000000",
+    "100644",
+    "0000000000000000000000000000000000000000",
+    "cb7ea683a4c0bb0413a1b16058db59ef8462f9f1",
+    "A"
+  ],
+  "acceptance/fixtures/r2/README.md": [
+    "000000",
+    "100644",
+    "0000000000000000000000000000000000000000",
+    "0479586b6357489626fc4834e36d1a89d8a3b3e6",
+    "A"
   ],
   "acceptance/integration/b1-legacy-coverage.test.mjs": [
     "100644",
     "100644",
-    "ab963d29cfdbe5bf1b5d3e6df701e37b06eb5973",
     "909875aca9c2978a3fff996797af04b4022ca541",
+    "0d994a0e55dd59bd039c62296bf76d9d53d6335f",
     "M"
   ],
-  "acceptance/integration/b1-payments.test.mjs": [
+  "acceptance/integration/b2-document-corrections.test.mjs": [
     "100644",
     "100644",
-    "34de1e814af67f3b1ce5ca760a449aaa6e7a5e10",
-    "ad52d0de0a33631f32a705da04a4c5e49b21ebf2",
+    "06ac56e81d2de543c3d08bbe415aa1fae1a27085",
+    "13132ad763906cb988655d58681b7572e5cac17f",
     "M"
   ],
-  "acceptance/integration/cash-settlement.test.mjs": [
+  "acceptance/integration/b2-recovery.test.mjs": [
     "100644",
     "100644",
-    "6d674a1b5988b417ba9f2b7f060ac2878293927c",
-    "26cfc7b3c74b712ada7a2cdf9ffa3769f122981a",
+    "c8e79201e5097f5259ba7f6d1285fbdd6595eb62",
+    "88cdac6daa20f478025f20087169d37797d8d1b5",
     "M"
   ],
   "acceptance/integration/delivery31.test.mjs": [
     "100644",
     "100644",
-    "0cf8c72d94f1311e62eaefc2a6a73283731d9c48",
     "0fc888cdd11a1ba444a7315efae007f74be860d2",
+    "c84298ea447f52758bcd93c0eaa6aa286476aebf",
     "M"
   ],
   "acceptance/integration/demo-recovery.test.mjs": [
     "100644",
     "100644",
-    "c1fd44f1d70500fc1d1647187f591e13b9792978",
     "bbf648856812d608a8e257cdc7bccc6832b107fc",
-    "M"
-  ],
-  "acceptance/integration/procurement-approval.test.mjs": [
-    "100644",
-    "100644",
-    "4e5b166c97d9eba5215d4eb3505456771b9112f2",
-    "5daf928071578760663371c509cab76cd9818ec7",
-    "M"
-  ],
-  "acceptance/integration/purchase-payment.test.mjs": [
-    "100644",
-    "100644",
-    "93e7c8c4241a3b42c74a60f6881bbbf3b509fd11",
-    "b49df38a58aef8726035e9494d184f4f178c228c",
+    "d54a96e49519d76a06cfb7432151128713ac2d69",
     "M"
   ],
   "acceptance/integration/r1-reconstruction.test.mjs": [
+    "100644",
+    "100644",
+    "07a9bb8755cfc360d0cad9b701682cb21c6df3da",
+    "717df8814a4bb14a8ad7def3e69e085d239f6658",
+    "M"
+  ],
+  "acceptance/integration/r2-reconstruction.test.mjs": [
     "000000",
     "100644",
     "0000000000000000000000000000000000000000",
-    "07a9bb8755cfc360d0cad9b701682cb21c6df3da",
+    "25924c62ab8e01cdfff53d8014d728a737dfe388",
     "A"
   ],
-  "acceptance/integration/s1-cash.test.mjs": [
+  "acceptance/integration/s1-shipping.test.mjs": [
     "100644",
     "100644",
-    "cef78643555aa4de54becf0eba34ea69812fd13e",
-    "2cdf84eba841f7a1d697f057c5c112299842f87e",
+    "e273fb6e7aadaa705fe90fb962918795287c5f4d",
+    "37fb7184847a79cc4ad7027800d6c2d40f0a16c1",
     "M"
   ],
-  "acceptance/integration/s1-payment-identity.test.mjs": [
+  "acceptance/integration/shipment-receivables.test.mjs": [
     "100644",
     "100644",
-    "3d8d9d9fb2e75b00f7cd7aa0a9949f5b9e9fbf4f",
-    "4bf59bd160b816389ae9f8f4a3c3e9ce32bfccf8",
-    "M"
-  ],
-  "acceptance/integration/s1-purchase.test.mjs": [
-    "100644",
-    "100644",
-    "338f5ca4d3d06982f65f8b9421ac347e0c3c03c8",
-    "6fb9260058631c133d541f1be3cac9170cec7099",
-    "M"
-  ],
-  "acceptance/integration/s3-registration.test.mjs": [
-    "100644",
-    "100644",
-    "73fd6dfb02838e14407640dcce32c7d3e83d87b7",
-    "8a3c3158f606c8668f3fb6f22dc16e9f88584a0e",
-    "M"
-  ],
-  "acceptance/integration/u1-combined-funding.test.mjs": [
-    "100644",
-    "100644",
-    "9df0bb351cbff959bb449bc91c8860327d48f2aa",
-    "dc25096671677f5cb3b99deffdbf3a749c3f57e2",
+    "a5c4939e6358d1ec46b3ca5dcf20e5b8f342d440",
+    "f9bc17765732d5a8329874b3ec2826e91d6a7062",
     "M"
   ]
 }''')
