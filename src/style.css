@@ -492,3 +492,13 @@ td .settlement-scope > span:not(.badge) { white-space: nowrap; }
   .receivable-adjustment { grid-template-columns: minmax(95px, 1fr) minmax(0, 2fr); }
   .receivable-adjustment > button { grid-column: 2; justify-self: end; }
 }
+
+.shipment-source { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #f7f9fc; }
+.shipment-source + .shipment-source { margin-top: 8px; }
+.shipment-source label { min-width: 0; }
+.shipment-source select { max-width: 100%; }
+.shipment-allowance { color: var(--muted); font-size: 12px; align-self: end; }
+.shipment-allowance strong { display: block; color: var(--blue-dark); }
+.shipment-total, .shipment-summary { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.shipment-total { justify-content: space-between; margin-top: 6px; }
+.shipment-summary { padding: 8px 2px; font-variant-numeric: tabular-nums; }

@@ -1,11 +1,11 @@
-import { upgradeV1ToV2 } from './demo-migration.mjs';
+import { upgradeV1ToV2, upgradeV2ToV3 } from './demo-migration.mjs';
 import { checkDemoLinks } from './demo-state-links.mjs';
 import { attachmentBytes } from './copy-business-data.mjs';
-import { array, integer, invalid, legacyTableSchemas, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
+import { array, integer, invalid, legacyTableSchemas, v2TableSchemas, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
 import { teachingSelection } from './teaching-scenarios.mjs';
 
 const kind = 'trade-finance-demo';
-const schemaVersion = 2;
+const schemaVersion = 3;
 export const tableNames = Object.freeze(Object.keys(tableSchemas));
 
 const scenarioMetadata = record({
@@ -20,7 +20,7 @@ function stateReader(schemas) {
   const tables = record(Object.fromEntries(tableNames.map((name) => [name, array(schemas[name])])));
   return record({ nextId: integer(1), tables });
 }
-const readers = new Map([[1, stateReader(legacyTableSchemas)], [2, stateReader(tableSchemas)]]);
+const readers = new Map([[1, stateReader(legacyTableSchemas)], [2, stateReader(v2TableSchemas)], [3, stateReader(tableSchemas)]]);
 
 async function encodeFile(file) {
   return {
@@ -70,12 +70,17 @@ function readBundle(bundle) {
 // The validated JSON is ready for a single synchronous localStorage write.
 // Keep the decoded session isolated until that write succeeds.
 export function prepareDemoState(bundle) {
-  const candidate = readBundle(bundle);
-  if (bundle.schemaVersion === 1) {
-    const upgraded = upgradeV1ToV2(bundle);
-    return { candidate: readBundle(upgraded), archive: upgraded, upgraded: true };
+  let archive = bundle;
+  let candidate = readBundle(archive);
+  if (archive.schemaVersion === 1) {
+    archive = upgradeV1ToV2(archive);
+    candidate = readBundle(archive);
   }
-  return { candidate, archive: bundle, upgraded: false };
+  if (archive.schemaVersion === 2) {
+    archive = upgradeV2ToV3(archive, bundle.schemaVersion);
+    candidate = readBundle(archive);
+  }
+  return { candidate, archive, upgraded: archive !== bundle };
 }
 
 export function decodeDemoState(bundle) {

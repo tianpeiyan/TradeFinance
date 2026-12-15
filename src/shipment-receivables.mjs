@@ -1,4 +1,7 @@
 import {
+  buildShipmentLines, publicLines, saleLines, sameLines, shipmentProgress, shipmentSales, shipmentShare,
+} from './shipment-lines.mjs';
+import {
   checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText,
   sumCents, toAmount, toCnyCents, today, withinRange,
 } from './money.mjs';
@@ -15,7 +18,7 @@ const shipmentKeys = ['saleId', 'customerId', 'number', 'currency', 'rateUnits',
 const shipmentTextFields = ['invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm',
   'paymentTerms', 'packaging', 'notes', 'vessel', 'voyage'];
 const shipmentDefaults = { vessel: '', voyage: '', status: 'active', version: 1, sourceVersion: 1 };
-const shipmentValueFields = [...shipmentKeys, ...shipmentTextFields, 'description', 'attachments', 'cnyCents',
+const shipmentValueFields = ['lines', ...shipmentKeys, ...shipmentTextFields, 'description', 'attachments', 'cnyCents',
   'status', 'version', 'sourceVersion'];
 const sourceKeys = ['id', 'type', 'number', 'currency', 'date', 'rate', 'amountCents'];
 const shipmentActive = (doc) => doc.status !== 'voided';
@@ -70,11 +73,11 @@ function shipmentValues(doc) {
   return Object.fromEntries(shipmentValueFields.map((key) => [key, doc[key] ?? shipmentDefaults[key]]));
 }
 
-function shipmentValuesSnapshot({ amountCents, cnyCents, rateUnits, ...values }) {
-  return { ...copyBusinessData(values), amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits) };
+function shipmentValuesSnapshot({ lines, amountCents, cnyCents, rateUnits, ...values }) {
+  return { ...copyBusinessData(values), lines: publicLines(lines), amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits) };
 }
 
-export function createShipping({ tables, getRole, requireOwner, readSale, nextId, touchOrder }) {
+export function createShipping({ tables, getRole, requireOwner, readSale, nextId, nextShipmentId, touchOrder }) {
   const { shipments, receivables } = tables;
   const isOwner = () => getRole() === 'owner';
   const canRead = (doc) => isOwner() || doc.createdBy === getRole();
@@ -99,7 +102,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
 
   function shippedCents(saleId) {
     return sumCents([...shipments.values()], (doc) =>
-      shipmentActive(doc) && (!saleId || doc.saleId === saleId) ? doc.cnyCents : 0n);
+      shipmentActive(doc) ? (saleId ? shipmentShare(doc, saleId)?.cnyCents ?? 0n : doc.cnyCents) : 0n);
   }
 
   function receivableCents(saleId) {
@@ -107,16 +110,24 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
       doc.status === 'confirmed' && (!saleId || doc.saleId === saleId) ? effectiveReceivableAmounts(doc).cnyCents : 0n);
   }
 
-  function shipmentFields(input, sale, id) {
+  function shipmentFields(input, previous) {
+    const id = previous?.id;
     const number = uniqueNumber(input.number, shipments, id, '出运单号');
+    const lines = input.lines === undefined ? [{ mode: 'amount', saleId: input.saleId, amount: input.amount }] : input.lines;
+    if (!Array.isArray(lines) || !lines.length) throw new Error('请至少添加一条出运来源。');
+    const sale = readSale(lines[0]?.saleId);
     const currency = input.currency ?? sale.currency;
     const rateUnits = exchangeRate(currency, input.rate ?? (currency === sale.currency ? sale.rate : undefined));
-    const amountCents = decimalUnits(input.amount, 2, '出运金额');
-    const cnyCents = toCnyCents(amountCents, rateUnits);
+    const source = buildShipmentLines(lines, {
+      readSale, shipments, currency, rateUnits, previous, id: id ?? nextShipmentId(),
+    });
+    if (input.customerId !== undefined && input.customerId !== source.customerId) {
+      throw new Error('出运客户须与关联销售订单的客户一致。');
+    }
     const attachments = copyAttachments(input);
     if (!attachments.every(isBusinessAttachment)) throw new Error('请提供有效的出运附件。');
     return {
-      saleId: sale.id, customerId: sale.customerId, number, currency, rateUnits, amountCents, cnyCents,
+      ...source, number, currency, rateUnits,
       date: checkedDate(id ? input.date : input.date || today(), '制单日期'),
       description: clean(input.description),
       attachments: copyBusinessData(attachments),
@@ -125,14 +136,14 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
   }
 
   function createShipment(input) {
-    const fields = shipmentFields(input, readSale(input.saleId));
+    const fields = shipmentFields(input);
     withinRange(shippedCents() + fields.cnyCents, '累计出运折算金额超出可统计范围。');
     const doc = {
       ...fields, status: 'active', version: 1, sourceVersion: 1, history: [],
       createdBy: getRole(), createdAt: new Date().toISOString(), id: nextId('shipment'),
     };
     shipments.set(doc.id, doc);
-    touchOrder(doc.saleId);
+    for (const saleId of shipmentSales(doc)) touchOrder(saleId);
     return doc.id;
   }
 
@@ -157,8 +168,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     const event = { role: getRole(), date: new Date().toISOString(), reason, before, after };
     shipments.set(doc.id, { ...doc, ...after, history: [...(doc.history ?? []), event] });
     if (changedSource) {
-      touchOrder(before.saleId);
-      if (after.saleId !== before.saleId) touchOrder(after.saleId);
+      for (const saleId of new Set([...shipmentSales(before), ...shipmentSales(after)])) touchOrder(saleId);
     }
     return doc.id;
   }
@@ -168,28 +178,36 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('请提供有效的出运更正内容。');
     if (Object.hasOwn(changes, 'attachments') && !Array.isArray(changes.attachments)) throw new Error('请提供有效的补充附件。');
     const before = shipmentValues(doc);
-    if (Object.hasOwn(changes, 'currency') && changes.currency !== before.currency &&
-        (currencyReviewed !== true || !changes.currency || !clean(changes.amount) || !clean(changes.rate))) {
+    const dependencies = actualReferences(id);
+    const confirmed = dependencies.filter((entry) => entry.status === 'confirmed');
+    const currencyChanged = Object.hasOwn(changes, 'currency') && changes.currency !== before.currency;
+    if (currencyChanged && confirmed.length) throw dependencyError('已有确认结汇直接引用本出运，只能补充船务信息。', confirmed);
+    if (currencyChanged && (currencyReviewed !== true || !changes.currency || (!changes.lines && !clean(changes.amount)) || !clean(changes.rate))) {
       throw new Error('出运币种已变更，请明确填写新币种的金额和汇率并核对。');
     }
-    const move = Object.hasOwn(changes, 'saleId') && changes.saleId !== before.saleId;
-    const dependencies = actualReferences(id);
-    if (move && dependencies.length) throw dependencyError('出运已有结汇引用，须保留原销售订单。', dependencies);
-    const sale = move ? readSale(changes.saleId) : { id: before.saleId, customerId: before.customerId };
-    if (Object.hasOwn(changes, 'customerId') && changes.customerId !== sale.customerId) {
-      throw new Error('出运客户须与关联销售订单的客户一致。');
+    let lines = changes.lines;
+    if (lines === undefined) {
+      lines = publicLines(before.lines);
+      if (changes.amount !== undefined || changes.saleId !== undefined) {
+        if (lines.length !== 1 || lines[0].mode !== 'amount') throw new Error('请逐行更正出运来源。');
+        lines[0].saleId = changes.saleId ?? before.saleId;
+        lines[0].amount = changes.amount ?? lines[0].amount;
+      }
+    }
+    if (dependencies.length && (!Array.isArray(lines) || !lines.length || lines.some(line => line?.saleId !== before.saleId))) {
+      throw dependencyError('出运已有结汇引用，须保留原销售订单。', dependencies);
     }
     const { attachments } = changes;
     const fields = shipmentFields({
-      ...before, amount: toAmount(before.amountCents), rate: rateNumber(before.rateUnits),
-      ...changes, attachments: [...before.attachments, ...(attachments ?? [])],
-    }, sale, id);
-    const changedSource = shipmentKeys.some((key) => before[key] !== fields[key]);
-    const confirmed = dependencies.filter((entry) => entry.status === 'confirmed');
+      ...before, customerId: undefined, rate: rateNumber(before.rateUnits),
+      ...changes, lines, attachments: [...before.attachments, ...(attachments ?? [])],
+    }, doc);
+    const changedSource = shipmentKeys.some((key) => before[key] !== fields[key]) || !sameLines(before.lines, fields.lines, true);
     if (changedSource && confirmed.length) {
       throw dependencyError('已有确认结汇直接引用本出运，只能补充船务信息。', confirmed);
     }
-    if (!Object.keys(fields).some((key) => key === 'attachments' ? attachments?.length : fields[key] !== before[key])) {
+    if (!Object.keys(fields).some((key) => key === 'attachments' ? attachments?.length :
+      key === 'lines' ? !sameLines(fields.lines, before.lines) : fields[key] !== before[key])) {
       throw new Error('请至少更正一个出运字段或补充附件。');
     }
     withinRange(shippedCents() - before.cnyCents + fields.cnyCents, '累计出运折算金额超出可统计范围。');
@@ -249,6 +267,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     return shipmentIds.map((id) => {
       const doc = read(shipments, id, '出运单');
       if (!shipmentActive(doc)) throw new Error('出运“' + doc.number + '”已作废，请在原草稿选择有效来源。');
+      if (!doc.saleId) throw new Error('合并多份销售订单的出运暂不支持生成结汇单。');
       if (doc.saleId !== sale.id) throw new Error('结汇来源必须关联同一销售订单。');
       if (doc.customerId !== sale.customerId) throw new Error('出运客户与销售客户不一致，请核对单据主体。');
       return shipmentSource(doc);
@@ -404,13 +423,13 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     const coversSale = confirmed.some((doc) => doc.sourceType === 'sale');
     const coveredShipments = new Set(confirmed.flatMap((doc) => doc.shipmentIds));
     const uncovered = coversSale ? [] : [...shipments.values()].filter((doc) =>
-      shipmentActive(doc) && doc.saleId === saleId && !coveredShipments.has(doc.id));
+      shipmentActive(doc) && !coveredShipments.has(doc.id) && saleLines(doc, saleId).length);
     const issue = (doc, kind, message) => ({
       kind, sourceId: doc.id, number: doc.number, currency: doc.currency,
       amount: toAmount(doc.amountCents), cnyAmount: toAmount(doc.cnyCents), message,
     });
     return [
-      ...uncovered.map((doc) => issue(doc, 'shipment', '出运尚无已确认结汇覆盖。')),
+      ...uncovered.map((doc) => issue({ ...doc, ...shipmentShare(doc, saleId) }, 'shipment', '出运尚无已确认结汇覆盖。')),
       ...related.filter((doc) => doc.status === 'draft').map((doc) =>
         issue(doc, 'receivable-draft', draftSourceChanges(doc).length ? '结汇草稿来源已变化，待重新核对。' : '结汇草稿待确认。')),
     ];
@@ -424,7 +443,7 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
   return {
     readReceivable: (id) => read(receivables, id, '结汇单'),
     checkSaleCustomerChange(id) {
-      if ([...shipments.values()].some((doc) => doc.saleId === id && shipmentActive(doc)) ||
+      if ([...shipments.values()].some((doc) => saleLines(doc, id).length && shipmentActive(doc)) ||
         [...receivables.values()].some((doc) => doc.saleId === id)) {
         throw new Error('订单已有出运或结汇单（含草稿），请保留原客户，或为新客户另建销售订单。');
       }
@@ -446,6 +465,13 @@ export function createShipping({ tables, getRole, requireOwner, readSale, nextId
     },
     operations: {
       previewReceivableAdjustment,
+      previewShipmentLines(lines, currency, id) {
+        const source = buildShipmentLines(lines, { readSale, shipments, currency, rateUnits: rateScale,
+          previous: id ? read(shipments, id, '出运单') : undefined, id: id || nextShipmentId() });
+        return { amount: toAmount(source.amountCents), lines: publicLines(source.lines).map(({ amount, mode }) => ({ amount, mode })) };
+      },
+      getShipmentProgress: (saleId, exceptId) => shipmentProgress(readSale(saleId), shipments,
+        exceptId ? read(shipments, exceptId, '出运单').id : undefined),
       getShipment: (id) => shipmentSnapshot(read(shipments, id, '出运单')),
       listShipments: () => [...shipments.values()].filter(canRead).map(shipmentSnapshot),
       getReceivable: (id) => receivableSnapshot(read(receivables, id, '结汇单')),

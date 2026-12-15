@@ -1,3 +1,4 @@
+import { checkShipmentLines, sameLines, shipmentShare } from './shipment-lines.mjs';
 import { decimalUnits, rateScale, roundRatio, safeLimit, sumCents, toCnyCents } from './money.mjs';
 import { bankMatch, bankReferenceOf, normalizeBankText } from './cash-values.mjs';
 import { invalid } from './demo-state-schema.mjs';
@@ -68,14 +69,14 @@ function checkPaymentLine(line, currency, payeeId, { sales, purchases }, path, v
   const beforeBinding = line.status === 'reversed' && !line.saleId && purchase.binding &&
     sequence(line.id) < sequence(purchase.binding.id) && !purchase.binding.allocationIds.includes(line.id);
   assert(line.type === 'goods' && (purchase.saleId === line.saleId || beforeBinding) &&
-    (purchase.supplierId === payeeId || (version === 2 && !payeeId)) && purchase.currency === currency, path, '与采购合同归属、收款方或币种不符');
+    (purchase.supplierId === payeeId || (version >= 2 && !payeeId)) && purchase.currency === currency, path, '与采购合同归属、收款方或币种不符');
 }
 
 const activeShipment = (row) => row.status !== 'voided';
 const shipmentSourceFields = ['saleId', 'customerId', 'number', 'currency', 'date', 'rateUnits', 'amountCents', 'status'];
 
 function sameShipmentFields(snapshot, current) {
-  return Object.keys(snapshot).every((key) => key === 'attachments'
+  return Object.keys(snapshot).every((key) => key === 'lines' ? sameLines(snapshot.lines, current.lines) : key === 'attachments'
     ? snapshot.attachments.length === current.attachments.length && snapshot.attachments.every((file, index) =>
       ['name', 'type', 'size', 'lastModified'].every((field) => file[field] === current.attachments[index][field]))
     : snapshot[key] === current[key]);
@@ -92,11 +93,11 @@ function checkShipmentHistory(row, { sales, customers }) {
     const path = row.id + '.history[' + index + ']';
     assert(event.role === 'owner' || event.role === row.createdBy, path + '.role', '出运更正人无权维护该记录');
     for (const revision of [before, after]) {
-      reference(sales, revision.saleId, path + '.saleId');
+      if (!revision.lines) reference(sales, revision.saleId, path + '.saleId');
       reference(customers, revision.customerId, path + '.customerId');
       money(revision, path);
     }
-    const sourceChanged = shipmentSourceFields.some((field) => before[field] !== after[field]);
+    const sourceChanged = !sameLines(before.lines, after.lines, true) || shipmentSourceFields.some((field) => before[field] !== after[field]);
     assert(before.status === 'active' && before.version === index + 1 && after.version === before.version + 1 &&
       (previous ? sameShipmentFields(previous, before) : before.sourceVersion === 1) &&
       after.sourceVersion === before.sourceVersion + Number(sourceChanged), path, '出运更正版本或前后值不连续');
@@ -325,9 +326,9 @@ function checkSettlements(tables, allRecords, funds) {
         const linked = reference(allRecords, source[key], row.id + '.' + key);
         const sameOrder = source.kind === 'shipment' && key === 'sourceId'
           ? [linked, ...(linked.history ?? []).map((entry) => entry.before)].some((shipment) =>
-            activeShipment(shipment) && shipment.saleId === row.saleId && shipment.number === source.number &&
-            shipment.currency === source.currency && shipment.amountCents === centsOf(source.amount) &&
-            shipment.cnyCents === centsOf(source.cnyAmount))
+            activeShipment(shipment) && shipment.number === source.number && shipment.currency === source.currency &&
+            shipmentShare(shipment, row.saleId)?.amountCents === centsOf(source.amount) &&
+            shipmentShare(shipment, row.saleId)?.cnyCents === centsOf(source.cnyAmount))
           : !linked.saleId || linked.saleId === row.saleId || (source.kind === 'tax' && past(linked.id).some((r) => r.saleId === row.saleId));
         assert(sameOrder, row.id + '.' + key, '引用了其他订单或未记录的历史结算来源');
         sources.push(source[key]);
@@ -366,7 +367,7 @@ function checkPayeeSnapshot(row, kind) {
   }
 }
 
-export function checkDemoLinks(tables, nextId, version = 2) {
+export function checkDemoLinks(tables, nextId, version = 3) {
   const { customers, sales, purchases, applications, payments, shipments, receivables,
     receipts, collections, taxReceipts, settlements, orderRevisions } = tables;
   const allRecords = new Map();
@@ -428,7 +429,7 @@ export function checkDemoLinks(tables, nextId, version = 2) {
   }
   for (const row of applications.values()) {
     if (row.payeeId || version === 1) reference(customers, row.payeeId, row.id + '.payeeId');
-    if (version === 2) checkPayeeSnapshot(row, 'applications');
+    if (version >= 2) checkPayeeSnapshot(row, 'applications');
     const suppliers = new Set();
     assert((row.currency !== 'CNY' || row.rateUnits === rateScale) && toCnyCents(row.amountCents, row.rateUnits) <= safeLimit,
       row.id + '.rateUnits', '付款申请折算金额或汇率无效');
@@ -445,8 +446,14 @@ export function checkDemoLinks(tables, nextId, version = 2) {
     }
     approval(row);
   }
+  if (version >= 3) checkShipmentLines(tables, assert);
   for (const table of [shipments, receivables, taxReceipts]) {
     for (const row of table.values()) {
+      if (table === shipments && version >= 3) {
+        reference(customers, row.customerId, row.id + '.customerId');
+        money(row, row.id);
+        continue;
+      }
       const sale = reference(sales, row.saleId, row.id + '.saleId');
       if (table === shipments && !activeShipment(row)) {
         reference(customers, row.customerId, row.id + '.customerId');
@@ -496,13 +503,13 @@ export function checkDemoLinks(tables, nextId, version = 2) {
         row.id + '.origin', '付款来源不完整');
       // In v2 an approved payment can also start with a manual payee.
       // Splitting it, or correcting its links, can confirm a party later.
-      const confirmedOnAllocation = version === 2 && row.payeeConfirmation?.role === 'owner' &&
+      const confirmedOnAllocation = version >= 2 && row.payeeConfirmation?.role === 'owner' &&
         (row.voided || row.allocations.some((share) => share.payeeId === row.confirmedPayeeId));
       assert(Boolean(row.confirmedPayeeId) === Boolean(row.payeeConfirmation) &&
         (!row.confirmedPayeeId || (!row.payeeId && (row.origin === 'exceptional' || confirmedOnAllocation))),
       row.id + '.payeeConfirmation', '收款方核实资料不完整');
       if (row.applicationId) reference(applications, row.applicationId, row.id + '.applicationId');
-      if (version === 2) checkPayeeSnapshot(row, 'payments');
+      if (version >= 2) checkPayeeSnapshot(row, 'payments');
       checkPaymentSplits(row, purchases);
     }
     for (const share of row.allocations) {
@@ -534,7 +541,7 @@ export function checkDemoLinks(tables, nextId, version = 2) {
         const app = reference(applications, share.applicationId, share.id + '.applicationId');
         const line = app.lines.find((entry) => entry.id === share.lineId);
         assert(line && app.status === 'approved' && app.currency === row.currency &&
-          (app.payeeId === payeeId || (version === 2 && (!app.payeeId || !payeeId))) &&
+          (app.payeeId === payeeId || (version >= 2 && (!app.payeeId || !payeeId))) &&
           share.type === line.type && share.purchaseId === line.purchaseId &&
           (share.saleId === line.saleId || (!active(share) && !share.saleId && binding?.saleId === line.saleId)), share.id + '.lineId', '与已批准付款明细不符');
         if (!active(share)) continue;
@@ -579,8 +586,8 @@ export function checkDemoLinks(tables, nextId, version = 2) {
   for (const event of tables.changes.values()) {
     register(event, 'change');
     const before = event.before;
-    if (version === 2) checkPayeeSnapshot(before, event.kind);
-    if (event.kind === 'payments' && version === 2) checkPaymentSplits(before, purchases);
+    if (version >= 2) checkPayeeSnapshot(before, event.kind);
+    if (event.kind === 'payments' && version >= 2) checkPaymentSplits(before, purchases);
     const original = reference(tables[event.kind], before.id, event.id);
     assert(!before.voided && !voids.has(before.id), event.id, '作废后不能继续更正');
     if (event.linksRetained) assert(event.action === 'correct' && before.allocations?.length === 0 &&

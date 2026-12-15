@@ -1,3 +1,4 @@
+import { readSources, sourceRows, previewSources } from './shipment-editor.mjs';
 import {
   adjustmentRow, confirmReceivableForm, invoiceReference, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
   sourceReviewNotice, voidShipmentForm,
@@ -63,18 +64,16 @@ function showCurrencyReview(form, required = false) {
 }
 
 function trackShipment(form, draft) {
-  const { currency, rate, amount } = form.elements;
+  const { currency, rate } = form.elements;
   const previous = moneyContext.get(form);
-  const state = { currency: currency.value, rate: rate.value, amount: amount.value, comparisons: draft?.comparisons ?? previous?.comparisons };
+  const fields = [...form.querySelectorAll('[name=amount], [name=quantity]')];
+  const state = { currency: currency.value, rate: rate.value, amount: fields.map(f => f.value).join(' / '),
+    comparisons: draft?.comparisons ?? previous?.comparisons };
   moneyContext.set(form, state);
   if (!draft && previous?.currency && previous.currency !== currency.value) {
-    // Keep the original correction basis even if the user cleared the amount
-    // or started typing the replacement before selecting its denomination.
-    if (form.dataset.id && !state.comparisons?.length) {
-      compareMoney(form, { currency: previous.currency, amount: amount.defaultValue, rate: rate.defaultValue });
-    }
-    if (previous.amount) compareMoney(form, { ...previous, comparisons: state.comparisons });
-    amount.value = state.amount = '';
+    if (previous.amount) compareMoney(form, previous);
+    fields.forEach(field => { field.value = ''; });
+    state.amount = '';
   }
   showCurrencyReview(form);
 }
@@ -115,20 +114,34 @@ function fileAttachments(form, data, previous) {
 
 export function createShippingUi(session, { openDialog, finish, downloadFile }) {
   const adjustmentUi = createReceivableAdjustmentUi(session, { openDialog, finish, downloadFile });
+  function renderSources(form, lines, focusIndex, focusName) {
+    const doc = form.dataset.id ? session.getShipment(form.dataset.id) : null;
+    const context = shippingContext(session);
+    form.querySelector('[data-source-rows]').innerHTML = sourceRows(context, lines, doc, form.dataset.sourceSale);
+    updateCustomer(form, context.sales.get(lines[0].saleId));
+    previewSources(form, session);
+    form.querySelectorAll('[data-source-line]')[focusIndex]?.querySelector('[name="' + focusName + '"]')?.focus();
+  }
+
   function showShipment({ saleId, id } = {}) {
     const context = shippingContext(session);
     const doc = id ? session.getShipment(id) : null;
     if (doc && !doc.editable) return;
     const order = doc?.saleId ?? saleId;
-    const sale = context.sales.get(order) ?? (doc ? { id: order, number: '—' } : null);
+    const sale = context.sales.get(order);
     const title = doc ? (doc.sourceLocked ? '补充船务信息' : '更正出运') : '新增出运';
     openDialog(title, shipmentForm(context, sale, doc), {
       initialize(form) {
-        if (form) trackShipment(form);
+        if (form) { trackShipment(form); previewSources(form, session); }
       },
-      captureDraft: (form) => moneyContext.get(form),
-      restoreDraft(form, draft) {
-        updateCustomer(form, context.sales.get(form.elements.saleId.value));
+      captureDraft: form => ({ ...moneyContext.get(form), lines: readSources(form), version: form.dataset.version }),
+      restoreDraft(form, draft, _fill, warn) {
+        if (doc && draft.version !== form.dataset.version) {
+          warn('出运已更正，请放弃原编辑并重新核对。');
+          form.dataset.version = draft.version;
+          return;
+        }
+        renderSources(form, draft.lines);
         trackShipment(form, draft);
       },
     });
@@ -164,7 +177,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     if (id && !doc.editable) return;
     if (shipmentId) {
       const shipment = session.getShipment(shipmentId);
-      if (shipment.status !== 'active') return;
+      if (shipment.status !== 'active' || !shipment.saleId) return;
       Object.assign(doc, {
         saleId: shipment.saleId, shipmentIds: [shipment.id], sourceType: 'shipment',
         currency: shipment.currency, rate: shipment.rate, invoiceNumber: shipment.invoiceNumber,
@@ -230,6 +243,20 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
   return {
     actions: {
       ...adjustmentUi.actions,
+      'add-shipment-source'(button) {
+        const form = button.form;
+        const lines = readSources(form);
+        const doc = form.dataset.id ? session.getShipment(form.dataset.id) : null;
+        const saleId = doc?.orderLocked ? doc.saleId : '';
+        lines.push({ saleId, mode: saleId ? lines[0].mode : 'amount' });
+        renderSources(form, lines, lines.length - 1, 'saleId');
+      },
+      'remove-shipment-source'(button) {
+        const form = button.form;
+        const lines = readSources(form);
+        lines.splice([...form.querySelectorAll('[data-source-line]')].indexOf(button.closest('[data-source-line]')), 1);
+        renderSources(form, lines);
+      },
       'new-shipment': () => showShipment(),
       'shipment-from-sale': (button) => showShipment({ saleId: button.dataset.id }),
       'edit-shipment': (button) => showShipment({ id: button.dataset.id }),
@@ -289,16 +316,30 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         const previous = moneyContext.get(form);
         if (previous.currency === target.value) form.elements.rate.value = previous.rate;
         trackShipment(form);
+        previewSources(form, session);
       }
-      if (form?.dataset.form === 'save-shipment' && target.name === 'saleId') {
-        const sale = target.value ? session.getSale(target.value) : null;
-        updateCustomer(form, sale);
-        form.elements.currency.value = sale?.currency ?? 'CNY';
-        form.elements.rate.value = sale?.rate ?? '1';
-        form.elements.rate.readOnly = form.elements.currency.value === 'CNY';
-        form.elements.paymentTerms.value = sale?.paymentTerms ?? '';
+      if (form?.dataset.form === 'save-shipment' && target.closest('[data-source-line]') && target.tagName === 'SELECT') {
+        const lines = readSources(form);
+        const index = [...form.querySelectorAll('[data-source-line]')].indexOf(target.closest('[data-source-line]'));
+        const line = lines[index];
+        if (target.name === 'saleId') {
+          const sale = target.value ? session.getSale(target.value) : null;
+          const mode = sale && (session.getShipmentProgress(sale.id, form.dataset.id).mode ||
+            lines.find(other => other !== line && other.saleId === sale.id)?.mode);
+          line.mode = mode || 'amount';
+          delete line.itemId;
+          delete line.quantity;
+          if (!index) {
+            form.elements.currency.value = sale?.currency ?? 'CNY';
+            form.elements.rate.value = sale?.rate ?? '1';
+            form.elements.rate.readOnly = form.elements.currency.value === 'CNY';
+            form.elements.paymentTerms.value = sale?.paymentTerms ?? '';
+            announceContext(form, sale ? '已带入客户、币种、汇率及付款方式。可合并同客户、同币种的订单。' : '请选择销售订单。');
+          }
+        }
+        renderSources(form, lines, index, target.name);
         trackShipment(form);
-        announceContext(form, sale ? '已带入新订单的客户、币种、汇率及付款方式，请核对出运资料。' : '请选择销售订单以带入客户和币种。');
+        previewSources(form, session);
       }
       if (form?.dataset.form !== 'save-receivable') return;
       if (!['sourceType', 'shipmentIds'].includes(target.name)) return;
@@ -320,7 +361,10 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       adjustmentUi.input(target);
       const form = target.form;
       if (form?.dataset.form === 'save-receivable' && target.name === 'invoiceNumber') target.dataset.manualInvoice = '';
-      if (form?.dataset.form === 'save-shipment' && ['amount', 'rate'].includes(target.name)) trackShipment(form);
+      if (form?.dataset.form === 'save-shipment' && ['quantity', 'amount', 'rate'].includes(target.name)) {
+        trackShipment(form);
+        previewSources(form, session);
+      }
       if (form?.dataset.form === 'save-receivable' && ['rate', 'adjustmentAmount', 'adjustmentReason'].includes(target.name)) {
         if (target.name === 'rate') moneyContext.get(form).rate = target.value;
         renderPreview(form);
@@ -330,15 +374,18 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     forms: {
       ...adjustmentUi.forms,
       'save-shipment'(form, data) {
+        const input = Object.fromEntries(data);
+        for (const name of ['amount', 'saleId', 'itemId', 'mode', 'quantity']) delete input[name];
+        input.lines = readSources(form);
         if (form.dataset.id) {
-          const { reason, currencyReviewed, ...changes } = Object.fromEntries(data);
+          const { reason, currencyReviewed, ...changes } = input;
           changes.attachments = [...form.elements.attachments.files];
           const id = session.updateShipment(form.dataset.id, { changes, reason, expectedVersion: Number(form.dataset.version),
             currencyReviewed: currencyReviewed === 'on' });
           finish('出运更正已保存。', 'shipping/' + id);
           return;
         }
-        const id = session.createShipment({ ...Object.fromEntries(data), attachments: fileAttachments(form, data) });
+        const id = session.createShipment({ ...input, attachments: fileAttachments(form, data) });
         const saleId = form.dataset.sourceSale;
         finish('出运单已登记。', saleId ? 'sales/' + saleId : 'shipping/' + id);
       },
