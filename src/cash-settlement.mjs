@@ -1,5 +1,5 @@
 import { payeeBankDetails } from './payee.mjs';
-import { checkedDate, clean, decimalUnits, requiredText, roundRatio, sumCents, toAmount, withinRange } from './money.mjs';
+import { checkedDate, clean, decimalUnits, requiredText, sumCents, toAmount, withinRange } from './money.mjs';
 import { bankReferenceOf, cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 
@@ -17,9 +17,9 @@ function totalAmount(cents) {
   return toAmount(cents);
 }
 
-// This is a comparison of two rounded figures in the same extraction. It
-// creates no ledger entry and needs no additional stored monetary field.
+// Only historical snapshots have an estimate to compare with cash.
 function disclosure(doc) {
+  if (doc.refundBasis === 'actual') return { scope: scopeOf(doc) };
   const cents = (value) => decimalUnits(value, 2, '退税金额', { allowZero: true });
   return { scope: scopeOf(doc), refundDifference: toAmount(cents(doc.theoreticalRefund) - cents(doc.actualRefund)) };
 }
@@ -59,8 +59,6 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
 
   function draft(saleId, input) {
     const sale = readSale(saleId);
-    const taxDivisor = decimalUnits(input.taxDivisor ?? '1.13', 6, '退税除数');
-    const taxMultiplier = decimalUnits(input.taxMultiplier ?? '0.13', 6, '退税乘数', { allowZero: true });
     const order = ledger.orderSources(saleId);
     const full = input.includedUncollected === undefined || input.scopeMode === 'order';
     const includedUncollected = full ? order.allocations.flatMap((share) => {
@@ -106,7 +104,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     const includedSources = included.map(({ share, slice, reason }) => ({ ...ledger.sourceLine(share, slice), reason }));
     const taxSources = order.taxes.map((item) => ({
       ...moneyFields(item), kind: 'tax', sourceId: item.id, date: item.date, number: item.number,
-      taxNotes: item.notes ?? '', attachmentCount: item.attachments.length,
+      taxNotes: item.notes ?? '',
     }));
     const obligations = [...ledger.outstandingReceivables(saleId), ...purchasing.orderObligations(saleId)].map(balanceSource);
 
@@ -152,6 +150,8 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       const record = fundTables[item.kind]?.get(item.sourceId);
       if (record) {
         item.bankReference = bankReferenceOf(record) || '';
+        // Corrections append evidence. Preserve the prefix visible at extraction.
+        item.attachmentCount = record.attachments.length;
         if (item.kind !== 'tax') {
           if (item.kind === 'payment') Object.assign(item, payeeBankDetails(record), { paymentMethod: record.paymentMethod });
           item.transactionAmount = toAmount(record.amountCents);
@@ -171,8 +171,6 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
     ]).filter(Boolean)])];
     const options = {
       scopeMode: full ? 'order' : 'custom',
-      taxDivisor: rateNumber(taxDivisor), taxMultiplier: rateNumber(taxMultiplier),
-      ...(clean(input.refundReview) ? { refundReview: clean(input.refundReview) } : {}),
       includedUncollected: included.map(({ share, slice, reason }) => ({ fundAllocationId: share.id, amount: toAmount(slice.amountCents), reason })),
       adjustments: entries.map(({ amountCents, reason, attachments }) => ({ amount: toAmount(amountCents), reason, attachments })),
     };
@@ -180,8 +178,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       saleId, saleNumber: sale.number, customerName: tables.customers.get(sale.customerId).name,
       sourceRevision: sourceRevision(saleId), options, sourceIds, unresolved,
       receipts: toAmount(receipts), goodsPayments: toAmount(goods), directExpenses: toAmount(direct),
-      taxBaseGoodsPayments: toAmount(order.goods),
-      theoreticalRefund: totalAmount(roundRatio(order.goods * taxMultiplier, taxDivisor)), actualRefund: toAmount(order.refunds),
+      refundBasis: 'actual', actualRefund: toAmount(order.refunds),
       adjustmentTotal: totalAmount(adjustment), result: totalAmount(receipts + order.refunds - goods - direct + adjustment),
       uncollectedReceipts: toAmount(order.uncollectedReceipts), uncollectedPayments: toAmount(order.uncollectedPayments),
       formalSources, includedSources, uncollectedSources, taxSources, obligations,

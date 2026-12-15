@@ -36,6 +36,12 @@ export function settlementSummary(doc, { saved = false, stale = false, finance }
   const resultLabel = saved ? '已保存结算结果' : stale ? '上次提取结果' : '结算结果';
   const extracted = doc.extractedAt ? '提取于 ' + dateTime(doc.extractedAt) : '旧版未记录提取时间';
   const issues = doc.unresolved;
+  const historical = saved && doc.theoreticalRefund !== undefined;
+  const comparison = historical ? [
+    ['退税货款基数', money(doc.taxBaseGoodsPayments)], ['退税除数', e(doc.options.taxDivisor)], ['退税乘数', e(doc.options.taxMultiplier)],
+    ['理论退税 − 实际退税', `<strong data-refund-difference>${money(doc.refundDifference)}</strong>${doc.refundDifference === 0 ? ' · 无差异' : ''}`],
+    ...(doc.options.refundReview ? [['退税核对说明', e(doc.options.refundReview)]] : []),
+  ] : [];
   const formula = [
     ['本单已收', doc.receipts], ['− 货款', doc.goodsPayments], ['− 直接费用', doc.directExpenses], ['+ 实际退税', doc.actualRefund],
     ...(doc.adjustmentTotal ? [[doc.adjustmentTotal < 0 ? '− 调整' : '+ 调整', Math.abs(doc.adjustmentTotal)]] : []),
@@ -50,16 +56,16 @@ export function settlementSummary(doc, { saved = false, stale = false, finance }
       (r.amount === undefined ? '' : ' <b class="number">' + native(r) + '</b>')).join(' · ') +
       ' <button type="button" class="button quiet" data-view="1">查看待处理事项</button></div>' : ''}
   </section>
-  <details class="change-log"><summary>查看结算明细与退税差异 · 理论退税 <span data-testid="settlement-theoretical-refund">${money(doc.theoreticalRefund)}</span></summary><div class="metrics cash-metrics">
+  <details class="change-log"><summary>查看结算明细${historical ?
+    ` · 历史理论退税 <span data-testid="settlement-theoretical-refund">${money(doc.theoreticalRefund)}</span>` : ''}</summary>
+  <div class="metrics cash-metrics">
     ${metric(saved ? '保存时收支差额' : '提取时收支差额', money(doc.scope.cashDifference), '')}
     ${metric('实际退税', money(doc.actualRefund), '')}
-    ${metric('理论退税', money(doc.theoreticalRefund), '')}
+    ${historical ? metric('理论退税', money(doc.theoreticalRefund), '') : ''}
   </div>` + panel('结算金额', extracted, cashBody(dataList([
     ['结算收入', money(doc.receipts)], ['结算货款', money(doc.goodsPayments)],
     ['结算直接费用', money(doc.directExpenses)], ['独立核算调整', money(doc.adjustmentTotal)],
-    ['退税货款基数', money(doc.taxBaseGoodsPayments)], ['退税除数', e(doc.options.taxDivisor)], ['退税乘数', e(doc.options.taxMultiplier)],
-    ['理论退税 − 实际退税', `<strong data-refund-difference>${money(doc.refundDifference)}</strong>${doc.refundDifference === 0 ? ' · 无差异' : ''}`],
-    ...(doc.options.refundReview ? [['退税核对说明', e(doc.options.refundReview)]] : []),
+    ...comparison,
     ...(doc.uncollectedReceipts ? [['未核销收款', money(doc.uncollectedReceipts)]] : []),
     ...(stale && finance ? [['当前实际退税', money(finance.actualTaxReceipts)],
       ['当前收支差额', money(finance.currentCashDifference)]] : []),
@@ -83,7 +89,7 @@ export function settlementBreakdown(session, doc, historical = false) {
   const lines = settlementLines(doc);
   const balances = doc.obligations.filter((row) => row.kind === 'goods' ||
     (['authorization', 'direct'].includes(row.kind) && row.amount > 0));
-  const approvals = balances.length ? cashSection(panel(historical ? '保存时的合同与申请余额' : '合同与申请余额', '', table(
+  const approvals = balances.length ? cashSection(panel(historical ? '保存时的合同与申请余额' : '合同与申请余额', '合同未付与申请待付可能指向同一笔货款，请勿相加。', table(
     ['单据号', '余额类型', '原币余额', '折合人民币'], balances.map((row) => `<tr>
       <th scope="row">${sourceLink(session, row)}</th>
       <td>${kindLabel(row)}${row.purchaseNumber ? ' · ' + e(row.purchaseNumber) : ''}
@@ -91,7 +97,7 @@ export function settlementBreakdown(session, doc, historical = false) {
       <td class="number">${native(row)}${row.overpaidAmount ? '<small class="cash-cell-note">超付 ' + native(row, row.overpaidAmount) + '</small>' : ''}</td>
       <td class="number">${money(row.cnyAmount)}${row.rate && row.currency !== 'CNY' ? '<small class="cash-cell-note">汇率 ' + e(row.rate) + '</small>' : ''}</td>
     </tr>`)))) : '';
-  return pane(0, cashSection(detailTable(lines)) +
+  return pane(0, cashSection(detailTable(session, lines)) +
       (historical ? changedNumbers(session, doc, session.getSale(doc.saleId), lines) : '')) +
     pane(1, cashSection(panel(historical ? '保存时的未结事项' : '未结事项', '',
       unresolvedTable(session, doc.unresolved, historical ? '本版未记录待办' : '暂无未结事项'))) +
@@ -123,17 +129,22 @@ export function settlementAdjustmentRow(item = {}, index = '') {
     ${action('移除调整', 'remove-settlement-adjustment', null, 'quiet')}</div>`;
 }
 
+function refundHistory(doc) {
+  const title = '实际退税到账';
+  const caption = doc.taxSources.length ? doc.taxSources.length + ' 笔，合计 ' + money(doc.actualRefund) : '尚未登记到账';
+  const rows = doc.taxSources.map(item => `<tr><td>${e(item.date)}</td>
+    <th scope="row">${cashLink(item)}</th><td>${e(item.taxNotes || '—')}</td>
+    <td class="number">${money(item.cnyAmount)}</td></tr>`);
+  return cashSection(panel(title, caption, rows.length ? table(['收款日期', '退税单号', '备注', '到账金额'], rows)
+    : cashBody('<p class="muted">本次结算未包含退税到账。</p>')));
+}
+
 function optionsForm(doc, draft, stale) {
   const options = draft ?? doc.options;
   return `<form data-form="settlement-options" data-id="${e(doc.saleId)}" novalidate>
-    ${cashSection(panel('退税参数', '货款基数 ÷ 除数 × 乘数 = 理论退税', cashBody(`<div class="form-grid">
-      ${inputField('退税除数', 'taxDivisor', options.taxDivisor, 'type="number" min="0.000001" step="0.000001"', true)}
-      ${inputField('退税乘数', 'taxMultiplier', options.taxMultiplier, 'type="number" min="0" step="0.000001"', true)}
-      <div class="field full-width"><label for="refund-review">退税核对说明</label>
-        <textarea id="refund-review" name="refundReview" rows="2" maxlength="500">${e(options.refundReview)}</textarea></div>
-    </div>`)))}
+    ${refundHistory(doc)}
     ${doc.uncollectedSources.length ? `<details class="change-log"><summary>选择结算范围</summary>
-      ${cashSection(panel('可调整收支', '已核销收款和已关联结汇单的付款保留在本次结算中。', uncollectedChoices(doc, draft)))}</details>` : ''}
+      ${cashSection(panel('可调整收支', '已核销收款、已关联结汇单的付款和实际退税均保留。下方可选择其余收支。', uncollectedChoices(doc, draft)))}</details>` : ''}
     ${cashSection(panel('独立核算调整', '增加填正数，减少填负数。', cashBody(`
       <div data-settlement-adjustments>${options.adjustments.map(settlementAdjustmentRow).join('')}</div>
       ${action('添加核算调整', 'add-settlement-adjustment')}`)))}
@@ -185,7 +196,7 @@ export function settlementDetails(session, doc) {
       <span class="badge draft">第 ${doc.version} 版 · ${doc.id === latest.id ? '最新' : '历史'}</span>
       ${settlementStatus(doc)} <span>结算日期 ${e(doc.date)}</span> ${originalScope}</div>` +
     current + settlementSummary(doc, { saved: true }) + review + settlementTabs() + settlementBreakdown(session, doc, true) +
-    pane(2, cashSection(panel('独立核算调整', '', savedAdjustments(doc)))) +
+    pane(2, refundHistory(doc) + cashSection(panel('独立核算调整', '', savedAdjustments(doc)))) +
     pane(3, cashSection(panel('版本记录', roles[doc.savedBy] + '于 ' + dateTime(doc.savedAt) + ' 保存本版', settlementsTable(versions, true))));
 }
 

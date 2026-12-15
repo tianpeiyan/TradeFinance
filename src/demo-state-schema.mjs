@@ -236,6 +236,30 @@ function createSchemas(version) {
     return row;
   }
 
+  function settlementSchema(actual) {
+    return record({
+      ...(actual && { refundBasis: oneOf('actual') }),
+      customerName: actual ? nonempty : optional(nonempty),
+      id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
+      savedBy: actual ? oneOf('owner') : role, savedAt: timestamp, extractedAt: optional(timestamp),
+      sourceIds: array(nonempty), unresolved: array(settlementSource),
+      options: record({
+        scopeMode: actual ? oneOf('order', 'custom') : optional(oneOf('order', 'custom')),
+        ...(!actual && { taxDivisor: rate, taxMultiplier: decimal({ places: 6 }), refundReview: optional(nonempty) }),
+        includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
+        adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
+      }),
+      receipts: amount, goodsPayments: amount, directExpenses: amount,
+      ...(!actual && { taxBaseGoodsPayments: amount, theoreticalRefund: amount }),
+      actualRefund: amount, adjustmentTotal: signedAmount, result: signedAmount,
+      uncollectedReceipts: amount, uncollectedPayments: amount,
+      formalSources: array(settlementSource), includedSources: array(settlementSource),
+      uncollectedSources: array(settlementSource), taxSources: array(settlementSource), obligations: array(settlementSource),
+    });
+  }
+  const historicalSettlement = settlementSchema(false);
+  const actualSettlement = settlementSchema(true);
+
   const incomeIdentity = {
     identityVersion: optional(oneOf(1)), bankReference: optional(nonempty), submissionId: optional(nonempty),
     distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedIncomeIds: array(nonempty) })),
@@ -313,21 +337,12 @@ function createSchemas(version) {
       collectedBy: role, collectedAt: timestamp,
     }),
     taxReceipts: record({ ...cashDoc, voided, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
-    settlements: record({
-      customerName: optional(nonempty),
-      id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
-      savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
-      options: record({
-        scopeMode: optional(oneOf('order', 'custom')), taxDivisor: rate, taxMultiplier: decimal({ places: 6 }), refundReview: optional(nonempty),
-        includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
-        adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
-      }),
-      receipts: amount, goodsPayments: amount, directExpenses: amount, taxBaseGoodsPayments: amount,
-      theoreticalRefund: amount, actualRefund: amount, adjustmentTotal: signedAmount, result: signedAmount,
-      uncollectedReceipts: amount, uncollectedPayments: amount,
-      formalSources: array(settlementSource), includedSources: array(settlementSource),
-      uncollectedSources: array(settlementSource), taxSources: array(settlementSource), obligations: array(settlementSource),
-    }),
+    settlements(value, path) {
+      // Require an explicit discriminator. Losing legacy fields cannot
+      // silently turn a damaged old settlement into an actual-only one.
+      const actual = version >= 5 && Object.hasOwn(plainObject(value, path), 'refundBasis');
+      return (actual ? actualSettlement : historicalSettlement)(value, path);
+    },
     changes(value, path) {
       const { kind } = plainObject(value, path);
       oneOf('sales', 'purchases', 'applications', 'receivables', 'customers', 'receipts', 'payments', 'taxReceipts')(kind, path);
@@ -343,4 +358,5 @@ function createSchemas(version) {
 export const legacyTableSchemas = createSchemas(1);
 export const v2TableSchemas = createSchemas(2);
 export const v3TableSchemas = createSchemas(3);
-export const tableSchemas = createSchemas(4);
+export const v4TableSchemas = createSchemas(4);
+export const tableSchemas = createSchemas(5);

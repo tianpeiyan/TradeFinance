@@ -14,7 +14,6 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
   const reviews = new Map();
 
   function readOptions(form) {
-    const { taxDivisor, taxMultiplier, refundReview } = form.elements;
     const choices = [...form.querySelectorAll('[data-settlement-fund]')].map((row) => ({
       fundAllocationId: row.dataset.settlementFund, selected: row.querySelector('[name="include"]').checked,
       amount: row.querySelector('[name="includedAmount"]').value, reason: row.querySelector('[name="includedReason"]').value,
@@ -23,7 +22,7 @@ export function createSettlementUi(session, { openDialog, finish, downloadFile }
       amount: row.querySelector('[name="adjustmentAmount"]').value, reason: row.querySelector('[name="reason"]').value,
       attachments: [...row.querySelector('[type="file"]').files],
     }));
-    return { taxDivisor: taxDivisor.value, taxMultiplier: taxMultiplier.value, refundReview: refundReview.value, choices, adjustments };
+    return { choices, adjustments };
   }
 
   function stash() {
