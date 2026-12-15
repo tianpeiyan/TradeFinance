@@ -1,4 +1,4 @@
-name: R2 independent preapproval audit
+name: R2 independent final preapproval audit
 on:
   push:
     branches: [review/r2-governance-validation-46]
@@ -10,13 +10,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7c75f915bad48e571540dfd426af13cb7b5b35f5
+          ref: 177bc9e889664d90c06521dd863111eb3fc611d4
           fetch-depth: 0
           persist-credentials: false
       - name: Exact governance and unchanged algorithm
         run: |
-          test "$(git rev-parse HEAD)" = "7c75f915bad48e571540dfd426af13cb7b5b35f5"
-          git fetch origin ddd640237b0cf8bc20952ade4aee5345d7dd6e75 0ff74da0d93cbf63dd103ba8d95bf2b30fed8fa3
+          test "$(git rev-parse HEAD)" = "177bc9e889664d90c06521dd863111eb3fc611d4"
+          git fetch origin ddd640237b0cf8bc20952ade4aee5345d7dd6e75 1f74e25bc2884467c5b6f51a78887ddba56124bc
           python3 - <<'PY'
           import subprocess,re
           base="ddd640237b0cf8bc20952ade4aee5345d7dd6e75"
@@ -27,7 +27,49 @@ jobs:
           assert re.sub(pattern,"EXPECTED",old)==re.sub(pattern,"EXPECTED",new)
           assert set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"]).decode().splitlines())=={path,"docs/delivery-31-governance/r2-preapproval.md"}
           PY
-      - name: Verify reviewed exact acceptance blobs, six negative cases
+      - name: Exact twenty acceptance changes and six tampering rejections
         run: |
           python3 -I scripts/check_delivery31_contract.py --self-test
-          python3 -I scripts/check_delivery31_contract.py ddd640237b0cf8bc20952ade4aee5345d7dd6e75 0ff74da0d93cbf63dd103ba8d95bf2b30fed8fa3
+          python3 -I scripts/check_delivery31_contract.py ddd640237b0cf8bc20952ade4aee5345d7dd6e75 1f74e25bc2884467c5b6f51a78887ddba56124bc
+      - name: Checkout final independent tests on unchanged R1
+        run: |
+          git checkout --detach 1f74e25bc2884467c5b6f51a78887ddba56124bc
+          test "$(git rev-parse HEAD)" = "1f74e25bc2884467c5b6f51a78887ddba56124bc"
+          test -z "$(git diff --name-only ddd640237b0cf8bc20952ade4aee5345d7dd6e75 HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Re-run all business tests; only known missing R2 behavior may fail
+        run: |
+          set +e
+          node --test acceptance/integration/*.test.mjs > /tmp/r2-final-red.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/r2-final-red.log
+          test "$rc" -eq 1
+          python3 - <<'PY'
+          import re
+          log=open('/tmp/r2-final-red.log').read()
+          expected=[
+            'D6: complete A history survives JSON recovery',
+            'D6: invalid archive envelopes and unsupported versions',
+            'D6: real attachment bytes survive JSON recovery',
+            'D6: fragmented foreign-currency allocation and reversal ranges',
+            'D6: exports, replacement and teaching loads require the owner',
+            'R1 independent | approved unbound purchase',
+            'R2 T06/T07/T10/T30 |',
+            'R2 T08/T09 |',
+            'R2 T07/T30 |',
+            'R2 T24–T26 |',
+            'S1-01 / R2: new shipment cannot be changed',
+          ]
+          failed=re.findall(r'^not ok \d+ - (.+)$',log,re.M)
+          assert len(failed)==len(expected) and all(sum(s.startswith(p) for s in failed)==1 for p in expected), failed
+          for summary in ['# tests 141','# pass 130','# fail 11','# skipped 0']:
+              assert summary in log,summary
+          print('FINAL R2 RED BASELINE: 130 passed; 11 expected failures; zero unexpected failures, zero skips.')
+          PY
+      - name: List exact browser cases
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs --list
