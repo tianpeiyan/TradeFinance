@@ -8,7 +8,7 @@ import { createSettlements } from './cash-settlement.mjs';
 import { dateRange } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 import { createDemoStorage } from './demo-storage.mjs';
-import { decodeDemoState, encodeDemoState, tableNames } from './demo-state.mjs';
+import { prepareDemoState, encodeDemoState, tableNames } from './demo-state.mjs';
 import { buildTeachingScenario, listTeachingScenarios, teachingSelection } from './teaching-scenarios.mjs';
 
 export { currencies, today } from './money.mjs';
@@ -80,7 +80,9 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   let scenario = null;
   const tables = Object.fromEntries(tableNames.map((name) => [name, new Map()]));
   const { customers, sales, orderRevisions } = tables;
-  const touchOrder = (id) => orderRevisions.set(id, (orderRevisions.get(id) ?? 0) + 1);
+  function touchOrder(id) {
+    if (id) orderRevisions.set(id, (orderRevisions.get(id) ?? 0) + 1);
+  }
 
   const isOwner = () => currentRole === 'owner';
   const canReadSale = (sale) => isOwner() || sale.createdBy === currentRole;
@@ -102,7 +104,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   function customerSnapshot(customer) {
     return {
       ...customer,
-      bank: canEditCustomer(customer) ? customer.bank : '',
+      ...(!canEditCustomer(customer) && { bank: '', accountName: '', accountNumber: '', bankName: '' }),
       editable: canEditCustomer(customer),
     };
   }
@@ -133,7 +135,10 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     if (isOwner()) corrections.trackParty(previous);
     customers.set(customerId, {
       id: customerId, name, code, type, shortName: clean(input.shortName),
-      contact: clean(input.contact), bank: clean(input.bank),
+      contact: clean(input.contact), bank: clean(input.bank ?? previous?.bank),
+      accountName: clean(input.accountName ?? previous?.accountName),
+      accountNumber: clean(input.accountNumber ?? previous?.accountNumber),
+      bankName: clean(input.bankName ?? previous?.bankName),
       createdBy: previous?.createdBy ?? currentRole,
     });
     return customerId;
@@ -213,7 +218,9 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     tables, getRole: () => currentRole, getCustomer: (id) => customers.get(id), requireOwner, readSale, touchOrder,
     nextId: (prefix) => prefix + '-' + nextId++,
   };
-  const purchasing = createPurchasing({ ...documentContext, transition });
+  const purchasing = createPurchasing({ ...documentContext, transition,
+    payeeDetails: (id) => customers.has(id) && customerSnapshot(customers.get(id)),
+  });
   const shipping = createShipping(documentContext);
   const cash = createCashLedger(documentContext, purchasing.actualPayments, shipping);
   const sourceRevision = (saleId) => saleId + ':' + (orderRevisions.get(saleId) ?? 0);
@@ -248,7 +255,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   const exportArchive = () => encodeDemoState(capture());
   const persistence = storage && createDemoStorage({
     storage, onStatus: onSaveStatus, exportArchive,
-    restore: (archive) => replace(decodeDemoState(archive)),
+    prepare: prepareDemoState, replace,
   });
 
   function simulate(change) {
@@ -271,6 +278,24 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
       throw cause;
     }
   }
+  function bindPurchaseToSale(id, saleId) {
+    const bind = () => transact(() => purchasing.bindPurchaseToSale(id, saleId));
+    if (!persistence) return bind();
+    if (persistence.status.phase === 'recovery-failed') throw new Error('请先恢复本地备份，再关联销售订单。');
+    const revision = persistence.revision;
+    const candidate = simulate(() => bind() && capture());
+    if (!candidate) return false;
+    return encodeDemoState(candidate).then((archive) => {
+      requireOwner();
+      if (revision !== persistence.revision) {
+        if (tables.purchases.get(id)?.saleId === saleId) return false;
+        throw new Error('业务资料已变化，请重新核对采购和销售订单。');
+      }
+      persistence.install(prepareDemoState(archive));
+      return true;
+    });
+  }
+
   const corrections = createCorrections(documentContext, { cash, purchasing, saleFields, transact, simulate, current: () => session });
   const mutations = {
     ...corrections.mutations,
@@ -297,6 +322,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   };
 
   const session = {
+    bindPurchaseToSale,
     ...corrections.operations,
     ...purchasing.operations,
     ...shipping.operations,
@@ -370,6 +396,10 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
       persistence?.schedule({ recovery: true });
     },
     get demoSaveStatus() { return persistence?.status; },
+    getOriginalDemoBackup() {
+      requireOwner();
+      return persistence?.originalBackup ?? null;
+    },
     getRejectedDemoBackup() {
       requireOwner();
       return persistence?.rejectedBackup ?? null;
@@ -381,10 +411,14 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
       requireOwner();
       return exportArchive();
     },
-    async importDemoState(archive) {
+    async importDemoState(archive, raw) {
       requireOwner();
-      replace(decodeDemoState(archive));
-      persistence?.schedule({ recovery: true });
+      const prepared = prepareDemoState(archive);
+      if (persistence) {
+        const state = { ...prepared.archive.state, nextId: Math.max(nextId, prepared.candidate.nextId) };
+        prepared.archive = { ...prepared.archive, state };
+        persistence.install(prepared, raw ?? JSON.stringify(archive));
+      } else replace(prepared.candidate);
       return { restored: true, scenario: session.getTeachingStage() };
     },
     async loadTeachingScenario(selection) {

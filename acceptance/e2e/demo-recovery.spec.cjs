@@ -23,7 +23,7 @@ const { readFile } = require('node:fs/promises');
 //   descriptions are accepted; visual review checks that it covers those cards.
 // - Existing cash-* / receipt-* / settlement-* numeric test ids remain unchanged.
 // - localStorage key tradefinance.demo.state.v1 stores a JSON envelope containing
-//   kind: 'trade-finance-demo', schemaVersion: 1. No other payload fields are read.
+//   kind: 'trade-finance-demo', schemaVersion: 2. No other payload fields are read.
 //   Storage access below is read-only, except a temporary setItem failure shim.
 //   That shim injects a browser storage fault ONLY; it never inserts business data.
 
@@ -118,7 +118,7 @@ async function exportBackup(page) {
   expect(download.suggestedFilename()).toMatch(/\.json$/i);
   const bytes = await downloadBytes(download);
   const envelope = JSON.parse(bytes.toString('utf8'));
-  expect(envelope).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 1 });
+  expect(envelope).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 2 });
   await closeManagement(page);
   return { bytes, envelope };
 }
@@ -188,7 +188,7 @@ test('D6: a restored stale settlement can produce a new version, survive reopeni
   await loadSample(page, 'A', 'stale');
   await companyCash(page, 98000, 71000, 6000, 33000);
   const stored = await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
-  expect(JSON.parse(stored)).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 1 });
+  expect(JSON.parse(stored)).toMatchObject({ kind: 'trade-finance-demo', schemaVersion: 2 });
 
   await reloadAsOwner(page);
   await companyCash(page, 98000, 71000, 6000, 33000);

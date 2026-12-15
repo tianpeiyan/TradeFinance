@@ -1,6 +1,6 @@
 import { e } from './view-components.mjs';
 
-const identityFields = ['number', 'bankReference', 'reference', 'account', 'payeeId', 'payeeName', 'date', 'amount', 'currency', 'rate', 'fee'];
+const identityFields = ['number', 'bankReference', 'reference', 'account', 'payeeId', 'payeeName', 'payeeAccountName', 'payeeAccount', 'payeeBank', 'paymentMethod', 'date', 'amount', 'currency', 'rate', 'fee'];
 const factKey = (data) => JSON.stringify(identityFields.map((field) => data.get(field)));
 
 export function paymentIdentityFields() {

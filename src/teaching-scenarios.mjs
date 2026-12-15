@@ -58,7 +58,7 @@ function application(session, payeeId, number, purpose, lines, applicationDate =
 
 function payment(session, applicationId, reference, amount, paymentDate, allocations) {
   const id = session.recordPayment(applicationId, {
-    date: paymentDate, reference, amount, allocations, attachments: syntheticFile(reference, '付款凭证'),
+    date: paymentDate, reference, amount, allocations, paymentMethod: '银行转账', attachments: syntheticFile(reference, '付款凭证'),
   });
   return session.getActualPayment(id).allocations;
 }

@@ -13,6 +13,8 @@ export function financeTasks(session, sales, customerName) {
   const { receivables, collections, unassigned } = session.listFinanceTasks();
   const orders = new Map(sales.map((sale) => [sale.id, sale]));
   const order = (id) => (orders.has(id) ? orderLink(orders.get(id)) : '—');
+  const applicationOrders = (app) => [...new Set(app.lines.map((line) => line.saleId ? order(line.saleId)
+    : line.type === 'goods' ? '未关联销售订单' : '公司间接费用'))].join('、');
   const rows = [];
   const number = (x, n = x.amount) => e(x.currency) + ' ' + amount.format(n);
   function add(group, title, party, orderText, value, source, button, attrs = '') {
@@ -28,8 +30,8 @@ export function financeTasks(session, sales, customerName) {
     add(
       '审批',
       (sale ? '销售' : doc.supplierId ? '采购' : '付款') + '审批',
-      (sale ? '收 · ' : '付 · ') + e(customerName(doc.customerId || doc.supplierId || doc.payeeId)),
-      sale ? '—' : doc.lines ? [...new Set(doc.lines.map((l) => l.saleId))].map(order).join('、') : order(doc.saleId),
+      (sale ? '收 · ' : '付 · ') + e(doc.lines ? doc.payeeName || '未记录' : customerName(doc.customerId || doc.supplierId)),
+      sale ? '—' : doc.lines ? applicationOrders(doc) : doc.saleId ? order(doc.saleId) : '未关联销售订单',
       number(doc),
       recordLink(page, doc.id, doc.number),
       action('查看', 'review', doc.id),
@@ -41,8 +43,8 @@ export function financeTasks(session, sales, customerName) {
     add(
       '付款',
       candidates.length ? '已有付款，请核对' : '申请待付',
-      '付 · ' + e(customerName(app.payeeId)),
-      [...new Set(app.lines.map((l) => l.saleId))].map(order).join('、'),
+      '付 · ' + e(app.payeeName || '未记录'),
+      applicationOrders(app),
       number(app, app.remainingAmount),
       recordLink('payments', app.id, app.number) +
         '<small class="cash-cell-note">' +

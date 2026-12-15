@@ -139,9 +139,12 @@ export function workbench(session, customerName) {
   }
 
   const tasks = financeTasks(session,sales,customerName);
+  const waiting = session.getFinancials().unboundGoodsPayments;
   const recent = sales.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   return heading('工作台', '', action('新建销售订单', 'new-sale', null, 'primary')) +
     `<div class="workbench-tasks">${tasks || '<div class="task-clear"><strong>暂无待办</strong><p>可查阅近期订单或建立新订单。</p></div>'}</div>` +
+    (waiting ? '<p class="cash-record-context">待确定订单归属货款 ' + money(waiting) +
+      ' · 已计入公司实付 <a href="#/purchasing">查看采购合同</a></p>' : '') +
     panel('近期订单', '', salesTable(recent, customerName, '暂无销售订单', '创建订单后，这里将显示合同、客户和审批状态。', session),
       '<a class="button secondary" href="#/sales">查看全部订单</a>');
 }
@@ -209,6 +212,7 @@ export function dashboard(session, customerName, filters, cashKind = '') {
     </section>`+
     cashSection(panel('当前待处理余额', '', `<div class="panel-body">${dataList([
       ['未分配收款', money(totals.unallocatedReceipts)], ['未分配付款', money(totals.unallocatedPayments)],
+      ['待确定订单归属货款', money(totals.unboundGoodsPayments)],
       ['未核销金额', money(totals.outstandingReceivablesCny)], ['采购合同未付', money(totals.unpaidGoods)],
       ['申请待付 · 货款', money(totals.pendingGoodsPayments)], ['超付金额', money(totals.overpaidGoods)],
       ['申请待付 · 直接费用', money(totals.pendingDirectPayments)], ['采购合同金额', money(totals.payableGoods)],
@@ -263,7 +267,10 @@ export function customerDetails(customer) {
     ['单位名称', e(customer.name)], ['单位简称', text(customer.shortName)], ['单位代码', text(customer.code)], ['往来类型', customerTypes[customer.type]],
     ['业务员', roles[customer.createdBy]], ['联系人', text(customer.contact)],
   ];
-  if (customer.editable) details.push(['开户行及账户', text(customer.bank)]);
+  if (customer.editable) {
+    details.push(['账户名', text(customer.accountName)], ['账号', text(customer.accountNumber)], ['开户行', text(customer.bankName)]);
+    if (customer.bank) details.push(['原开户行及账户', text(customer.bank)]);
+  }
   return dataList(details) +
     (customer.editable ? `<div class="dialog-actions">${action('编辑资料', 'edit-customer', customer.id, 'primary')}</div>` : '');
 }
@@ -279,7 +286,10 @@ export function customerForm(customer = {}, { fixedType = false } = {}) {
       <div class="field"><label for="customer-type">${requiredLabel('往来类型')}</label>
         <select id="customer-type" name="type" required>${options(types, customer.type ?? 'customer')}</select></div>
       <label>联系人<input name="contact" maxlength="80" value="${e(customer.contact)}"></label>
-      <label class="full-width">开户行及账户<input name="bank" maxlength="150" value="${e(customer.bank)}"></label>
+      <label>账户名<input name="accountName" maxlength="120" value="${e(customer.accountName)}"></label>
+      <label>账号<input name="accountNumber" maxlength="150" value="${e(customer.accountNumber)}"></label>
+      <label>开户行<input name="bankName" maxlength="120" value="${e(customer.bankName)}"></label>
+      ${customer.bank ? '<p class="muted full-width">原开户行及账户 · ' + e(customer.bank) + '</p>' : ''}
     </div>
     <p class="form-error" role="alert" hidden></p>
     <div class="dialog-actions">${action('取消', 'close-dialog', null, 'quiet')}

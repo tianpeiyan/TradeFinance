@@ -35,6 +35,7 @@ const session = createSession({
   storage: {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
+    removeItem: (key) => window.localStorage.removeItem(key),
   },
   onSaveStatus(status) {
     updateDemoSaveStatus(app, status);
@@ -777,7 +778,7 @@ dialog.addEventListener('change', ({ target }) => {
   refreshFieldError(target);
 });
 
-document.addEventListener('submit', (event) => {
+document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
@@ -804,7 +805,7 @@ document.addEventListener('submit', (event) => {
         reviewDocument(form.dataset.id, intent, data.get('reason'));
         break;
       default:
-        documentForms[form.dataset.form]?.(form, data, intent);
+        await documentForms[form.dataset.form]?.(form, data, intent);
     }
   } catch (error) {
     cashFormError(form, error.message);

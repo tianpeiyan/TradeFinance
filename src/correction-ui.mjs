@@ -1,3 +1,4 @@
+import { changePayee, methodField, recipientFields } from './payee-ui.mjs';
 import { action, e, money, dateTime, options, requiredLabel, contractAttachments } from './view-components.mjs';
 import { cashForm, inputField, fileField, centsInput, reasonField, syncCashParty, thirdPartyField } from './cash-fields.mjs';
 import { refreshFieldError, showFieldError } from './form-validation.mjs';
@@ -45,7 +46,7 @@ export function historyDetails(session, id) {
     .map(
       ({ before: r, reason, date, action, collections, linksRetained }) =>
         `<p>${dateTime(date)} · 老板${action === 'void' ? '作废误录' : '更正'}${reason ? ' · ' + e(reason) : ''}</p>
-    <p>原记录 ${e(r.name || r.number)} ${e(r.code || r.payeeName || r.payerName)} ${linksRetained ? '· 当次保留原分配与核销' : ''} ${e(r.date)} ${r.account ? ' · 账户 ' + e(r.account) : ''} ${r.bankReference ? ' · 银行流水号 ' + e(r.bankReference) : ''}
+    <p>原记录 ${e(r.name || r.number)} ${e(r.code || r.payeeName || r.payerName)} ${linksRetained ? '· 当次保留原分配与核销' : ''} ${e(r.date)} ${r.payeeName ? e([r.paymentMethod || '付款方式未记录', r.payeeAccountName, r.payeeAccount, r.payeeBank].filter(Boolean).join(' · ')) : ''} ${r.account ? ' · 账户 ' + e(r.account) : ''} ${r.bankReference ? ' · 银行流水号 ' + e(r.bankReference) : ''}
     ${r.currency ? money(r.amount ?? Number(r.amountCents) / 100, r.currency) : ''} ${e(r.description || r.notes)}
     ${r.advanceAmount || r.depositAmount ? '定金 ' + money(r.advanceAmount ?? r.depositAmount, r.currency) : ''}
     ${(r.allocations ?? [])
@@ -53,7 +54,7 @@ export function historyDetails(session, id) {
       .map(
         (
           a,
-        ) => ` · ${a.saleId ? e(session.getSale(a.saleId).number) : '公司'} ${money(Number(a.amountCents) / 100, a.currency)}
+        ) => ` · ${a.saleId ? e(session.getSale(a.saleId).number) : a.type === 'goods' ? '未关联销售订单' : '公司'} ${money(Number(a.amountCents) / 100, a.currency)}
     ${a.type ? paymentTypes[a.type] : ''} ${a.purchaseId ? e(session.getPurchase(a.purchaseId).number) : ''}
     ${a.applicationId ? e(session.getPaymentApplication(a.applicationId).number) : ''}`,
       )
@@ -128,7 +129,6 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
   }
   function portion(kind, a = {}) {
     const payment = kind === 'payments';
-    const payees = new Map(payment ? parties(false) : []);
     const lines = payment
       ? s
           .listPaymentApplications()
@@ -136,7 +136,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
           .flatMap((app) =>
             app.lines.map((l) => [
               app.id + '/' + l.id,
-              app.number + ' · ' + payees.get(app.payeeId) +
+              app.number + ' · ' + (app.payeeName || '未记录') +
                 ' · ' + paymentTypes[l.type] + ' ' + money(l.amount, app.currency),
             ]),
           )
@@ -238,10 +238,12 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
                     [['', '待核对'], ...parties(false)],
                     payeeId,
                   ) +
-                  inputField('收款方名称', 'payeeName', payeeId ? '' : doc.payeeName, 'maxlength="120"', true, 'data-unknown-party')
+                  inputField('收款方名称', 'payeeName', payeeId ? '' : doc.payeeName, 'maxlength="120"', true, 'data-unknown-party') +
+                  methodField(doc.paymentMethod, { historical: doc.methodMissingInV1 })
                 : select('客户', 'customerId', [['', '待认领'], ...parties(true)], doc.customerId) +
                   inputField('付款人名称', 'payerName', customer ? '' : doc.payerName, 'maxlength="120"', true, 'data-unknown-party'))) +
           '<details class="d2-extra full-width"><summary>银行信息与凭证</summary>' + grid(
+            (payment ? recipientFields(doc) : '') +
             inputField(payment ? '付款账户' : '收款账户', 'account', doc.account) +
             inputField('银行流水号', 'bankReference', doc.bankReference) +
             (payment ? inputField('手续费', 'fee', doc.fee, 'type="number" min="0" step="0.01"') : '') +
@@ -269,7 +271,10 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
         const party = form.elements.payeeId ?? form.elements.customerId;
         if (party) syncCashParty(party);
         function refresh({ target }) {
-          if (target === party) syncCashParty(party);
+          if (target === party) {
+            if (payment) changePayee(party, s, party.value === payeeId ? doc : undefined);
+            else syncCashParty(party);
+          }
           if (target.name === 'currency') {
             form.elements.rate.readOnly = target.value === 'CNY';
             form.elements.rate.value = form.elements.rate.readOnly ? '1' : '';

@@ -2,6 +2,7 @@ import {
   checkedDate, clean, decimalUnits, exchangeRate, requiredText, roundRatio,
   sumCents, toAmount, toCnyCents, today, withinRange,
 } from './money.mjs';
+import { payeeSnapshot } from './payee.mjs';
 import { createActualPayments } from './actual-payments.mjs';
 import { rateNumber } from './cash-values.mjs';
 
@@ -39,7 +40,7 @@ export function purchaseDeposit(contractAmount, input) {
   };
 }
 
-export function createPurchasing({ tables, getRole, requireOwner, readSale, getCustomer, transition, nextId, touchOrder }) {
+export function createPurchasing({ tables, getRole, requireOwner, readSale, getCustomer, payeeDetails, transition, nextId, touchOrder }) {
   const { purchases, applications } = tables;
   const isOwner = () => getRole() === 'owner';
   const canRead = (doc) => isOwner() || doc.createdBy === getRole();
@@ -85,11 +86,13 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const previous = id ? read(documents, id, '单据') : undefined;
     if (previous && !canEdit(previous)) throw new Error('仅申请人可以编辑草稿或已驳回单据。');
     const doc = {
-      ...fields(input, id), id: id ?? nextId(documents === purchases ? 'purchase' : 'payment'),
+      ...(previous?.binding && { binding: previous.binding }),
+      ...fields(input, id),
       createdBy: previous?.createdBy ?? getRole(), status: previous?.status ?? 'draft',
       rejectionReason: previous?.rejectionReason ?? '', history: [...(previous?.history ?? [])],
     };
     if (ready) submit(doc);
+    doc.id = id ?? nextId(documents === purchases ? 'purchase' : 'payment');
     documents.set(doc.id, doc);
     if (documents === applications) touchApplication(previous, doc);
     if (documents === purchases && linkedPurchase(doc.id)) touchOrder(doc.saleId);
@@ -116,9 +119,10 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
 
   function approvePurchase(id, options) {
     const purchase = pendingDocument(purchases, id);
-    const saleStatus = readSale(purchase.saleId).status;
+    const saleStatus = purchase.saleId ? readSale(purchase.saleId).status : null;
     const early = options?.allowUnapprovedSale === true;
-    if (!early && saleStatus !== 'approved') throw new Error(unapprovedSaleMessage + '。');
+    if (early && !saleStatus) throw new Error('未关联销售订单的采购可直接审批。');
+    if (saleStatus && !early && saleStatus !== 'approved') throw new Error(unapprovedSaleMessage + '。');
     if (early && saleStatus === 'approved') throw new Error('关联销售订单已通过审批，请使用普通通过。');
     const reason = early ? requiredText(options.reason, '请填写提前采购原因。') : '';
     withinRange(approvedPurchases() + purchase.cnyCents, '有效采购合同总额超出可统计范围。');
@@ -141,12 +145,14 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
 
   function purchaseFields(input, id) {
     const number = numberFor(input.number, purchases, id, '采购合同号');
-    const sale = readSale(input.saleId);
-    if (getCustomer(input.supplierId)?.type !== 'supplier') throw new Error('请选择供应商。');
     const previous = purchases.get(id);
+    const saleId = previous?.binding && previous.saleId === input.saleId ? previous.saleId :
+      input.saleId ? readSale(input.saleId).id : '';
+    if (getCustomer(input.supplierId)?.type !== 'supplier') throw new Error('请选择供应商。');
+    if (previous?.binding && saleId !== previous.saleId) throw new Error('请保留已关联的销售订单。');
     const currency = input.currency ?? previous?.currency ?? 'CNY';
     if (previous && actualPayments.allAllocations().some((item) => item.purchaseId === id) &&
-      (previous.saleId !== sale.id || previous.supplierId !== input.supplierId || previous.currency !== currency)) {
+      (previous.saleId !== saleId || previous.supplierId !== input.supplierId || previous.currency !== currency)) {
       throw new Error('采购合同已有实际付款关联，请保留原销售订单、供应商及币种。');
     }
     const changedCurrency = previous && previous.currency !== currency;
@@ -161,7 +167,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const amountCents = decimalUnits(input.amount, 2, '合同金额');
     const cnyCents = withinRange(toCnyCents(amountCents, rateUnits), '采购合同折算金额超出可录入范围。');
     return {
-      number, saleId: sale.id, supplierId: input.supplierId, currency, rateUnits, amountCents, cnyCents,
+      number, saleId, supplierId: input.supplierId, currency, rateUnits, amountCents, cnyCents,
       date: checkedDate(input.date || today(), '签约日期'),
       description: clean(input.description),
       ...purchaseDeposit(input.amount, input), attachments: Array.from(input.attachments ?? []),
@@ -177,7 +183,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     if (type === 'goods') {
       const purchase = read(purchases, input.purchaseId, '采购合同');
       if (purchase.status !== 'approved') throw new Error('货款需引用已通过审批的采购合同。');
-      if (purchase.supplierId !== payeeId) throw new Error('货款收款方必须与采购合同供应商一致。');
+      if (payeeId && purchase.supplierId !== payeeId) throw new Error('货款收款方必须与采购合同供应商一致。');
       if (purchase.currency !== currency) throw new Error('货款申请币种须与采购合同币种一致。');
       if (input.saleId && input.saleId !== purchase.saleId) throw new Error('销售订单与采购合同不匹配。');
       return { type, saleId: purchase.saleId, purchaseId: purchase.id, amountCents };
@@ -193,21 +199,23 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
 
   function paymentFields(input, id) {
     const number = numberFor(input.number, applications, id, '申请单号');
-    if (!getCustomer(input.payeeId)) throw new Error('请选择收款方。');
+    const recipient = payeeSnapshot(input, payeeDetails);
     const currency = input.currency ?? 'CNY';
     const rateUnits = exchangeRate(currency, input.rate);
     const purpose = clean(input.purpose);
     if (!Array.isArray(input.lines) || !input.lines.length) throw new Error('请填写至少一条付款明细。');
     const lines = input.lines.map((line, index) => ({
-      ...paymentLine(line, input.payeeId, currency, index), id: 'line-' + (index + 1),
+      ...paymentLine(line, recipient.payeeId, currency, index), id: 'line-' + (index + 1),
     }));
+    const suppliers = new Set(lines.filter((line) => line.purchaseId).map((line) => purchases.get(line.purchaseId).supplierId));
+    if (suppliers.size > 1) throw new Error('请将不同供应商的货款分开申请。');
     const amountCents = withinRange(sumCents(lines, (line) => line.amountCents), '付款申请合计超出可录入范围。');
     withinRange(toCnyCents(amountCents, rateUnits), '付款申请折算金额超出可录入范围。');
     return {
-      number, payeeId: input.payeeId, currency, rateUnits, purpose, lines, amountCents,
+      number, ...recipient, currency, rateUnits, purpose, lines, amountCents,
       date: checkedDate(input.date || today(), '申请日期'),
       dueDate: clean(input.dueDate) ? checkedDate(input.dueDate, '应付日期') : '',
-      payeeBank: clean(input.payeeBank), payeeAccount: clean(input.payeeAccount), notes: clean(input.notes),
+      notes: clean(input.notes),
       attachments: Array.from(input.attachments ?? []),
     };
   }
@@ -234,7 +242,8 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const { requested, occupied, paid, authorized } = purchaseAmounts(purchase);
     return {
       ...fields, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), rate: rateNumber(rateUnits),
-      saleStatus: readSale(purchase.saleId).status, currencyToken: purchaseCurrencyToken(purchase),
+      ...(purchase.binding && { binding: structuredClone(purchase.binding) }),
+      saleStatus: tables.sales.get(purchase.saleId)?.status ?? null, currencyToken: purchaseCurrencyToken(purchase),
       approvalException: approvalException ? { ...approvalException } : null,
       attachments: [...purchase.attachments], history: copyHistory(purchase),
       editable: canEdit(purchase), reviewable: reviewable(purchase),
@@ -250,7 +259,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     const { amountCents, rateUnits, ...fields } = application;
     const lineBalances = balances(application);
     const paid = sumCents(lineBalances, (line) => line.paid);
-    const shares = actualPayments.allocations().filter((item) => item.applicationId === application.id && item.saleId);
+    const shares = actualPayments.allocations().filter((item) => item.applicationId === application.id && item.type !== 'indirect');
     const collectionStatus = (lines, portions) => lines.every((line) => line.type === 'indirect')
       ? 'notApplicable' : portions.length ? actualPayments.collectionStatus(portions) : 'awaitingPayment';
     return {
@@ -293,6 +302,46 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
     return actualPayments.addApprovedPayment(application, balances(application), input);
   }
 
+  // Only active shares change. A binding event identifies the shares that
+  // crossed the boundary, including children of a previously split payment.
+  function bindPurchaseToSale(id, saleId) {
+    requireOwner();
+    const purchase = read(purchases, id, '采购合同');
+    const sale = readSale(saleId);
+    if (purchase.saleId === saleId) return false;
+    if (purchase.saleId) throw new Error('采购合同 ' + purchase.number + ' 已关联其他销售订单，不能直接改移归属。');
+    const lines = [];
+    const targets = new Set();
+    for (const app of applications.values()) {
+      for (const line of app.lines.filter((item) => item.purchaseId === id)) {
+        if (line.saleId && line.saleId !== saleId) throw new Error('付款申请 ' + app.number + ' 已归属其他销售订单。');
+        lines.push(line);
+        targets.add(app.id + '/' + line.id);
+      }
+    }
+    const shares = actualPayments.allocations().filter((item) =>
+      item.purchaseId === id || targets.has(item.applicationId + '/' + item.lineId));
+    for (const share of shares) {
+      if (share.purchaseId !== id || (share.saleId && share.saleId !== saleId)) {
+        throw new Error('实际付款 ' + actualPayments.read(share.sourceId).number + ' 的采购或销售归属有冲突。');
+      }
+    }
+    const pastPayment = [...tables.changes.values()].some((event) => event.kind === 'payments' &&
+      event.before.allocations.some((share) => share.purchaseId === id));
+    if ((purchase.status !== 'draft' || shares.length || lines.length || pastPayment) && sale.status !== 'approved') {
+      throw new Error('采购已提交审批或发生付款，请选择已通过审批的销售订单。');
+    }
+    purchase.binding = {
+      id: nextId('binding'), saleId, role: getRole(), date: new Date().toISOString(),
+      purchaseStatus: purchase.status, allocationIds: shares.map((share) => share.id),
+    };
+    purchase.saleId = saleId;
+    for (const line of lines) line.saleId = saleId;
+    for (const share of shares) share.saleId = saleId;
+    touchOrder(saleId);
+    return true;
+  }
+
   function orderObligations(saleId) {
     const goods = [...purchases.values()].filter((purchase) =>
       purchase.status === 'approved' && (!saleId || purchase.saleId === saleId)).map((purchase) => {
@@ -307,7 +356,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
       };
     });
     const approvals = [...applications.values()].filter((application) => application.status === 'approved').flatMap((application) =>
-      balances(application).filter((line) => line.saleId && (!saleId || line.saleId === saleId)).map((line) => ({
+      balances(application).filter((line) => line.type !== 'indirect' && (!saleId || line.saleId === saleId)).map((line) => ({
         kind: line.type === 'goods' ? 'authorization' : 'direct',
         sourceId: application.id, number: application.number, lineId: line.id, saleId: line.saleId,
         ...(line.purchaseId ? { purchaseId: line.purchaseId, purchaseNumber: purchases.get(line.purchaseId).number } : {}),
@@ -320,7 +369,7 @@ export function createPurchasing({ tables, getRole, requireOwner, readSale, getC
   return {
     usesParty: (id) => [...purchases.values()].some((p) => p.supplierId === id) ||
       [...applications.values()].some((a) => a.payeeId === id) || actualPayments.usesParty(id),
-    actualPayments, approvedPurchases, orderObligations,
+    actualPayments, approvedPurchases, orderObligations, bindPurchaseToSale,
     operations: {
       getPurchase: (id) => purchaseSnapshot(read(purchases, id, '采购合同')),
       listPurchases: () => [...purchases.values()].filter(canRead).map(purchaseSnapshot),

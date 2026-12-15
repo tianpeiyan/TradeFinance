@@ -1,0 +1,21 @@
+// Run at the root of an export of 282cc8821003ff39b03391da3658031f84e6dd29.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { createSession } from './src/demo-session.mjs';
+for (const file of ['acceptance/fixtures/b1-legacy-coverage.json',
+  'acceptance/fixtures/delivery31/legacy-b2.json','acceptance/fixtures/delivery31/legacy-s2.json','synthetic-v1.json']) {
+  const session = createSession();
+  const raw = readFileSync(file);
+  const input = JSON.parse(raw);
+  assert.equal(input.schemaVersion, 1);
+  await session.importDemoState(input);
+  const restored = await session.exportDemoState();
+  assert.equal(restored.schemaVersion,1);
+  assert.deepEqual(restored.state, input.state);
+  console.log(file,JSON.stringify({
+    sha256:createHash('sha256').update(raw).digest('hex'),
+    roundtrip:true, settlements:restored.state.tables.settlements.map(v => v.result),
+    amounts:session.getFinancials(),
+  }));
+}

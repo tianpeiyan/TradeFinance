@@ -51,7 +51,7 @@ async function paid(s, supplierId, number, line, options = {}) {
   const currency = options.currency ?? 'CNY';
   const rate = options.rate ?? 1;
   const applicationId = await application(s, supplierId, number, [line], currency, rate, options.purpose);
-  const paymentId = await s.recordPayment(applicationId, { date: options.date ?? date,
+  const paymentId = await s.recordPayment(applicationId, { paymentMethod: '银行转账', date: options.date ?? date,
     amount: line.amount, currency, rate, fee: options.fee ?? 0, reference: number + '-BANK' });
   return { applicationId, paymentId };
 }
@@ -300,9 +300,9 @@ test('D4-D5: existing multi-line payments expose unique actual shares; formal re
     { type: 'goods', saleId: c.id, purchaseId: pc, amount: 30000 },
   ]);
   const [bl, cl] = (await s.getPaymentApplication(app)).lines;
-  const first = await s.recordPayment(app, { date, amount: fixture.B.payments[0], currency: 'CNY', rate: 1,
+  const first = await s.recordPayment(app, { paymentMethod: '银行转账', date, amount: fixture.B.payments[0], currency: 'CNY', rate: 1,
     allocations: [{ lineId: bl.id, amount: 20000 }, { lineId: cl.id, amount: 10000 }] });
-  const second = await s.recordPayment(app, { date: laterDate, amount: fixture.B.payments[1], currency: 'CNY', rate: 1 });
+  const second = await s.recordPayment(app, { paymentMethod: '银行转账', date: laterDate, amount: fixture.B.payments[1], currency: 'CNY', rate: 1 });
   const firstView = await s.getActualPayment(first);
   const secondView = await s.getActualPayment(second);
   assert.equal(firstView.id, first);
@@ -330,7 +330,7 @@ test('D4-D5: existing multi-line payments expose unique actual shares; formal re
     b: await s.getReceivableFinancials(rb), application: await s.getPaymentApplication(app) });
   await unchanged(async () => s.confirmCollections([{ fundAllocationId: indirectAllocation.id, receivableId: rb, amount: 1 }]), read);
   await unchanged(async () => s.confirmCollections([{ fundAllocationId: ca1.id, receivableId: rb, amount: 1 }]), read);
-  await unchanged(async () => s.recordPayment(app, { date, amount: 1, currency: 'CNY', rate: 1 }), read);
+  await unchanged(async () => s.recordPayment(app, { paymentMethod: '银行转账', date, amount: 1, currency: 'CNY', rate: 1 }), read);
   assert.ok(!(await s.getCollectionCandidates(rb)).some(item => item.fundAllocationId === indirectAllocation.id));
   await amounts(s.getFinancials(), { actualPayments: fixture.B.companyPaid, indirectExpenses: 1000, cashPayments: 51000 });
   await amounts(s.getOrderFinancials(b.id), { actualPayments: 20000 });
@@ -339,7 +339,7 @@ test('D4-D5: existing multi-line payments expose unique actual shares; formal re
 
 test('D4-D5: exceptional cash exists before paperwork; later links consume approval without duplicating cash', async () => {
   const { s, supplierId, sales: [a] } = await world([{ number: 'BACKFILL', amount: 5000 }]);
-  const paymentId = await s.recordExceptionalPayment({ number: 'DEMO-EXCEPTION', payeeId: supplierId,
+  const paymentId = await s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-EXCEPTION', payeeId: supplierId,
     date, amount: 1200, currency: 'CNY', rate: 1, fee: 10, reason: '银行已经付款，补齐关联手续', attachments });
   await amounts(s.getActualPayment(paymentId), { amount: 1200, cnyAmount: 1200, unallocatedAmount: 1200 });
   await amounts(s.getFinancials(), { actualPayments: 1200, paymentFees: 10, cashPayments: 1210, unallocatedPayments: 1200 });
@@ -370,7 +370,7 @@ test('D4-D5: exceptional cash exists before paperwork; later links consume appro
   const read = async () => ({ actual: await s.getActualPayment(paymentId), finance: await s.getFinancials(),
     app: await s.getPaymentApplication(app), purchase: await s.getPurchase(purchaseId) });
   await unchanged(async () => s.linkPaymentAllocation(allocationId, { applicationId: app, lineId, reason: '重复关联' }), read);
-  await unchanged(async () => s.recordPayment(app, { date: laterDate, amount: 1, currency: 'CNY', rate: 1 }), read);
+  await unchanged(async () => s.recordPayment(app, { paymentMethod: '银行转账', date: laterDate, amount: 1, currency: 'CNY', rate: 1 }), read);
   await s.allocateExceptionalPayment(paymentId, { type: 'direct', saleId: a.id, amount: 100, reason: '订单直接费用' });
   await s.allocateExceptionalPayment(paymentId, { type: 'indirect', amount: 100, reason: '公司日常费用' });
   await amounts(s.getActualPayment(paymentId), { unallocatedAmount: 0 });
@@ -386,7 +386,7 @@ test('D4-D5: exceptional allocation validates approval, matching lines, limits a
   const lineId = (await s.getPaymentApplication(app)).lines[0].id;
   const input = { number: 'DEMO-GUARD-BANK', payeeId: supplierId, date, amount: 1000, currency: 'CNY', rate: 1,
     reason: ' ' };
-  const paymentId = await s.recordExceptionalPayment(input);
+  const paymentId = await s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' });
   assert.equal((await s.getActualPayment(paymentId)).reason, '');
   await amounts(s.getActualPayment(paymentId), { amount: 1000, unallocatedAmount: 1000 });
   const read = async () => ({ actuals: await s.listActualPayments(), receipts: await s.listReceipts(), finance: await s.getFinancials(),
@@ -394,7 +394,7 @@ test('D4-D5: exceptional allocation validates approval, matching lines, limits a
   const allocationInput = { type: 'goods', saleId: a.id, purchaseId, applicationId: app, lineId,
     amount: 400, reason: '补充付款依据' };
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, allocationInput), read);
-  await unchanged(async () => s.recordExceptionalPayment(input), read);
+  await unchanged(async () => s.recordExceptionalPayment({ ...input, paymentMethod: '银行转账' }), read);
   await s.approvePaymentApplication(app);
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, { ...allocationInput, amount: 400.01 }), read);
   await unchanged(async () => s.allocateExceptionalPayment(paymentId, { ...allocationInput, lineId: 'no-such-line' }), read);
@@ -416,7 +416,7 @@ test('D4-D5: exceptional allocation validates approval, matching lines, limits a
   }
   const unknownId = await s.createReceipt({ ...unknownReceipt, reason: '先保留实际到账，再核对客户' });
   await amounts(s.getReceipt(unknownId), { amount: 10, unallocatedAmount: 10 });
-  const unknownPayment = await s.recordExceptionalPayment({ number: 'DEMO-UNKNOWN-PAYEE', payeeName: '待识别收款人',
+  const unknownPayment = await s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-UNKNOWN-PAYEE', payeeName: '待识别收款人',
     date, amount: 20, currency: 'CNY', rate: 1, reason: '补录银行已发生支出',
     account: 'D45-OUT', bankReference: 'D45-UNKNOWN-BANK',
     attachments: [new File(['synthetic original payee evidence'], 'unknown-payee.txt', { type: 'text/plain' })] });
@@ -451,7 +451,7 @@ async function completeA() {
   const [l1, l2] = (await s.getPaymentApplication(app)).lines;
   const firstReceipt = await receipt(s, customerId, 'DEMO-A-RECEIPT-1', fixture.A.receipts[0]);
   const receiptAllocation = await s.allocateReceipt(firstReceipt, { saleId: a.id, amount: 30000 });
-  const firstPayment = await s.recordPayment(app, { date, amount: 30000, currency: 'CNY', rate: 1,
+  const firstPayment = await s.recordPayment(app, { paymentMethod: '银行转账', date, amount: 30000, currency: 'CNY', rate: 1,
     allocations: [{ lineId: l1.id, amount: 20000 }, { lineId: l2.id, amount: 10000 }] });
   await amounts(s.getOrderFinancials(a.id), { actualReceipts: 30000, actualPayments: 30000,
     formalReceipts: 0, formalPayments: 0, uncollectedReceipts: 30000, uncollectedPayments: 30000 });
@@ -464,7 +464,7 @@ async function completeA() {
   for (const allocation of (await s.getActualPayment(firstPayment)).allocations) await collect(s, allocation.id, r, allocation.amount);
   const finalReceipt = await receipt(s, customerId, 'DEMO-A-RECEIPT-2', fixture.A.receipts[1], 'CNY', 1, laterDate);
   await s.allocateReceipt(finalReceipt, { saleId: a.id, amount: 68000, receivableId: r });
-  const finalPayment = await s.recordPayment(app, { date: laterDate, amount: 30000, currency: 'CNY', rate: 1 });
+  const finalPayment = await s.recordPayment(app, { paymentMethod: '银行转账', date: laterDate, amount: 30000, currency: 'CNY', rate: 1 });
   await collect(s, (await paymentAllocation(s, finalPayment)).id, r, 30000);
   for (const [number, amount, purpose] of [
     ['DEMO-A-DIRECT', fixture.A.directPaid, '订单直接费用'],
@@ -663,11 +663,11 @@ test('D4-D5: approved after-sales payable becomes actual direct cost only as eac
   assert.equal(beforePayment.result, 1000);
   assert.ok(beforePayment.unresolved.length > 0);
   const interim = await save(s, a.id, 'DEMO-AFTERSALES-INTERIM');
-  const first = await s.recordPayment(app, { date, amount: 400, currency: 'CNY', rate: 1 });
+  const first = await s.recordPayment(app, { paymentMethod: '银行转账', date, amount: 400, currency: 'CNY', rate: 1 });
   await collect(s, (await paymentAllocation(s, first)).id, r, 400);
   await amounts(s.getOrderFinancials(a.id), { pendingDirectPayments: 600, actualDirectExpenses: 400, currentCashDifference: 600 });
   await amounts(s.previewSettlement(a.id), { directExpenses: 400, result: 600 });
-  const second = await s.recordPayment(app, { date: laterDate, amount: 600, currency: 'CNY', rate: 1 });
+  const second = await s.recordPayment(app, { paymentMethod: '银行转账', date: laterDate, amount: 600, currency: 'CNY', rate: 1 });
   await collect(s, (await paymentAllocation(s, second)).id, r, 600);
   await amounts(s.getOrderFinancials(a.id), { pendingDirectPayments: 0, actualDirectExpenses: 1000, currentCashDifference: 0 });
   await amounts(s.previewSettlement(a.id), { directExpenses: 1000, result: 0 });
@@ -676,7 +676,7 @@ test('D4-D5: approved after-sales payable becomes actual direct cost only as eac
   assert.equal((await s.getSettlement(interim.id)).status, 'stale');
   const usdApp = await application(s, supplierId, 'DEMO-AFTERSALES-USD',
     [{ type: 'direct', saleId: a.id, amount: 100 }], 'USD', 6.7, '外币售后待付');
-  await s.recordPayment(usdApp, { date, amount: 40, currency: 'USD', rate: 6.8 });
+  await s.recordPayment(usdApp, { paymentMethod: '银行转账', date, amount: 40, currency: 'USD', rate: 6.8 });
   await amounts(s.getPaymentApplication(usdApp), { remainingAmount: 60 });
   await amounts(s.getOrderFinancials(a.id), { actualDirectExpenses: 1272, pendingDirectPayments: 402 });
 });
@@ -705,7 +705,7 @@ test('D4-D5: tiny FX shares conserve each cash cent through allocation, collecti
   const app = await application(s, supplierId, 'DEMO-CENT-PAY', [
     { type: 'direct', saleId: a.id, amount: 0.01 }, { type: 'direct', saleId: b.id, amount: 0.02 },
   ], 'USD', 6.75);
-  const payment = await s.recordPayment(app, { date, amount: 0.03, currency: 'USD', rate: 6.75 });
+  const payment = await s.recordPayment(app, { paymentMethod: '银行转账', date, amount: 0.03, currency: 'USD', rate: 6.75 });
   const actual = await s.getActualPayment(payment);
   assert.equal(actual.cnyAmount, 0.20);
   assert.equal(centsTotal(actual.allocations), 20);
@@ -724,7 +724,7 @@ test('D4-D5: company cash uses actual dates and separates fees; order totals sta
   const first = await receipt(s, customerId, 'DEMO-DATE-BANK-1', 100, 'CNY', 1, '2026-06-01');
   await s.allocateReceipt(first, { saleId: a.id, amount: 100 });
   await receipt(s, customerId, 'DEMO-DATE-BANK-2', 200, 'CNY', 1, '2026-06-02');
-  await s.recordExceptionalPayment({ number: 'DEMO-DATE-EXCEPTION', payeeId: supplierId, date: '2026-06-01',
+  await s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-DATE-EXCEPTION', payeeId: supplierId, date: '2026-06-01',
     amount: 50, currency: 'CNY', rate: 1, fee: 2, reason: '实际发生，待分配' });
   await paid(s, supplierId, 'DEMO-DATE-PAY', { type: 'direct', saleId: a.id, amount: 70 }, { date: '2026-06-02', fee: 3 });
   await s.recordTaxReceipt({ saleId: a.id, number: 'DEMO-DATE-TAX', date: '2026-06-02', amount: 10, currency: 'CNY', rate: 1 });
@@ -757,7 +757,7 @@ test('D4-D5: employee roles cannot read sensitive funds or perform owner-only fi
   const share = await s.allocateReceipt(water, { saleId: a.id, amount: 100 });
   const reversibleShare = await s.allocateReceipt(water, { saleId: a.id, amount: 5 });
   const collection = await collect(s, share, r, 10);
-  const payment = await s.recordExceptionalPayment({ number: 'DEMO-AUTH-PAY', payeeId: supplierId,
+  const payment = await s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-AUTH-PAY', payeeId: supplierId,
     date, amount: 10, currency: 'CNY', rate: 1, reason: '权限验收用模拟实付' });
   const paymentShare = await s.allocateExceptionalPayment(payment, { type: 'direct', saleId: a.id, amount: 5, reason: '部分已核实' });
   const tax = await s.recordTaxReceipt({ saleId: a.id, number: 'DEMO-AUTH-TAX', date, amount: 1, currency: 'CNY', rate: 1 });
@@ -779,7 +779,7 @@ test('D4-D5: employee roles cannot read sensitive funds or perform owner-only fi
     () => s.confirmCollections([{ fundAllocationId: share, receivableId: r, amount: 1 }]),
     () => s.reverseCollection(collection, { reason: '没有权限' }),
     () => s.reverseReceiptAllocation(reversibleShare, { reason: '没有权限' }),
-    () => s.recordExceptionalPayment({ number: 'DEMO-AUTH-FORBIDDEN-PAY', payeeId: supplierId,
+    () => s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-AUTH-FORBIDDEN-PAY', payeeId: supplierId,
       date, amount: 1, currency: 'CNY', rate: 1, reason: '没有权限' }),
     () => s.allocateExceptionalPayment(payment, { type: 'direct', saleId: a.id, amount: 1, reason: '没有权限' }),
     () => s.linkPaymentAllocation(paymentShare, { applicationId: app, lineId, reason: '没有权限' }),
@@ -801,7 +801,7 @@ test('D4-D5: reset clears cash, assignments, formal links, taxes and settlement 
   const share = await s.allocateReceipt(water, { saleId: a.id, amount: 100 });
   const collection = await collect(s, share, r, 100);
   const payment = await paid(s, supplierId, 'DEMO-RESET-PAY', { type: 'direct', saleId: a.id, amount: 10 });
-  await s.recordExceptionalPayment({ number: 'DEMO-RESET-EXCEPTION', payeeName: '模拟收款人', date,
+  await s.recordExceptionalPayment({ paymentMethod: '银行转账', number: 'DEMO-RESET-EXCEPTION', payeeName: '模拟收款人', date,
     amount: 5, currency: 'CNY', rate: 1, reason: '模拟补录' });
   await s.recordTaxReceipt({ saleId: a.id, number: 'DEMO-RESET-TAX', date, amount: 1, currency: 'CNY', rate: 1 });
   const saved = await save(s, a.id, 'DEMO-RESET-SETTLEMENT');

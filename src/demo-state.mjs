@@ -1,10 +1,11 @@
+import { upgradeV1ToV2 } from './demo-migration.mjs';
 import { checkDemoLinks } from './demo-state-links.mjs';
 import { attachmentBytes } from './copy-business-data.mjs';
-import { array, integer, invalid, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
+import { array, integer, invalid, legacyTableSchemas, oneOf, plainObject, record, tableSchemas, timestamp } from './demo-state-schema.mjs';
 import { teachingSelection } from './teaching-scenarios.mjs';
 
 const kind = 'trade-finance-demo';
-const schemaVersion = 1;
+const schemaVersion = 2;
 export const tableNames = Object.freeze(Object.keys(tableSchemas));
 
 const scenarioMetadata = record({
@@ -15,8 +16,11 @@ const scenarioMetadata = record({
   fixtureVersion: oneOf(1),
 });
 
-const readTables = record(Object.fromEntries(tableNames.map((name) => [name, array(tableSchemas[name])])));
-const readState = record({ nextId: integer(1), tables: readTables });
+function stateReader(schemas) {
+  const tables = record(Object.fromEntries(tableNames.map((name) => [name, array(schemas[name])])));
+  return record({ nextId: integer(1), tables });
+}
+const readers = new Map([[1, stateReader(legacyTableSchemas)], [2, stateReader(tableSchemas)]]);
 
 async function encodeFile(file) {
   return {
@@ -44,10 +48,11 @@ export async function encodeDemoState({ nextId, tables, scenario }) {
   return { kind, schemaVersion, exportedAt, scenario, state: { nextId, tables: await encode(rows) } };
 }
 
-export function decodeDemoState(bundle) {
+function readBundle(bundle) {
   plainObject(bundle, 'JSON');
   if (bundle.kind !== kind) throw new Error('备份格式无效，请选择外贸财务演示 JSON。');
-  if (bundle.schemaVersion !== schemaVersion) throw new Error('不支持此备份版本。');
+  const readState = readers.get(bundle.schemaVersion);
+  if (!readState) throw Object.assign(new Error('不支持此备份版本。'), { userMessage: '不支持此备份版本。' });
   timestamp(bundle.exportedAt, 'exportedAt');
   const scenario = bundle.scenario === null ? null : teachingSelection(scenarioMetadata(bundle.scenario, 'scenario'));
   const state = plainObject(bundle.state, 'state');
@@ -57,7 +62,22 @@ export function decodeDemoState(bundle) {
     if (table.size !== rows[name].length) invalid(name, '存在重复记录 ID');
     return [name, table];
   }));
-  checkDemoLinks(tables, nextId);
+  checkDemoLinks(tables, nextId, bundle.schemaVersion);
   tables.orderRevisions = new Map(rows.orderRevisions.map(({ id, revision }) => [id, revision]));
   return { nextId, tables, scenario };
+}
+
+// The validated JSON is ready for a single synchronous localStorage write.
+// Keep the decoded session isolated until that write succeeds.
+export function prepareDemoState(bundle) {
+  const candidate = readBundle(bundle);
+  if (bundle.schemaVersion === 1) {
+    const upgraded = upgradeV1ToV2(bundle);
+    return { candidate: readBundle(upgraded), archive: upgraded, upgraded: true };
+  }
+  return { candidate, archive: bundle, upgraded: false };
+}
+
+export function decodeDemoState(bundle) {
+  return prepareDemoState(bundle).candidate;
 }
