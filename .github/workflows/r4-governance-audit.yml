@@ -1,0 +1,38 @@
+name: R4 isolated acceptance preapproval audit
+on:
+  push:
+    branches: [review/r4-governance-validation-48]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 05593d180e7fe67238bff89786867738146243ab
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged governance algorithm and exact acceptance files
+        run: |
+          test "$(git rev-parse HEAD)" = "05593d180e7fe67238bff89786867738146243ab"
+          git fetch origin a94f3c195618289745dc6600a1a42004f62a0901 c58985bec51f029e441e12e428f2a5eca387f317
+          python3 - <<'PY'
+          import subprocess,re
+          base="a94f3c195618289745dc6600a1a42004f62a0901"
+          path="scripts/check_delivery31_contract.py"
+          pattern=r"EXPECTED = json\.loads\(r'''[\s\S]*?'''\)"
+          old=subprocess.check_output(["git","show",base+":"+path]).decode()
+          new=open(path).read()
+          assert re.sub(pattern,"EXPECTED",old)==re.sub(pattern,"EXPECTED",new)
+          assert set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"]).decode().splitlines())=={path,"docs/delivery-31-governance/r4-preapproval.md"}
+          PY
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/check_delivery31_contract.py a94f3c195618289745dc6600a1a42004f62a0901 c58985bec51f029e441e12e428f2a5eca387f317
+      - name: Reuse independently verified preflight; check unchanged product and exact corrected file
+        run: |
+          git checkout --detach c58985bec51f029e441e12e428f2a5eca387f317
+          test "$(git rev-parse HEAD)" = "c58985bec51f029e441e12e428f2a5eca387f317"
+          test -z "$(git diff --name-only a94f3c195618289745dc6600a1a42004f62a0901 HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+          test "$(git diff --name-only 73728a3da269e2e9545ae012db434840f1181eb8 HEAD)" = "acceptance/integration/r4-reconstruction.test.mjs"
+          echo "Reuse full red baseline 49477734403 and targeted corrected preflight 49477925190; no redundant test execution."
