@@ -1,0 +1,6 @@
+Chromium "159.0.8154.6"
+05-before {"company":"¥18,000.00","orderPayment":"¥0.00","waiting":"待确定订单归属货款\n¥18,000.00","id":"actual-4","allocation":"fund-5","amountCents":"1800000","rateUnits":"1000000","date":"2026-12-03","sale":"","applicationSale":""}
+08-after {"company":"¥18,000.00","orderPayment":"¥18,000.00","waiting":"待确定订单归属货款\n¥0.00","id":"actual-4","allocation":"fund-5","amountCents":"1800000","rateUnits":"1000000","date":"2026-12-03","sale":"sale-7","applicationSale":"sale-7"}
+R1 download, isolated restore, reload {"sha256":"d96493220e99d38256c5c22ead8afb822032fc01c63231025841a88cc8b46f8d","payments":[["DEMO-FK","合成供货商","银行转账","1800000"],["FK-A","临时收款方 A","微信付款","180000"],["FK-B","临时收款方 B","二维码付款","90000"],["FK-C","临时承运人","自定义支付","2500"]]}
+v1 → v2 → pay remaining 2 → export → new browser → reload {"originalSHA256":"f80a5faa1901b693d2327de82c9fc30e1b16bfbe004738c4a04f59c7dc22dbe3","exportedSHA256":"9976c02ed1cf073848ce0e8490189758745a8255a2f76570e5e2b21ea4d0a41d","versions":[35000,33000],"paymentCount":8}
+PASS {"errors":[]}
