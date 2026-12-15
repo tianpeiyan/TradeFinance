@@ -98,6 +98,17 @@ test('R3 T11-T16 | actual deposit, two combined receivables, one bank receipt ac
   orderBalance(s,a,9900,3000,6900);orderBalance(s,b,5050,2000,3050);
   assert.equal(s.getFinancials().actualReceipts,35000);
 
+  // The document's combined remaining amount is 1,950, but A itself has only 900.
+  await unchanged(s,()=>s.createReceipt({...usd,customerId,number:'R3-ROW-OVER',amount:1000,allocations:[
+    {saleId:a,amount:1000,collections:[target(first,a1,1000)]}
+  ]}),/剩余|超|应收|金额|核销/);
+  await unchanged(s,()=>s.createReceipt({...usd,currency:'EUR',rate:7.8,customerId,number:'R3-FX-MISMATCH',amount:100,allocations:[
+    {saleId:a,amount:100,collections:[target(first,a1,100)]}
+  ]}),/币种/);
+  const outsider=s.createCustomer({name:'R3 independent other payer'});
+  await unchanged(s,()=>s.createReceipt({...usd,customerId:outsider,number:'R3-CUSTOMER-MISMATCH',amount:100,allocations:[
+    {saleId:a,amount:100,collections:[target(first,a1,100)]}
+  ]}),/客户|归属/);
   // A later invalid target must not leave the valid first allocation or a new cash record.
   await unchanged(s,()=>s.createReceipt({...usd,rate:7.2,customerId,number:'R3-BAD',amount:4950,allocations:[
     {saleId:a,amount:2900,collections:[target(first,a1,900),target(second,a2,2000)]},
@@ -197,11 +208,15 @@ test('R3 T10/T12/T17/T18 | partial source confirmation locks only the selected l
   const ar=confirm(s,'R3-LOCK-A',[source(a,[al.id])]);
   const frozen=structuredClone(s.getReceivable(ar).lines[0].sources);
   const staleInput={...usd,number:'R3-LOCK-B',lines:[source(b,[bl.id])]};
+  const token=s.previewReceivable(staleInput).sourceToken;
+  assert.ok(token);
   const br=s.createReceivable(staleInput);
   const change=changes=>s.updateShipment(sh,{changes,expectedVersion:s.getShipment(sh).version,reason:'Independent correction'});
   await unchanged(s,()=>change({lines:[amountLine(a,101,al.id),amountLine(b,500,bl.id)]}),/引用|确认|结汇|来源/);
   await unchanged(s,()=>s.voidShipment(sh,{reason:'Invalid void',expectedVersion:s.getShipment(sh).version}),/引用|确认|结汇|来源/);
+  await unchanged(s,()=>change({rate:7.2}),/引用|确认|结汇|来源/);
   change({lines:[amountLine(a,100,al.id),amountLine(b,450,bl.id)]});
+  await unchanged(s,()=>s.createReceivable({...staleInput,number:'R3-STALE-PREVIEW',expectedSourceToken:token}),/变化|核对|来源/);
   assert.deepEqual(s.getReceivable(ar).lines[0].sources,frozen,'Unrelated row change must not rewrite the confirmed source');
   assert.equal(s.getReceivable(ar).amount,100);
   await unchanged(s,()=>s.confirmReceivable(br),/变化|核对|来源/);
