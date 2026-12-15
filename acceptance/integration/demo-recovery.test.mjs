@@ -1,3 +1,5 @@
+import archiveContract from '../fixtures/archive-contract.cjs';
+const { CURRENT_BACKUP_VERSION } = archiveContract;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,7 +52,7 @@ async function snapshot(s) {
 
 function checkEnvelope(bundle) {
   assert.equal(bundle.kind, 'trade-finance-demo');
-  assert.equal(bundle.schemaVersion, 2);
+  assert.equal(bundle.schemaVersion, CURRENT_BACKUP_VERSION);
   assert.match(bundle.exportedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.ok(Number.isFinite(Date.parse(bundle.exportedAt)));
   assert.ok(bundle.state && typeof bundle.state === 'object' && !Array.isArray(bundle.state));

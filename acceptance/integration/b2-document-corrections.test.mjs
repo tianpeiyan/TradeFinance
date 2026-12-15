@@ -7,10 +7,10 @@ import { createSession } from '../../src/demo-acceptance-adapter.mjs';
 // The adapter must expose the same business service used by the UI.
 const date = '2026-06-20';
 const reason = '合成业务更正依据';
-function world(currency = 'CNY', rate = 1) {
+function world(currency = 'CNY', rate = 1, amount = 1000) {
   const s = createSession();
   const customerId = s.createCustomer({ name: 'B2 合成客户', type: 'customer' });
-  const saleId = s.createSale({ customerId, number: 'B2-SALE', date, currency, rate, amount: 1000 }, { submit: true });
+  const saleId = s.createSale({ customerId, number: 'B2-SALE', date, currency, rate, amount }, { submit: true });
   s.approveSale(saleId);
   return { s, customerId, saleId, currency, rate };
 }
@@ -82,7 +82,7 @@ function unchanged(s, getState, attempt) {
 const saleFinance = (w) => w.s.getOrderFinancials(w.saleId);
 
 test('B2 C01-C02: correct an unreferenced shipment in place, then void without deleting history or counting it again', async () => {
-  const w = world(), { s, saleId } = w;
+  const w = world('CNY', 1, 10000), { s, saleId } = w;
   const id = ship(w, 'B2-WRONG', 10000);
   const before = s.getShipment(id);
   assert.equal(saleFinance(w).shippedAmount, 10000);
@@ -112,7 +112,7 @@ test('B2 C01-C02: correct an unreferenced shipment in place, then void without d
 });
 
 test('B2 C03/C15: changing a draft source invalidates confirmation until the original draft is reviewed again, including after recovery', async () => {
-  const w = world(), { s, saleId } = w;
+  const w = world('CNY', 1, 10000), { s, saleId } = w;
   const id = ship(w, 'B2-WRONG', 10000);
   const draft = due(w, [id], 'B2-DRAFT', false);
   assert.equal(s.getReceivable(draft.id).sourceAmount, 10000);
@@ -133,7 +133,7 @@ test('B2 C03/C15: changing a draft source invalidates confirmation until the ori
 });
 
 test('B2 C04: voided source cannot be confirmed; the same draft can explicitly switch to a valid replacement', () => {
-  const w = world(), { s, saleId } = w;
+  const w = world('CNY', 1, 10000), { s, saleId } = w;
   const id = ship(w, 'B2-WRONG', 10000);
   const draft = due(w, [id], 'B2-DRAFT', false);
   voidShip(s, id);
@@ -163,7 +163,7 @@ test('B2 C05/C05b: only actual confirmed shipment references freeze key fields; 
 
   const another = world();
   const whole = due(another);
-  const wrong = ship(another, 'B2-WHOLE-SHIP', 10000);
+  const wrong = ship(another, 'B2-WHOLE-SHIP', 800);
   const old = save(another.s, another.saleId, 'B2-WHOLE-SET');
   update(another.s, wrong, { amount: 1000 });
   assert.equal(saleFinance(another).shippedAmount, 1000);

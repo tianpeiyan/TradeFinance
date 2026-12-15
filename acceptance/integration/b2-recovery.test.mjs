@@ -7,10 +7,10 @@ const date = '2026-06-20';
 const reason = 'B2 合成业务更正依据';
 const cny = { date, currency: 'CNY' };
 
-function fixture() {
+function fixture(contractAmount = 2000) {
   const s = createSession();
   const customerId = s.createCustomer({ name: 'B2 恢复验收合成客户' });
-  const saleId = s.createSale({ ...cny, customerId, number: 'B2-RECOVERY-SALE', amount: 2000 }, { submit: true });
+  const saleId = s.createSale({ ...cny, customerId, number: 'B2-RECOVERY-SALE', amount: contractAmount }, { submit: true });
   s.approveSale(saleId);
 
   const ship = (number, amount, attachments = []) => s.createShipment({
@@ -55,7 +55,7 @@ async function fileContents(files) {
 }
 
 test('B2 C15: draft review, immutable attachments, corrections and cash history survive import and startup', async () => {
-  const { s, saleId, ship, input, receiptId, receivableId, initialCollection, collect, adjust } = fixture();
+  const { s, saleId, ship, input, receiptId, receivableId, initialCollection, collect, adjust } = fixture(11000);
   const v1 = s.saveSettlement(saleId, { date, number: 'B2-RECOVERY-SET-1',
     expectedSourceRevision: s.getSettlementSourceRevision(saleId),
   });
@@ -168,7 +168,7 @@ test('B2 C16: illegal archives preserve the current session and the original unr
 });
 
 test('B2 C13/C15: moving an unreferenced shipment preserves the prior order settlement source after recovery', async () => {
-  const { s, saleId, ship } = fixture();
+  const { s, saleId, ship } = fixture(2200);
   const customerId = s.createCustomer({ name: 'B2 合成改归客户' });
   const otherSaleId = s.createSale({ ...cny, customerId, number: 'B2-RECOVERY-OTHER-SALE', amount: 2000 }, { submit: true });
   s.approveSale(otherSaleId);
