@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createSession } from '../../src/demo-acceptance-adapter.mjs';
 
 const date = '2026-06-20';
@@ -40,28 +41,39 @@ async function restore(s) {
   return fresh;
 }
 
-test('S1-01: changing shipment currency requires explicit principal, rate and review even for a legitimate rate of 1', async () => {
+async function historicalWorld(name) {
+  const s = createSession();
+  const archive = JSON.parse(await readFile(new URL('../fixtures/r2/legacy-v2-' + name + '.json', import.meta.url), 'utf8'));
+  assert.equal(archive.schemaVersion, 2);
+  await s.importDemoState(archive);
+  const saleId = s.listSales().find(row => row.number === 'S1-A').id;
+  const ship = s.listShipments().find(row => row.number === 'S1-SHIP').id;
+  const doc = s.listReceivables().find(row => row.number === 'S1-AR-A');
+  const input = { saleId, sourceType: 'shipment', shipmentIds: [ship], number: doc.number,
+    currency: doc.currency, rate: doc.rate, date: doc.date, adjustments: doc.adjustments,
+    attachments: doc.attachments, notes: doc.notes };
+  return { s, saleId, ship, input, id: doc.id };
+}
+
+test('S1-01 / R2: new shipment cannot be changed to a currency different from its sale; normal correction preserves version history', async () => {
   const { s, ship } = world();
-  for (const changes of [{ currency: 'USD' }, { currency: 'USD', amount: 10000 }, { currency: 'USD', rate: 7.2 }]) {
-    await unchanged(s, () => update(s, ship, changes, reviewed), /金额和汇率/);
+  for (const changes of [{ currency: 'USD' }, { currency: 'USD', amount: 10000 }, { currency: 'USD', rate: 7.2 }, modify]) {
+    await unchanged(s, () => update(s, ship, changes, reviewed), /币种|销售|出运/);
   }
-  await unchanged(s, () => update(s, ship, modify), /核对/);
-  await unchanged(s, () => update(s, ship, modify, { currencyReviewed: 'true' }), /核对/);
-  await unchanged(s, () => update(s, ship, modify, { ...reviewed, expectedVersion: 2 }), /版本/);
-  update(s, ship, { ...modify, rate: 1 }, reviewed);
-  assert.equal(s.getShipment(ship).cnyAmount, 10000);
-  const back = { currency: 'CNY', amount: 72000 };
-  await unchanged(s, () => update(s, ship, back, reviewed), /核对/);
-  update(s, ship, { ...back, rate: 1 }, reviewed);
-  assert.equal((await restore(s)).getShipment(ship).history.length, 2);
+  await unchanged(s, () => update(s, ship, { amount: 9000 }, { expectedVersion: 2 }), /版本/);
+  update(s, ship, { amount: 9000 });
+  assert.equal(s.getShipment(ship).cnyAmount, 9000);
+  update(s, ship, { amount: 10000 });
+  const fresh = await restore(s);
+  assert.equal(fresh.getShipment(ship).cnyAmount, 10000);
+  assert.equal(fresh.getShipment(ship).currency, 'CNY');
+  assert.equal(fresh.getShipment(ship).history.length, 2);
 });
 
 test('S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, with CNY 71,280 and no cash', async () => {
-  const { s, saleId, ship, input } = world();
-  const id = s.createReceivable(input);
-  const expectedVersion = s.getReceivable(id).version;
-  update(s, ship, modify, reviewed);
-  const restored = await restore(s);
+  // These are genuine V2 records, produced by the frozen R1 session, not new R2 cross-currency shipments.
+  const { s: restored, saleId, ship, input, id } = await historicalWorld('s1-history');
+  const expectedVersion = restored.getReceivable(id).version;
   assert.equal(restored.getReceivable(id).rate, 1);
   assert.equal(restored.getReceivable(id).adjustments[0].amount, -720);
   await unchanged(restored, () => restored.confirmReceivable(id), /来源已变化/);
@@ -73,9 +85,9 @@ test('S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, wit
   for (const field of ['currencyReviewed', 'expectedVersion', 'expectedSourceToken', 'currency', 'rate', 'adjustments']) {
     await unchanged(restored, () => restored.updateReceivable(id, { ...valid, [field]: undefined }), /核对/);
   }
-  update(restored, ship, { amount: 10500 });
-  update(restored, ship, { amount: 10000 });
-  await unchanged(restored, () => restored.updateReceivable(id, valid), /来源已变化/);
+  const earlier = await historicalWorld('s1-first');
+  const staleToken = earlier.s.previewReceivable(current, id).sourceToken;
+  await unchanged(restored, () => restored.updateReceivable(id, { ...valid, expectedSourceToken: staleToken }), /来源已变化/);
   const refreshed = { ...current, expectedSourceToken: restored.previewReceivable(current, id).sourceToken };
   restored.updateReceivable(id, refreshed);
   await unchanged(restored, () => restored.updateReceivable(id, refreshed), /版本/);
@@ -100,11 +112,11 @@ test('S1-01/S1-07: only a fresh reviewed draft can confirm USD 9,900 at 7.2, wit
   await unchanged(fresh, () => update(fresh, ship, { ...modify, currency: 'EUR' }, reviewed), /已有确认结汇/);
 });
 
-test('S1-01: closing without saving does not bypass review on the first reference to a corrected shipment', async () => {
-  const { s, ship, input } = world();
-  const stale = s.previewReceivable(input).sourceToken;
-  update(s, ship, modify, reviewed);
-  const changed = { ...input, currency: 'USD', rate: 7.2, adjustments: [{ ...adjustment, amount: -100 }] };
+test('S1-01: a first reference to a migrated corrected shipment still requires current reviewed source', async () => {
+  const earlier = await historicalWorld('s1-first');
+  const { s, input } = await historicalWorld('s1-history');
+  const changed = { ...input, number: 'S1-AR-NEW', currency: 'USD', rate: 7.2, adjustments: [{ ...adjustment, amount: -100 }] };
+  const stale = earlier.s.previewReceivable(changed).sourceToken;
   await unchanged(s, () => s.createReceivable({ ...changed, ...reviewed, expectedSourceToken: stale }), /来源已变化/);
   await unchanged(s, () => s.createReceivable(changed), /核对/);
   const id = s.createReceivable({ ...changed, ...reviewed, expectedSourceToken: s.previewReceivable(changed).sourceToken });
