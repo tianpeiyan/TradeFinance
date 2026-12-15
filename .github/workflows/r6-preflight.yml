@@ -1,0 +1,21 @@
+name: R6 isolated Windows browser preflight
+on:
+  push:
+    branches: [review/r6-preflight-50]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: node acceptance/r6-system/reopen.mjs msedge --preflight
+      - run: node acceptance/r6-system/reopen.mjs chrome --preflight
