@@ -28,7 +28,7 @@ EXPECTED = json.loads(r'''{
     "000000",
     "100644",
     "0000000000000000000000000000000000000000",
-    "204839b82990104e6ec7bb5efab32f3a6f590c55",
+    "8efe4d6d9d0a58193626f58e7f1637834635942e",
     "A"
   ],
   "acceptance/e2e/s1-cash.spec.cjs": [
@@ -140,7 +140,7 @@ EXPECTED = json.loads(r'''{
     "100644",
     "100644",
     "e273fb6e7aadaa705fe90fb962918795287c5f4d",
-    "fdf82c6e38ce4e2deb6176f3e08a37981c0e1ea5",
+    "37fb7184847a79cc4ad7027800d6c2d40f0a16c1",
     "M"
   ],
   "acceptance/integration/shipment-receivables.test.mjs": [
