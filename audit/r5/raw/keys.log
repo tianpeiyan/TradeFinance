@@ -1,0 +1,34 @@
+keyboard-blank [ 1366, 768, 1366 ] focus [] 工作台 新建销售订单 待办事项 0 项 筛选待办 全部 审批 付款 核对 结算 暂无待办 可查看近期订单或登记业务。 近期订单 查看全部订单 暂无销售订单 创建订单后，这里将显示合同、客户和审批状态。
+1366 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":false}
+1366 Tab {"tag":"INPUT","name":"rate","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"SELECT","name":"payeeId","text":"直接填写收款方\n合成供应商","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"INPUT","name":"paymentMethod","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"INPUT","name":"number","text":"","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"SUMMARY","text":"银行信息与凭证","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"BUTTON","name":"","text":"取消","inside":true,"visible":true,"cssFocus":true}
+1366 Tab {"tag":"BUTTON","name":"","text":"保存付款","inside":true,"visible":true,"cssFocus":true}
+payment-keys-1366 [ 1366, 768, 1366 ] focus [["",null,"BUTTON","保存付款"]] 登记付款 × 申请单号 APP-A2 收款方 合成供应商 申请待付 ¥24,000.00 币种 CNY 付款金额 付款日期 人民币汇率 收款方 直接填写收款方 合成供应商 付款方式 付款单号 R5-A · APP-A2 · 明细 1 · 采购合同 PO-A · 货款 · CNY 可付 ¥24,000.00 银行信息与凭证 取消 保存付款
+payment-escape-1366 [ 1366, 768, 1366 ] focus [["",null,"BUTTON","登记付款"]] ← 返回付款管理 付款申请详情 APP-A2 · 合成供应商 · 未付 关联已有付款 登记付款 更正单据 申请信息 申请单号 APP-A2 收款方 合成供应商 申请日期 2026-12-15 申请金额 ¥24,000.00 已付金额 ¥0.00 申请待付 ¥24,000.00 申请人 老板 审批状态 通过 收款账户及备注 申请明细 付款类型 订单号 采购合同号 申请金额 已付金额 申请待付 结汇单关联 货款 R5-A PO-A ¥24,000.00 ¥0.00 ¥24,000.00 — 采购合同付款进度 实际付款记录 暂无付款记录。 审批记录 待审批 老板 2026/12/15 15:22 通过 老板 2026/12/15 15:22
+PASS return focus R5-A
+1440 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"INPUT","name":"date","text":"","inside":true,"visible":true,"cssFocus":false}
+1440 Tab {"tag":"INPUT","name":"rate","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"SELECT","name":"payeeId","text":"直接填写收款方\n合成供应商","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"INPUT","name":"paymentMethod","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"INPUT","name":"number","text":"","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"SUMMARY","text":"银行信息与凭证","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"BUTTON","name":"","text":"取消","inside":true,"visible":true,"cssFocus":true}
+1440 Tab {"tag":"BUTTON","name":"","text":"保存付款","inside":true,"visible":true,"cssFocus":true}
+payment-keys-1440 [ 1440, 900, 1440 ] focus [["",null,"BUTTON","保存付款"]] 登记付款 × 申请单号 APP-A2 收款方 合成供应商 申请待付 ¥24,000.00 币种 CNY 付款金额 付款日期 人民币汇率 收款方 直接填写收款方 合成供应商 付款方式 付款单号 R5-A · APP-A2 · 明细 1 · 采购合同 PO-A · 货款 · CNY 可付 ¥24,000.00 银行信息与凭证 取消 保存付款
+payment-escape-1440 [ 1440, 900, 1440 ] focus [["",null,"BUTTON","登记付款"]] ← 返回付款管理 付款申请详情 APP-A2 · 合成供应商 · 未付 关联已有付款 登记付款 更正单据 申请信息 申请单号 APP-A2 收款方 合成供应商 申请日期 2026-12-15 申请金额 ¥24,000.00 已付金额 ¥0.00 申请待付 ¥24,000.00 申请人 老板 审批状态 通过 收款账户及备注 申请明细 付款类型 订单号 采购合同号 申请金额 已付金额 申请待付 结汇单关联 货款 R5-A PO-A ¥24,000.00 ¥0.00 ¥24,000.00 — 采购合同付款进度 实际付款记录 暂无付款记录。 审批记录 待审批 老板 2026/12/15 15:22 通过 老板 2026/12/15 15:22
+PASS return focus R5-A
+download 导出当前演示 63269 3093cbff1495952e0d172146bece5252c00c7b2ee72647af6750a2dbd2437f91
+changed-bank [ 1440, 900, 1440 ] focus [["bankName",null,"INPUT",""]] 编辑往来单位 × 单位名称 单位简称 单位代码 往来类型 客户 供应商 货代 其他 联系人 账户名 账号 开户行 取消 保存
+snapshot-bank [ 1440, 900, 1440 ] focus [[null,null,"SUMMARY","银行信息与凭证"]] ← 返回付款管理 付款单详情 PAY-A1 更正记录 作废误录 付款金额 ¥18,000.00 CNY 公司支出 ¥18,000.00 未分配金额 ¥0.00 付款单 付款日期 2026-12-15 收款方 合成供应商 付款方式 银行转账 银行信息与凭证 收款账户名 合成供应商收款部 收款账号 DEMO-ACCOUNT-001 收款开户行 合成开户行 付款账户 未填写 银行流水号 未填写 手续费 ¥0.00 暂无附件。 付款分配 付款类型 销售订单 采购合同 付款申请 分配金额 关联结汇单 操作 货款 R5-A PO-A 通过 APP-A1 ¥18,000.00 — 拆分或重分配
+download 导出当前演示 63972 46148334ad549f02301184d626359ab241e0501276deef8a0bfd5cb9091b58bc
+PASS keyboard, return, Escape no payment, prior bank details and settlements intact
