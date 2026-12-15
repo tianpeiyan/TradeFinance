@@ -107,8 +107,17 @@ test('R2 T06–T09/T30 | boss creates two sales, combines shipments twice, valid
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({hasText:'R2-WEB-A'})).toContainText('4,000.00');
   await expect(rows.filter({hasText:'R2-WEB-B'})).toContainText('3,000.00');
-  const unsafe=button(detail,'生成结汇单');
-  if(await unsafe.count()) await expect(unsafe).toBeDisabled();
+  // R3 replaces the temporary R2 restriction with a safe source-line entry.
+  const combined=button(detail,'生成结汇单');
+  await expect(combined).toBeEnabled();
+  await combined.click();
+  const arForm=dialog(page);
+  const orderRows=arForm.getByTestId('receivable-order-row');
+  await expect(orderRows).toHaveCount(2);
+  await expect(orderRows.filter({hasText:'R2-WEB-A'})).toContainText('4,000.00');
+  await expect(orderRows.filter({hasText:'R2-WEB-B'})).toContainText('3,000.00');
+  await button(arForm,'取消').click();
+  await expect(arForm).toBeHidden();
   await progress(page,'R2-WEB-A','4,000.00','6,000.00');
   await progress(page,'R2-WEB-B','3,000.00','2,000.00');
   await createCombined(page,'R2-WEB-2',60,20);

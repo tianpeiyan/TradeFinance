@@ -5,7 +5,6 @@ import { allocationSuggestion, collectionSuggestion } from '../../src/receipt-su
 import { fundLabel } from '../../src/cash-values.mjs';
 import { cashMovements, receiptsPage } from '../../src/cash-views.mjs';
 import { purchaseForm, purchasingContext, paymentsPage } from '../../src/purchasing-views.mjs';
-import { invoiceReference } from '../../src/shipping-views.mjs';
 import { settlementDetails } from '../../src/settlement-views.mjs';
 import { stage, save } from '../fixtures/s2-orders.mjs';
 import { date, orders, payments, shipments } from '../fixtures/s3-records.mjs';
@@ -38,20 +37,21 @@ test('S3-01/02: a first supplier becomes available immediately, without resettin
   assert.deepEqual(await doc.attachments[0].bytes(), await proof.bytes());
 });
 
-test('S3-03/04: propose only a common, nonempty invoice, keep an explicit invoice through confirmation and import', async () => {
+test('S3-03/04 / R3: multiple shipment sources retain original shipping references without a new receivable invoice or method', async () => {
   const { s, a, ids } = shipments();
-  const docs = ids.map((id) => s.getShipment(id));
-  for (const list of [[docs[0]], docs.slice(0, 2)]) assert.equal(invoiceReference(list).suggested, 'INV-SINGLE');
-  for (const list of [[], docs.slice(1, 3), docs.slice(2), [docs[3]]]) assert.equal(invoiceReference(list).suggested, '');
-  assert.match(invoiceReference(docs).html, /INV-SINGLE.*INV-OTHER.*未填发票号/);
   const id = s.createReceivable({ saleId: a, date, number: 'AR-1', shipmentIds: ids.slice(0, 3),
-    sourceType: 'shipment', invoiceNumber: 'INV-AGREED' });
+    sourceType: 'shipment', attachments: [proof], notes: 'Synthetic source review' });
   s.confirmReceivable(id);
-  const doc = (await restore(s)).getReceivable(id);
-  assert.deepEqual([doc.invoiceNumber, doc.amount], ['INV-AGREED', 750]);
-  assert.equal(s.getShipment(ids[0]).invoiceNumber, 'INV-SINGLE');
+  const copy = await restore(s);
+  const doc = copy.getReceivable(id);
+  assert.equal(doc.amount, 750);
+  assert.deepEqual(doc.shipmentIds, ids.slice(0,3));
+  assert.ok(!doc.invoiceNumber && !doc.settlementMethod);
+  assert.equal(doc.notes, 'Synthetic source review');
+  assert.deepEqual(await doc.attachments[0].bytes(), await proof.bytes());
+  assert.deepEqual(ids.map(x=>copy.getShipment(x).invoiceNumber), ['INV-SINGLE','INV-SINGLE','INV-OTHER','']);
 });
-
+ 
 test('S3-05: 1200 allocated against 1000 leaves 200 in the same share, including retry and restart', async () => {
   const { s, a, due, customerId } = orders();
   const ar = due(a, 'AR-A');

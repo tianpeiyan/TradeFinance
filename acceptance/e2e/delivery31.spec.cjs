@@ -254,7 +254,8 @@ test('31 A01–A11 · blank to two versions, B01–B09 from independent imports'
   await number('JH-31');
   await f('sourceType').selectOption('shipment');
   await expect(f('shipmentIds')).toBeChecked();
-  await expect(f('invoiceNumber')).toHaveValue('');
+  await expect(f('invoiceNumber')).toHaveCount(0);
+  await expect(f('settlementMethod')).toHaveCount(0);
   await click('添加调整');
   await fill('adjustmentReason', '客户承担运费');
   await fill('adjustmentAmount', 3000);
