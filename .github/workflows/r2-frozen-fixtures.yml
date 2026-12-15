@@ -1,0 +1,71 @@
+name: R2 frozen V2 acceptance fixtures
+on:
+  push:
+    branches: [review/r2-fixture-baseline-46]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ddd640237b0cf8bc20952ade4aee5345d7dd6e75
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and validate V2 fixtures on the frozen R1 code
+        run: |
+          test "$(git rev-parse HEAD)" = "ddd640237b0cf8bc20952ade4aee5345d7dd6e75"
+          node --input-type=module <<'JS'
+          import {createSession} from './src/demo-session.mjs';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const date='2026-06-20', reason='Synthetic historical correction';
+          const s=createSession();
+          const customerId=s.createCustomer({name:'合成客户甲'});
+          const other=s.createCustomer({name:'合成客户乙'});
+          function sale(session,party,number,amount,currency='CNY',rate=1,items=[]) {
+            const id=session.createSale({customerId:party,number,date,amount,currency,rate,items},{submit:true});
+            session.approveSale(id);
+            return id;
+          }
+          const a=sale(s,customerId,'S1-A',10000);
+          sale(s,customerId,'S1-A2',10000);
+          sale(s,other,'S1-B',10000);
+          const sh=s.createShipment({saleId:a,number:'S1-SHIP',description:'合成批次',date,amount:10000});
+          const draft=s.createReceivable({saleId:a,sourceType:'shipment',shipmentIds:[sh],number:'S1-AR-A',currency:'CNY',rate:1,date,
+            adjustments:[{amount:-720,reason:'甲单约定折让'}],notes:'关窗后继续核对',attachments:[new File(['S1 synthetic A-only terms\n签收依据'],'synthetic-A-terms.txt',{type:'text/plain'})]});
+          const update=(session,id,changes,extra={})=>session.updateShipment(id,{changes,reason,expectedVersion:session.getShipment(id).version,...extra});
+          update(s,sh,{currency:'USD',rate:7.2,amount:10000},{currencyReviewed:true});
+          const first=await s.exportDemoState();
+          update(s,sh,{amount:10500});
+          update(s,sh,{amount:10000});
+          assert.equal(s.getReceivable(draft).sourceAmount,10000);
+          assert.equal(s.getShipment(sh).sourceVersion,4);
+          const historical=await s.exportDemoState();
+          const n=createSession();
+          const party=n.createCustomer({name:'Synthetic V2 legacy customer'});
+          const x=sale(n,party,'R2-OLD-OVER',100,'USD',7,[{name:'Synthetic item',quantity:10,amount:100}]);
+          const y=sale(n,party,'R2-OLD-FX',100,'USD',7);
+          const over=n.createShipment({saleId:x,number:'R2-OLD-OVER-SHIP',date,currency:'USD',rate:7,amount:120,description:'Old lawful overage',
+            attachments:[new File(['Historical shipment attachment'],'legacy.txt',{type:'text/plain'})]});
+          const fx=n.createShipment({saleId:y,number:'R2-OLD-FX-SHIP',date,currency:'CNY',rate:1,amount:700,description:'Old lawful currency exception'});
+          const ar=n.createReceivable({saleId:x,number:'R2-OLD-AR',date,currency:'USD',rate:7,sourceType:'shipment',shipmentIds:[over]});
+          n.confirmReceivable(ar);
+          n.createReceipt({customerId:party,number:'R2-OLD-BANK',date,currency:'USD',rate:7.1,amount:30,
+            allocations:[{saleId:x,amount:30,collections:[{receivableId:ar,amount:30}]}]});
+          n.saveSettlement(x,{number:'R2-OLD-SET',date,expectedSourceRevision:n.getSettlementSourceRevision(x)});
+          assert.equal(n.getShipment(fx).amount,700);
+          assert.equal(n.getFinancials().actualReceipts,213);
+          const exceptions=await n.exportDemoState();
+          for(const [name,bundle] of [['s1-first',first],['s1-history',historical],['exceptions',exceptions]]) {
+            assert.equal(bundle.schemaVersion,2);
+            const fresh=createSession(); await fresh.importDemoState(bundle);
+            assert.deepEqual((await fresh.exportDemoState()).state,bundle.state);
+            const raw=JSON.stringify(bundle);
+            const digest=createHash('sha256').update(raw).digest('hex');
+            console.log('R2FIXTURE '+name+' '+digest+' '+Buffer.from(raw).toString('base64'));
+          }
+          JS
