@@ -1,0 +1,72 @@
+name: R4 preimplementation acceptance audit
+on:
+  push:
+    branches: [review/r4-red-preflight-48]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 73728a3da269e2e9545ae012db434840f1181eb8
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact tests and unchanged R3 product
+        run: |
+          test "$(git rev-parse HEAD)" = "73728a3da269e2e9545ae012db434840f1181eb8"
+          test -z "$(git diff --name-only a94f3c195618289745dc6600a1a42004f62a0901 HEAD -- src/ package.json package-lock.json .github/ scripts/)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Check and build
+        run: |
+          python3 scripts/check_repo.py
+          npm run lint
+          npm run build
+      - name: Red baseline business scenarios
+        run: |
+          set +e
+          node --test acceptance/integration/*.test.mjs > /tmp/r4-red.log 2>&1
+          rc=$?
+          cat /tmp/r4-red.log
+          echo "R4_BASELINE_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: List all browser tests
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs --list
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 73728a3da269e2e9545ae012db434840f1181eb8
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Only affected R4 browser journeys
+        run: |
+          set +e
+          npm exec -- playwright test --config=acceptance/playwright.config.cjs r4-reconstruction.spec.cjs s3-registration.spec.cjs settlement-recheck-31.spec.cjs ui-experience.spec.cjs --grep 'R4 |R4 T|U1-03'
+          rc=$?
+          echo "R4_BASELINE_BROWSER_EXIT=$rc"
+          test "$rc" -eq 1
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r4-red-evidence
+          path: |
+            playwright-report/
+            test-results/
+            acceptance/test-results/
+          if-no-files-found: warn
+          retention-days: 7
