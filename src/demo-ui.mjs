@@ -68,7 +68,7 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
       'retry-demo'() { session.retryDemoSave(); },
       'download-upgrade-original'() {
         const original = session.getOriginalDemoBackup();
-        if (original) downloadFile(new File([original], 'trade-finance-before-v2.json', { type: 'application/json' }));
+        if (original) downloadFile(new File([original], 'trade-finance-before-v3.json', { type: 'application/json' }));
       },
       'download-rejected-demo'() {
         const backup = session.getRejectedDemoBackup();

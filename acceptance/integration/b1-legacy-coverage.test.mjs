@@ -1,3 +1,4 @@
+import { assertV2FactsPreserved } from '../fixtures/r2-migration-contract.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -49,7 +50,7 @@ for (const [entry, reopen] of Object.entries(restore)) {
     assert.equal(session.getSettlementSourceRevision(v1.saleId), v1.sourceRevision);
     assert.deepEqual(session.getSettlement(v1.id).unresolved, []);
     assert.deepEqual(coverageRows(session.getSettlementCoverage(v1.saleId)), pendingDelivery);
-    assert.deepEqual((await session.exportDemoState()).state, expectedV2(archive.state), 'Recovery must preserve the saved snapshots and revision counters.');
+    assertV2FactsPreserved((await session.exportDemoState()).state, expectedV2(archive.state));
     assert.equal(session.getFinancials().actualReceipts, 600);
     assert.equal(session.getOrderFinancials(v1.saleId).outstandingReceivablesCny, 0);
 

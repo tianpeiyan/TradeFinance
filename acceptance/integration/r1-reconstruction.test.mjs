@@ -1,3 +1,5 @@
+import archiveContract from '../fixtures/archive-contract.cjs';
+const { CURRENT_BACKUP_VERSION } = archiveContract;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../../src/demo-session.mjs';
@@ -51,7 +53,7 @@ test('R1 independent | approved unbound purchase, partial real payment, failed a
   assert.equal(s.getOrderFinancials(order).actualPayments, 18000);
   assert.equal(s.getPurchase(p).unpaidAmount, 24000);
   const archive = await s.exportDemoState();
-  assert.equal(archive.schemaVersion, 2);
+  assert.equal(archive.schemaVersion, CURRENT_BACKUP_VERSION);
   const reopened = createSession();
   await reopened.importDemoState(archive);
   assert.deepEqual((await reopened.exportDemoState()).state, archive.state);

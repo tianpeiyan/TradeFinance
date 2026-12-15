@@ -90,53 +90,42 @@ test.beforeEach(async ({ page }) => {
   await replace(page, Buffer.from(JSON.stringify(await s.exportDemoState())));
 });
 
+// The original new CNY-to-USD edit is now forbidden. Restore the real historical V2
+// fact instead, and keep the saved/unsaved review, confirmation, and attachment checks.
 for (const savedDraft of [true, false]) {
-  test('S1-01: correct CNY to USD and recover ' + (savedDraft ? 'a saved draft' : 'an unsaved editor'), async ({ page }, info) => {
+  test('S1-01 / R2: migrated currency review survives ' + (savedDraft ? 'saved draft' : 'unsaved editor'), async ({ page }, info) => {
     const form = dialog(page);
+    const number = savedDraft ? 'S1-AR-A' : 'S1-AR-NEW';
     const key = savedDraft ? 's1-01-saved' : 's1-01-unsaved';
-    await open(page, '出运管理', 'S1-SHIP');
-    await button(main(page), '生成结汇单').click();
-    await enterTerms(form, '-720');
+    const bytes = await readFile(require('node:path').join(__dirname, '../fixtures/r2/legacy-v2-s1-first.json'));
+    await replace(page, bytes);
+    await page.reload();
     if (savedDraft) {
-      await button(form, '保存草稿').click();
-      await button(main(page), '编辑草稿').click();
+      await open(page, '结汇管理', 'S1-AR-A');
+      await button(main(page), '重新核对来源').click();
+      await expect(form).toContainText('CNY -720');
+      await expect(field(form, '调整金额')).toHaveValue('');
+      await expect(field(form, '备注')).toHaveValue('关窗后继续核对');
+      await field(form, '调整金额').fill('-100');
+    } else {
+      await open(page, '出运管理', 'S1-SHIP');
+      await button(main(page), '生成结汇单').click();
+      await enterTerms(form, '-100');
+      await field(form, '结汇单号').fill(number);
+      await field(form, '备注').fill('关窗后继续核对');
     }
-    await field(form, '备注').fill('关窗后继续核对');
-    await close(page);
-    await open(page, '出运管理', 'S1-SHIP');
-    await button(main(page), '更正出运').click();
-    if (!savedDraft) await field(form, '出运金额').clear();
-    await field(form, '币种').selectOption('USD');
-    await expect(field(form, '出运金额')).toHaveValue('');
-    await expect(field(form, '人民币汇率')).toHaveValue('');
-    await expect(form).toContainText('CNY 10000');
-    await field(form, '出运金额').fill('10000');
-    await field(form, '人民币汇率').fill('7.2');
-    await field(form, '更正原因').fill('核对合成美元发票');
-    await button(form, '保存更正').click();
-    await expect(form.getByRole('alert')).toContainText('已核对新币种');
-    await field(form, '已核对新币种的出运金额及汇率').check();
-    await button(form, '保存更正').click();
-    await expect(form).toBeHidden();
-    if (savedDraft) await open(page, '结汇管理', 'S1-AR-A');
-    await button(main(page), savedDraft ? '重新核对来源' : '生成结汇单').click();
     await expect(field(form, '币种')).toHaveValue('USD');
     await expect(field(form, '人民币汇率')).toHaveValue('7.2');
-    await expect(field(form, '调整金额')).toHaveValue('');
-    await expect(field(form, '备注')).toHaveValue('关窗后继续核对');
-    await expect(form).toContainText('CNY -720');
-    await expect(form).not.toContainText('9,280.00');
-    await field(form, '已核对新币种的来源金额、汇率和全部调整').scrollIntoViewIfNeeded();
-    await screenshot(page, info, key + '-review');
-    await field(form, '调整金额').fill('-100');
     const check = field(form, '已核对新币种的来源金额、汇率和全部调整');
+    await expect(check).toBeVisible();
+    await expect(form).toContainText('71,280.00');
     await check.check();
-    if (savedDraft) await button(form, '刷新来源预览').click();
+    await screenshot(page, info, key + '-review');
     await close(page);
     await button(main(page), savedDraft ? '重新核对来源' : '生成结汇单').click();
     await expect(check).not.toBeChecked();
     await expect(field(form, '调整金额')).toHaveValue('-100');
-    await expect(form).toContainText('71,280.00');
+    await expect(field(form, '备注')).toHaveValue('关窗后继续核对');
     const save = button(form, savedDraft ? '保存核对结果' : '保存草稿');
     await save.click();
     await expect(form.getByRole('alert')).toContainText('已核对新币种');
@@ -155,10 +144,10 @@ for (const savedDraft of [true, false]) {
       await expect(main(page)).toContainText('新币种核对');
     }
     await screenshot(page, info, key + '-confirmed');
-    const bytes = await backup(page, info, key);
-    await replace(page, bytes);
+    const result = await backup(page, info, key);
+    await replace(page, result);
     await page.reload();
-    await open(page, '结汇管理', 'S1-AR-A');
+    await open(page, '结汇管理', number);
     await expect(main(page)).toContainText('71,280.00');
     expect(await download(page, main(page), proof.name)).toEqual(proof.buffer);
   });

@@ -6,7 +6,7 @@ import {
   history, matches, metric, money, options, orderLink, panel, rejectionNotice, requiredLabel, table, text,
 } from './view-components.mjs';
 import { linkedPurchasing, workbenchPurchasing } from './purchasing-views.mjs';
-import { linkedShipping, workbenchShipping } from './shipping-views.mjs';
+import { linkedShipping, shipmentSummary, workbenchShipping } from './shipping-views.mjs';
 import { cashMovements, cashSection, orderCashDetails, settlementDisclosure, settlementLink, settlementStatus } from './cash-views.mjs';
 import { demoControls } from './demo-ui.mjs';
 import { financeTasks, orderReceivables } from './finance-views.mjs';
@@ -300,7 +300,7 @@ export function customerForm(customer = {}, { fixedType = false } = {}) {
 export function saleItemRow(item = {}) {
   const populated = [item.name, item.quantity, item.amount].some((value) => String(value ?? '').trim());
   const required = populated ? ' required' : '';
-  return `<div class="sale-item-row" data-testid="sale-item-row" data-sale-item data-draft-row>
+  return `<div class="sale-item-row" data-testid="sale-item-row" data-sale-item data-id="${e(item.id)}" data-draft-row>
     <label>${requiredLabel('商品名称', populated)}<input name="itemName" maxlength="120" value="${e(item.name)}"${required}></label>
     <label>${requiredLabel('数量', populated)}<input name="itemQuantity" type="number" inputmode="decimal" step="0.000001" min="0.000001" value="${e(item.quantity)}"${required}></label>
     <label>${requiredLabel('金额', populated)}<input name="itemAmount" type="number" inputmode="decimal" step="0.01" min="0" value="${e(item.amount)}"${required}></label>
@@ -450,7 +450,7 @@ export function orderDetails(session, sale, customerName) {
       <div><p class="object-label">订单详情</p><h1 aria-label="订单详情" aria-description="${e(sale.number)}">${e(sale.number)}</h1>
       <div class="order-identity"><strong>${e(customerName)}</strong><span>${e(sale.currency)} · ${e(sale.date)}</span>${badge(sale.status)}</div></div>
       ${action(nextLabel, next, sale.id, 'primary')}
-    </header>` + summary +
+    </header>` + summary + shipmentSummary(session, sale) +
     `<div class="order-actions" aria-label="订单办理">${remaining.map(([label, key]) => action(label, key, sale.id, 'quiet')).join('')}</div>` +
     tabs(['收付款','采购','出运与结汇',...(finance?['结算']:[]),'合同资料与记录'])+
     pane(0,finance?orderCashDetails(session,sale.id)+

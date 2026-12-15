@@ -150,10 +150,12 @@ const shipmentFields = {
   ...cash, number: nonempty, date, attachments, saleId: nonempty, customerId: nonempty, description: text,
   ...texts('invoiceNumber', 'origin', 'destination', 'country', 'transport', 'tradeTerm', 'paymentTerms', 'packaging', 'notes'),
 };
-const shipmentRevision = record({
-  ...shipmentFields, ...texts('vessel', 'voyage'), status: shipmentStatus, version: count, sourceVersion: count,
+const shipmentLine = record({
+  id: nonempty, saleId: nonempty, mode: oneOf('amount', 'quantity'), itemId: optional(nonempty),
+  itemName: optional(nonempty), contractUnits: optional(units(1n)), contractCents: optional(cents),
+  priorUnits: optional(cents), priorCents: optional(cents),
+  quantityUnits: optional(units(1n)), amountCents: cents, cnyCents: cents, migratedFrom: optional(oneOf(1, 2)),
 });
-const shipmentEvent = record({ role, date: timestamp, reason: text, before: shipmentRevision, after: shipmentRevision });
 const range = record({ start: cents, end: cents });
 const slice = { ...cash, ranges: array(range), sourceId: nonempty, status: activeStatus, reversal: optional(activity) };
 const allocation = record({
@@ -173,7 +175,13 @@ const receivableAdjustment = record({
   role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
 });
 function createSchemas(version) {
-  const v2 = version === 2;
+  const v2 = version >= 2;
+  const v3 = version >= 3;
+  const shipment = { ...shipmentFields, ...(v3 && { saleId: text, lines: array(shipmentLine) }) };
+  const shipmentRevision = record({
+    ...shipment, ...texts('vessel', 'voyage'), status: shipmentStatus, version: count, sourceVersion: count,
+  });
+  const shipmentEvent = record({ role, date: timestamp, reason: text, before: shipmentRevision, after: shipmentRevision });
   const snapshotFields = ['payeeAccountName', 'payeeAccount', 'payeeBank', 'paymentMethod'];
   const readSettlementSource = record({
     ...(v2 && Object.fromEntries(snapshotFields.map((field) => [field, optional(text)]))),
@@ -231,7 +239,7 @@ function createSchemas(version) {
       ...doc, ...approval, customerId: nonempty, currency, amount: positiveAmount, cnyCents: cents, rate,
       ...texts('customerContractNumber', 'paymentTerms', 'description', 'itemTotalReason'),
       advanceBasis: oneOf('percent', 'amount'), advanceRate: nullable(amount), advanceAmount: nullable(amount),
-      items: array(record({ name: nonempty, quantity: rate, amount })), itemTotal: nullable(amount), itemTotalMismatch: bool,
+      items: array(record({ ...(v3 && { id: nonempty }), name: nonempty, quantity: rate, amount })), itemTotal: nullable(amount), itemTotalMismatch: bool,
     }),
     purchases: record({
       ...(v2 && { binding: optional(record({
@@ -261,7 +269,7 @@ function createSchemas(version) {
       distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
     }),
     shipments: record({
-      ...shipmentFields, id: nonempty, createdBy: role, createdAt: timestamp,
+      ...shipment, id: nonempty, createdBy: role, createdAt: timestamp,
       vessel: optional(text), voyage: optional(text), status: optional(shipmentStatus),
       version: optional(count), sourceVersion: optional(count), history: optional(array(shipmentEvent)),
     }),
@@ -317,4 +325,5 @@ function createSchemas(version) {
 }
 
 export const legacyTableSchemas = createSchemas(1);
-export const tableSchemas = createSchemas(2);
+export const v2TableSchemas = createSchemas(2);
+export const tableSchemas = createSchemas(3);

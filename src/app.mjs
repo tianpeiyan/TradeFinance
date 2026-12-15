@@ -425,6 +425,7 @@ function saveCustomer(form, input) {
 
 function saleItems(form) {
   return Array.from(form.querySelectorAll('[data-sale-item]'), (row) => ({
+    id: row.dataset.id,
     name: row.querySelector('[name="itemName"]').value,
     quantity: row.querySelector('[name="itemQuantity"]').value,
     amount: row.querySelector('[name="itemAmount"]').value,

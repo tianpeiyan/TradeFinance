@@ -1,3 +1,4 @@
+import { checkSaleCapacity } from './shipment-lines.mjs';
 import { checkedDate, clean, decimalUnits, exchangeRate, rateScale, requiredText, roundRatio, safeLimit, sumCents, toAmount, toCnyCents, today } from './money.mjs';
 import { createCorrections } from './corrections.mjs';
 import { checkDemoLinks } from './demo-state-links.mjs';
@@ -50,7 +51,7 @@ export function saleItemSummary(contractAmount, inputs) {
     const quantityUnits = decimalUnits(quantity, 6, row + '商品数量');
     const cents = decimalUnits(amount, 2, row + '商品金额', { allowZero: true });
     total += cents;
-    items.push({ name, quantity: Number(quantityUnits) / 1_000_000, amount: toAmount(cents) });
+    items.push({ ...(input.id && { id: input.id }), name, quantity: Number(quantityUnits) / 1_000_000, amount: toAmount(cents) });
   }
 
   if (!items.length) return { items, itemTotal: null, itemTotalMismatch: false };
@@ -164,6 +165,13 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
 
     const agreement = advanceAgreement(input.amount, input);
     const summary = saleItemSummary(input.amount, input.items ?? []);
+    const previous = sales.get(id);
+    const available = new Set(previous?.items.map(item => item.id));
+    for (const [index, item] of summary.items.entries()) {
+      if (item.id && !available.delete(item.id)) throw new Error('商品明细不属于本订单或已重复。');
+      item.id ??= (id ?? 'sale-' + nextId) + ':item:' + ((orderRevisions.get(id) ?? 0) + 1) + ':' + (index + 1);
+    }
+    if (previous) checkSaleCapacity(previous, { currency, amount: toAmount(cents), ...summary }, tables.shipments);
     return {
       customerId: input.customerId, number, currency, date,
       customerContractNumber: clean(input.customerContractNumber),
@@ -221,7 +229,7 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
   const purchasing = createPurchasing({ ...documentContext, transition,
     payeeDetails: (id) => customers.has(id) && customerSnapshot(customers.get(id)),
   });
-  const shipping = createShipping(documentContext);
+  const shipping = createShipping({ ...documentContext, nextShipmentId: () => 'shipment-' + nextId });
   const cash = createCashLedger(documentContext, purchasing.actualPayments, shipping);
   const sourceRevision = (saleId) => saleId + ':' + (orderRevisions.get(saleId) ?? 0);
   const settlements = createSettlements({ ...documentContext, sourceRevision }, cash, purchasing, shipping);

@@ -14,12 +14,12 @@ import {createSession} from '../../src/demo-acceptance-adapter.mjs';
 // Drafts never count as confirmed receivables. Default confirmation of overlapping source must reject;
 // deliberate exceptions, if supported, must require separate explicit acknowledgement and explanation.
 const date='2026-06-01';
-async function setup(s){
+async function setup(s, currency='CNY', rate=1){
   await s.setRole('employeeA');
   const customerId=await s.createCustomer({name:'D3演示客户',type:'customer',code:'D3-C'});
   const ids=[];
   for(const number of ['A','B']){
-    const id=await s.createSale({customerId,number:'DEMO-D3-'+number,amount:100000,currency:'CNY',rate:1});
+    const id=await s.createSale({customerId,number:'DEMO-D3-'+number,amount:100000,currency,rate});
     await s.submitSale(id);await s.setRole('owner');await s.approveSale(id);await s.setRole('employeeA');ids.push(id);
   }
   return ids;
@@ -77,10 +77,10 @@ test('D3: direct sales source, no shipment prerequisite, no implicit receipt, pr
   assert.equal((await s.getFinancials()).receivableAmount,195000);
 });
 test('D3: preserve original currency and per-document rates; reject mixed-order/invalid amounts without changing finance',async()=>{
-  const s=await createSession(),[a]=await setup(s);
+  const s=await createSession(),[a]=await setup(s,'USD',6.7);
   const first=await shipment(s,a,'DEMO-SHIP-FX',1000,'USD',6.7);
   await assert.rejects(async()=>shipment(s,a,'DEMO-SHIP-FX',1000,'USD',6.7));
-  await assert.rejects(async()=>shipment(s,a,'DEMO-SHIP-NEG',-1000));
+  await assert.rejects(async()=>shipment(s,a,'DEMO-SHIP-NEG',-1000,'USD',6.7));
   await assert.rejects(async()=>receivable(s,a,'DEMO-INV-NEG',[first],[{amount:-2000,reason:'超出原额'}],'USD',6.8));
   const r=await receivable(s,a,'DEMO-INV-FX',[first],[{amount:100,reason:'客户承担费用'}],'USD',6.8);
   const d=await s.getReceivable(r);assert.equal(d.sourceAmount,1000);assert.equal(d.amount,1100);assert.equal(d.currency,'USD');assert.equal(d.rate,6.8);
