@@ -17,7 +17,7 @@ function choice(label, name, entries, value, disabled) {
 }
 
 export function sourceRows(context, lines, doc, fixedSale) {
-  const locked = doc?.sourceLocked;
+
   const sales = [...context.sales.values()];
   const anchor = context.sales.get(lines[0].saleId);
   return lines.map((line, index) => {
@@ -29,7 +29,8 @@ export function sourceRows(context, lines, doc, fixedSale) {
     const modes = [['amount', '按合同金额'], ...(sale?.items.length ? [['quantity', '按商品数量']] : [])]
       .filter(([mode]) => !progress?.mode || mode === progress.mode);
     const byItem = line.mode === 'quantity' && sale;
-    const fixed = doc?.orderLocked || (!index && fixedSale);
+    const locked = doc?.lockedLineIds.includes(line.id);
+    const fixed = locked || doc?.orderLocked || (!index && fixedSale);
     const remaining = progress?.remainingAmount;
     const hint = !sale ? '' : progress.requiresReview ? '历史出运待核对，请先检查原单。' :
       `合同 ${money(sale.amount, sale.currency)} · 已出 ${money(progress.shippedAmount, sale.currency)} · 可用 ${money(remaining, sale.currency)}`;

@@ -47,6 +47,7 @@ function balanceSource(item) {
   return {
     kind, sourceId, number, currency, amount: toAmount(amountCents), cnyAmount: toAmount(cnyCents), lineId, purpose,
     rate: rateNumber(item.rateUnits),
+    ...(item.receivableLineId && { receivableLineId: item.receivableLineId }),
     ...(kind === 'goods' ? { overpaidAmount: toAmount(item.excess) } : {}),
     ...(item.purchaseId ? { purchaseId: item.purchaseId, purchaseNumber: item.purchaseNumber } : {}),
   };
@@ -96,7 +97,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
 
     const formalSources = order.formal.map((item) => ({
       ...ledger.sourceLine(order.byId.get(item.fundAllocationId), item), collectionId: item.id, receivableId: item.receivableId,
-      receivableNumber: shipping.readReceivable(item.receivableId).number,
+      receivableLineId: item.receivableLineId, receivableNumber: shipping.readReceivable(item.receivableId).number,
     }));
     const uncollectedSources = order.allocations.flatMap((share) => {
       const balance = cashBalance(share, ledger.activeCollectionsFor(share.id));

@@ -1,28 +1,14 @@
+import { money } from './view-components.mjs';
 import { readSources, sourceRows, previewSources } from './shipment-editor.mjs';
 import {
-  adjustmentRow, confirmReceivableForm, invoiceReference, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
+  adjustmentRow, confirmReceivableForm, orderEditor, receivableForm, receivablePreview, shipmentChoices, shipmentForm, shippingContext,
   sourceReviewNotice, voidShipmentForm,
 } from './shipping-views.mjs';
 import { createReceivableAdjustmentUi } from './receivable-adjustment-ui.mjs';
 import { playMotion } from './ui-motion.mjs';
 
-function selectedShipments(form) {
-  return Array.from(form.querySelectorAll('[name="shipmentIds"]:checked'), (field) => field.value);
-}
-
-function refreshInvoice(form, context) {
-  const { sourceType, invoiceNumber, saleId } = form.elements;
-  const ids = new Set(sourceType.value === 'shipment' ? selectedShipments(form) : []);
-  const shipments = context.shipments.filter((item) => item.saleId === saleId.value && item.status === 'active' && ids.has(item.id));
-  const { suggested, html } = invoiceReference(shipments);
-  // A deliberate edit (including clearing the field) belongs to this order.
-  const manual = invoiceNumber.hasAttribute('data-manual-invoice');
-  if (!manual) invoiceNumber.value = suggested;
-  const note = form.querySelector('[data-invoice-source]');
-  note.hidden = !html;
-  note.innerHTML = html + (manual && shipments.length && invoiceNumber.value !== suggested
-    ? '<p>已保留本单填写的发票号，请与当前来源核对。</p>' : '');
-}
+const picked = form => [...form.querySelectorAll('[data-shipment]:checked')];
+const selectedShipments = form => picked(form).map(field => field.value);
 
 function adjustments(form) {
   return Array.from(form.querySelector('[data-adjustments]').children, (row) => ({
@@ -31,12 +17,27 @@ function adjustments(form) {
   }));
 }
 
+const editors = form => [...form.querySelectorAll('[data-order-editor]')];
+const adjustmentsByOrder = form => new Map(editors(form).map(row => [row.dataset.orderEditor, adjustments(row)]));
+
+function renderOrders(form, context, values = adjustmentsByOrder(form)) {
+  const ids = form.elements.sourceType.value === 'sale' ? [form.elements.saleId.value] :
+    [...new Set(picked(form).map(field => field.dataset.sale))];
+  form.querySelector('[data-order-editors]').innerHTML = ids.filter(Boolean)
+    .map(id => orderEditor(context, id, values.get(id) ?? [])).join('');
+}
+
 function receivableInput(form) {
   const data = Object.fromEntries(new FormData(form));
-  return {
-    ...data, shipmentIds: data.sourceType === 'shipment' ? selectedShipments(form) : [],
-    adjustments: adjustments(form),
-  };
+  delete data.shipmentIds;
+  delete data.otherShipmentIds;
+  if (data.sourceType === 'sale') return { ...data, adjustments: editors(form).flatMap(adjustments) };
+  const lines = editors(form).map(editor => {
+    const saleId = editor.dataset.orderEditor;
+    return { saleId, sourceType: 'shipment', adjustments: adjustments(editor),
+      shipmentLineIds: picked(form).filter(field => field.dataset.sale === saleId).map(field => field.value) };
+  });
+  return { ...data, lines };
 }
 
 // Keep the denomination even while the source selector is temporarily
@@ -80,7 +81,7 @@ function trackShipment(form, draft) {
 
 function pickedCurrency(form, context, previous = moneyContext.get(form)) {
   const { saleId, sourceType, currency, rate } = form.elements;
-  const first = selectedShipments(form)[0];
+  const first = picked(form)[0]?.dataset.shipment;
   const source = sourceType.value === 'shipment'
     ? context.shipments.find((shipment) => shipment.id === first)
     : context.sales.get(saleId.value);
@@ -99,7 +100,7 @@ function pickedCurrency(form, context, previous = moneyContext.get(form)) {
   moneyContext.set(form, { currency: currency.value, rate: rate.value, sourceRate: source.rate,
     amount: source.amount, comparisons: previous.comparisons });
   if (changed) {
-    compareMoney(form, previous, adjustments(form));
+    compareMoney(form, previous, editors(form).flatMap(adjustments));
     for (const field of form.querySelectorAll('[name="adjustmentAmount"]')) field.value = '';
   }
 }
@@ -156,14 +157,25 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       preview.textContent = '选择销售订单后查看应收预览。';
       return;
     }
-    const complete = input.adjustments.filter(({ amount, reason }) => amount.trim() && reason.trim());
+    let incomplete = false;
+    for (const row of input.lines ?? [input]) {
+      const complete = row.adjustments.filter(({ amount, reason }) => amount.trim() && reason.trim());
+      incomplete ||= complete.length !== row.adjustments.length;
+      row.adjustments = complete;
+    }
+    for (const editor of editors(form)) editor.querySelector('[data-order-value]').textContent = '';
     try {
-      const result = session.previewReceivable({ ...input, adjustments: complete }, form.dataset.id);
+      const result = session.previewReceivable(input, form.dataset.id);
+      for (const [i, editor] of editors(form).entries()) {
+        const row = result.lines[i];
+        editor.querySelector('[data-order-value]').textContent = ' · 货值 ' + money(row.sourceAmount, result.currency) +
+          ' · 应收 ' + money(row.amount, result.currency);
+      }
       if (result.currencyReviewRequired) showCurrencyReview(form, true);
       moneyContext.get(form).amount = result.sourceAmount;
       preview.innerHTML = '<p class="muted">应收预览</p>' + receivablePreview(result);
       form.dataset.sourceToken = result.sourceToken;
-      if (complete.length !== input.adjustments.length) {
+      if (incomplete) {
         preview.insertAdjacentHTML('beforeend', '<p class="muted document-section">补齐调整金额及原因后计入预览。</p>');
       }
     } catch (error) {
@@ -177,10 +189,12 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     if (id && !doc.editable) return;
     if (shipmentId) {
       const shipment = session.getShipment(shipmentId);
-      if (shipment.status !== 'active' || !shipment.saleId) return;
+      if (shipment.status !== 'active' || !shipment.availableLineIds.length) return;
+      const eligible = shipment.lines.filter(line => shipment.availableLineIds.includes(line.id));
       Object.assign(doc, {
-        saleId: shipment.saleId, shipmentIds: [shipment.id], sourceType: 'shipment',
-        currency: shipment.currency, rate: shipment.rate, invoiceNumber: shipment.invoiceNumber,
+        saleId: eligible[0].saleId, shipmentIds: [shipment.id], sourceType: 'shipment',
+        lines: eligible.map(line => ({ saleId: line.saleId, sources: [{ shipmentLineId: line.id }], adjustments: [] })),
+        currency: shipment.currency, rate: shipment.rate,
       });
     }
     const title = doc.sourceReviewNeeded ? '重新核对来源' : id ? '编辑结汇草稿' : '生成结汇单';
@@ -200,17 +214,15 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
           form.querySelector('[data-shipment-error]').hidden = true;
           form.querySelector('[data-shipping-context]').hidden = true;
           form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, order);
-          form.querySelector('[data-adjustments]').replaceChildren();
+
         }
+        renderOrders(form, context, new Map(doc.lines?.map(row => [row.saleId, row.adjustments])));
         pickedCurrency(form, context, { currency: doc.currency, rate: doc.rate,
           amount: doc.sourceAmount, sourceRate: doc.sources?.[0]?.rate });
-        form.elements.invoiceNumber.toggleAttribute('data-manual-invoice', Boolean(id && (doc.invoiceNumber || doc.sourceType === 'shipment')));
-        refreshInvoice(form, context);
         renderPreview(form);
       },
       captureDraft: (form) => ({
-        shipments: selectedShipments(form), adjustments: adjustments(form),
-        manualInvoice: form.elements.invoiceNumber.hasAttribute('data-manual-invoice'),
+        shipments: selectedShipments(form), adjustments: adjustmentsByOrder(form),
         money: moneyContext.get(form), sourceToken: form.dataset.sourceToken,
       }),
       restoreDraft(form, draft, _fill, warn) {
@@ -219,9 +231,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         form.querySelector('[data-shipment-picker]').hidden = sourceType.value !== 'shipment';
         form.querySelector('[data-shipment-choices]').innerHTML = shipmentChoices(context, saleId.value, draft.shipments);
         if (selectedShipments(form).length !== draft.shipments.length) warn('原出运选择已失效，请重新核对有效出运。');
-        form.querySelector('[data-adjustments]').innerHTML = draft.adjustments.map(adjustmentRow).join('');
-        form.elements.invoiceNumber.toggleAttribute('data-manual-invoice', draft.manualInvoice);
-        refreshInvoice(form, context);
+        renderOrders(form, context, draft.adjustments);
         pickedCurrency(form, context, draft.money);
         renderPreview(form);
         if (draft.sourceToken && draft.sourceToken !== form.dataset.sourceToken) warn('应收来源已有变化，请核对最新预览。');
@@ -268,12 +278,6 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       'receivable-from-sale': (button) => showReceivable({ saleId: button.dataset.id }),
       'receivable-from-shipment': (button) => showReceivable({ shipmentId: button.dataset.id }),
       'edit-receivable': (button) => showReceivable({ id: button.dataset.id }),
-      'use-invoice'(button) {
-        const input = button.form.elements.invoiceNumber;
-        input.value = button.value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.focus();
-      },
       'refresh-receivable-preview'(button) {
         const form = button.form;
         const context = shippingContext(session);
@@ -284,13 +288,13 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
           form.querySelector('[data-source-review]').innerHTML = sourceReviewNotice(doc);
           form.querySelector('[type="submit"]').textContent = doc.sourceReviewNeeded ? '保存核对结果' : '保存草稿';
         }
-        refreshInvoice(form, context);
+        renderOrders(form, context);
         pickedCurrency(form, context);
         renderPreview(form);
       },
       'add-receivable-adjustment'(button) {
         button.form.elements.currencyReviewed.checked = false;
-        const list = button.form.querySelector('[data-adjustments]');
+        const list = button.closest('[data-order-editor]').querySelector('[data-adjustments]');
         list.insertAdjacentHTML('beforeend', adjustmentRow());
         list.lastElementChild.querySelector('input').focus();
         playMotion(list.lastElementChild, 'insert');
@@ -298,14 +302,15 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       'remove-receivable-adjustment'(button) {
         const form = button.form;
         const row = button.closest('.receivable-adjustment');
+        const add = row.closest('[data-order-editor]').querySelector('[data-action="add-receivable-adjustment"]');
         const nearby = row.nextElementSibling ?? row.previousElementSibling;
         row.remove();
-        (nearby?.querySelector('input') ?? form.querySelector('[data-action="add-receivable-adjustment"]')).focus();
+        (nearby?.querySelector('input') ?? add).focus();
         renderPreview(form);
       },
       'open-confirm-receivable'(button) {
         const doc = session.getReceivable(button.dataset.id);
-        if (doc.confirmable) openDialog('核对结汇单', confirmReceivableForm(doc));
+        if (doc.confirmable) openDialog('核对结汇单', confirmReceivableForm(doc, shippingContext(session)));
       },
     },
 
@@ -329,7 +334,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
           line.mode = mode || 'amount';
           delete line.itemId;
           delete line.quantity;
-          if (!index) {
+          if (!index && !form.elements.currency.disabled) {
             form.elements.currency.value = sale?.currency ?? 'CNY';
             form.elements.rate.value = sale?.rate ?? '1';
             form.elements.rate.readOnly = form.elements.currency.value === 'CNY';
@@ -342,7 +347,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
         previewSources(form, session);
       }
       if (form?.dataset.form !== 'save-receivable') return;
-      if (!['sourceType', 'shipmentIds'].includes(target.name)) return;
+      if (!['sourceType', 'shipmentIds', 'otherShipmentIds'].includes(target.name)) return;
 
       const context = shippingContext(session);
       if (target.name === 'sourceType') {
@@ -352,7 +357,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
       }
       form.querySelector('[data-shipment-picker]').hidden = form.elements.sourceType.value !== 'shipment';
       form.querySelector('[data-shipment-error]').hidden = true;
-      refreshInvoice(form, context);
+      renderOrders(form, context);
       pickedCurrency(form, context);
       renderPreview(form);
     },
@@ -360,7 +365,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
     input(target) {
       adjustmentUi.input(target);
       const form = target.form;
-      if (form?.dataset.form === 'save-receivable' && target.name === 'invoiceNumber') target.dataset.manualInvoice = '';
+
       if (form?.dataset.form === 'save-shipment' && ['quantity', 'amount', 'rate'].includes(target.name)) {
         trackShipment(form);
         previewSources(form, session);
@@ -401,7 +406,7 @@ export function createShippingUi(session, { openDialog, finish, downloadFile }) 
           currencyReviewed: data.get('currencyReviewed') === 'on',
           expectedVersion: id ? Number(form.dataset.version) : undefined, expectedSourceToken: form.dataset.sourceToken,
         };
-        if (input.sourceType === 'shipment' && !input.shipmentIds.length) {
+        if (input.sourceType === 'shipment' && !input.lines.length) {
           const error = form.querySelector('[data-shipment-error]');
           error.hidden = false;
           (form.querySelector('[name="shipmentIds"]') ?? error).focus();

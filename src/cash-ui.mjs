@@ -1,3 +1,4 @@
+import { readTarget } from './receivable-targets.mjs';
 import { changePayee, methodField, payeeFields, recipientFields } from './payee-ui.mjs';
 import { incomeIdentityFields, showIncomeConflicts } from './income-identity-ui.mjs';
 import { singleReceipt, simpleAllocation, initSimple, refreshSimple, setSplit } from './simple-receipt.mjs';
@@ -211,8 +212,10 @@ function splitPaymentForm(session, record, share) {
 function collectionForm(session, receivable, candidates, balance, kind) {
   const receipt = kind === 'receipt';
   const label = receipt ? '核销金额' : '关联金额';
-  const rows = candidates.map((item) => `<tr data-fund="${e(item.fundAllocationId)}" data-draft-row>
+  const rows = candidates.map((item) => `<tr data-fund="${e(item.fundAllocationId)}" data-line="${e(item.receivableLineId)}" data-draft-row>
     <th scope="row">${sourceLink(session, item, true)}
+      ${receivable.saleId ? '' : '<small class="cash-cell-note">' + e(session.getSale(item.saleId).number) +
+        ' · 未核销 ' + native(receivable, session.getReceivableFinancials(receivable.id, item.receivableLineId).outstandingAmount) + '</small>'}
       <small class="cash-cell-note">${item.kind === 'receipt' ? '客户收款' : paymentTypes[item.type] + ' · ' + fundingBasis(session, item)}</small></th>
     <td>${native(item, item.availableAmount)}${item.guidance ? `<small class="cash-cell-note">${e(item.guidance)}</small>` : ''}</td>
     <td><label class="check-label"><input type="checkbox" name="selection" value="${e(item.fundAllocationId)}"${item.eligible ? '' : ' disabled'}>选择该款项</label></td>
@@ -236,9 +239,10 @@ export function createCashUi(session, { openDialog, finish }) {
   function context(dataset, type) {
     const receivable = type === 'receivable' ? session.getReceivable(dataset.id) : null;
     const purchase = type === 'purchase' ? session.getPurchase(dataset.id) : null;
-    const saleId = receivable?.saleId ?? purchase?.saleId ?? dataset?.id;
+    const line = receivable?.lines.find(row => row.id === dataset.line);
+    const saleId = line?.saleId ?? receivable?.saleId ?? purchase?.saleId ?? dataset?.id;
     return { sale: saleId ? session.getSale(saleId) : null, receivable, purchase,
-      outstanding: receivable ? session.getReceivableFinancials(receivable.id).outstandingAmount : null };
+      outstanding: receivable ? session.getReceivableFinancials(receivable.id, line?.id).outstandingAmount : null };
   }
 
   function editFunding(title, html) {
@@ -405,12 +409,12 @@ export function createCashUi(session, { openDialog, finish }) {
         form.querySelector('[data-action="add-payment-split-row"]').focus();
       },
       'review-cash-collections'({ dataset }) {
-        const candidates = session.getCollectionCandidates(dataset.id);
+        const candidates = session.getCollectionCandidates(dataset.id, dataset.line);
         const kind = dataset.kind ?? candidates.find((item) => item.fundAllocationId === dataset.share)?.kind;
         if (!['receipt', 'payment'].includes(kind)) return;
         const offered = candidates.filter((item) => item.kind === kind && (!dataset.share || item.fundAllocationId === dataset.share));
         openDialog(kind === 'receipt' ? '核销收款' : '关联结汇单', collectionForm(session, session.getReceivable(dataset.id),
-          offered, session.getReceivableFinancials(dataset.id), kind), {
+          offered, session.getReceivableFinancials(dataset.id, dataset.line), kind), {
           draftScope: () => kind,
           captureDraft: (form) => new Map([...form.querySelectorAll('[name="selection"]:checked')]
             .map((control) => [control.value, readDraftFields(control.closest('tr'))])),
@@ -497,7 +501,9 @@ export function createCashUi(session, { openDialog, finish }) {
         const [allocation] = fundingInput(form);
         if (!allocation) return;
         try {
-          session.allocateExceptionalPayment(paymentId, allocation);
+          const trace = form.querySelector('[data-funding-editor]').dataset.receivableId;
+          if (trace) session.allocatePaymentToReceivable(paymentId, allocation, readTarget(trace));
+          else session.allocateExceptionalPayment(paymentId, allocation);
         } catch (error) {
           showFundingError(form, error);
           return;
@@ -532,7 +538,7 @@ export function createCashUi(session, { openDialog, finish }) {
       },
       'cash-collections'(form, data) {
         const selected = [...form.querySelectorAll('[name="selection"]:checked')].map((control) => ({
-          fundAllocationId: control.value, receivableId: form.dataset.id,
+          fundAllocationId: control.value, receivableId: form.dataset.id, receivableLineId: control.closest('tr').dataset.line,
           amount: control.closest('tr').querySelector('[name="amount"]').value,
         }));
         if (!selected.length) {

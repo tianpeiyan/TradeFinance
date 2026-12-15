@@ -1,3 +1,4 @@
+import { confirmedTargets, readTarget, targetValue } from './receivable-targets.mjs';
 import { changePayee, methodField, recipientFields } from './payee-ui.mjs';
 import { action, e, money, dateTime, options, requiredLabel, contractAttachments } from './view-components.mjs';
 import { cashForm, inputField, fileField, centsInput, reasonField, syncCashParty, thirdPartyField } from './cash-fields.mjs';
@@ -116,12 +117,9 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
       'target',
       [
         ['', '选择结汇单'],
-        ...s
-          .listReceivables()
-          .filter((x) => x.status === 'confirmed')
-          .map((x) => [x.id, x.number + ' · ' + s.getSale(x.saleId).number + ' · ' + x.currency]),
+        ...confirmedTargets(s).map(x => [x.value, x.number + ' · ' + s.getSale(x.saleId).number + ' · ' + x.currency]),
       ],
-      c.receivableId,
+      c.receivableId && targetValue(s.getReceivable(c.receivableId), c.receivableLineId),
       true,
     )}
       ${inputField(payment ? '关联金额' : '核销金额', 'applied', c.amount, centsInput, true)}
@@ -176,7 +174,7 @@ export function correctionUi(s, { openDialog, finish, routeFromHash }) {
           applicationId,
           lineId,
           collections: [...node.querySelectorAll('.edit-target')].map((t) => ({
-            receivableId: read(t, 'target'),
+            ...readTarget(read(t, 'target')),
             amount: read(t, 'applied'),
           })),
         };

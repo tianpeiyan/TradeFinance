@@ -312,6 +312,12 @@ function createBusinessSession({ storage, onSaveStatus, firstId = 1 }) {
     ...purchasing.actualPayments.mutations,
     ...cash.mutations,
     ...settlements.mutations,
+    allocatePaymentToReceivable(id, input, target) {
+      return transact(() => {
+        const fundAllocationId = purchasing.actualPayments.mutations.allocateExceptionalPayment(id, input);
+        return cash.mutations.confirmCollections([{ ...target, fundAllocationId, amount: input.amount }])[0];
+      });
+    },
     createCustomer: (input) => saveCustomer(input),
     updateCustomer: (id, input) => saveCustomer(input, id),
     createSale: (input, { submit = false } = {}) => saveSale(input, undefined, submit),

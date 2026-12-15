@@ -1,3 +1,4 @@
+import { confirmedTargets, readTarget, targetValue } from './receivable-targets.mjs';
 import { setFieldRequired } from './form-validation.mjs';
 import { simpleAllocation, setSplit } from './simple-receipt.mjs';
 import { centsInput } from './cash-fields.mjs';
@@ -50,10 +51,14 @@ function fundingRow(kind) {
 
 export function fundingSection(kind, source = {}, { existing = false } = {}) {
   const { sale, purchase, receivable } = source;
+  const line = receivable?.lines.find(row => row.saleId === sale?.id);
+  const target = line && targetValue(receivable, line.id);
+  const note = kind === 'receipt' && receivable ? '未核销金额 ' + money(source.outstanding, receivable.currency)
+    : '所选付款仅用于追溯，不冲减应收。';
   return `<section class="funding-section" data-funding-editor="${kind}" data-sale-id="${e(sale?.id)}"
-    data-purchase-id="${e(purchase?.id)}" data-receivable-id="${e(receivable?.id)}"${existing ? ' data-existing-funding' : ''}>
+    data-purchase-id="${e(purchase?.id)}" data-receivable-id="${e(target)}"${existing ? ' data-existing-funding' : ''}>
     <h3>${headings[kind]}</h3>
-    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · 未核销金额 ${money(source.outstanding, receivable.currency)}</p>` : ''}
+    ${receivable ? `<p class="d2-reference">${e(receivable.number)} · ${e(sale.number)} · ${note}</p>` : ''}
     <p class="approval-note" data-funding-notice role="status" hidden></p>
     <fieldset class="funding-editor-fields" data-funding-fields>
       <legend class="sr-only">${headings[kind]}</legend>
@@ -116,17 +121,14 @@ function getFunding(session, form, editor) {
 
 function receiptTargets(session, saleId, funds) {
   if (!saleId || !funds.partyId || funds.existingUnselected) return [];
-  return session.listReceivables().filter((doc) => doc.saleId === saleId && doc.status === 'confirmed' &&
-    doc.currency === funds.currency && doc.customerId === funds.partyId).flatMap((doc) => {
-    const { outstandingAmount } = session.getReceivableFinancials(doc.id);
-    return outstandingAmount > 0 ? [{ id: doc.id, number: doc.number, outstandingAmount }] : [];
-  });
+  return confirmedTargets(session).filter(doc => doc.saleId === saleId && doc.currency === funds.currency &&
+    doc.customerId === funds.partyId && doc.outstandingAmount > 0);
 }
 
 function receiptChoices(session, row, funds, data) {
   const saleId = field(row, 'saleId').value;
   const dueChoices = receiptTargets(session, saleId, funds).map((doc) =>
-    [doc.id, doc.number + ' · 未核销金额 ' + money(doc.outstandingAmount, funds.currency)]);
+    [doc.value, doc.number + ' · 未核销金额 ' + money(doc.outstandingAmount, funds.currency)]);
   const add = row.querySelector('[data-action="add-funding-collection"]');
   const waiting = row.querySelector('[data-receipt-waiting]');
   add.disabled = !dueChoices.length;
@@ -147,7 +149,9 @@ function paymentChoices(session, row, funds, data) {
   const order = field(row, 'saleId');
   const purchase = field(row, 'purchaseId');
   const application = field(row, 'applicationLine');
-  setChoices(type, choice('请选择付款类型', Object.entries(paymentTypes)), data.type ?? type.value);
+  const trace = row.closest('[data-funding-editor]').dataset.receivableId;
+  const types = Object.entries(paymentTypes).filter(([key]) => !trace || key !== 'indirect');
+  setChoices(type, choice('请选择付款类型', types), data.type ?? type.value);
   const needsOrder = type.value === 'goods' || type.value === 'direct';
   setAvailable(order, needsOrder);
   setFieldRequired(order, type.value === 'direct');
@@ -224,7 +228,7 @@ export function fundingInput(form) {
     const saleId = field(row, 'saleId').value;
     const amount = field(row, 'allocationAmount').value;
     if (receipt) return { saleId, amount, collections: [...row.querySelectorAll('[data-funding-collection]')].map((collection) => ({
-      receivableId: field(collection, 'receivableId').value, amount: field(collection, 'collectionAmount').value,
+      ...readTarget(field(collection, 'receivableId').value), amount: field(collection, 'collectionAmount').value,
     })) };
     const [applicationId, lineId] = field(row, 'applicationLine').value.split('/');
     return { saleId: field(row, 'saleId').disabled ? '' : saleId, amount, type: field(row, 'type').value,
@@ -260,7 +264,7 @@ function insertRow(form, session, data = {}) {
   const list = editor.querySelector('[data-funding-rows]');
   list.insertAdjacentHTML('beforeend', fundingRow(editor.dataset.fundingEditor));
   const row = list.lastElementChild;
-  if (data.receivableId && session.getReceivableFinancials(data.receivableId).outstandingAmount > 0) {
+  if (editor.dataset.fundingEditor === 'receipt' && data.receivableId && session.getReceivableFinancials(...data.receivableId.split('/')).outstandingAmount > 0) {
     row.querySelector('[data-funding-collections]').insertAdjacentHTML('beforeend', collectionRow());
   }
   rowChoices(session, editor, row, getFunding(session, form, editor), data);

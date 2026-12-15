@@ -1,8 +1,13 @@
+import { orderRow, orderRows } from './receivable-lines.mjs';
 import { active, activity, copyAttachments } from './cash-values.mjs';
 import { isBusinessAttachment } from './copy-business-data.mjs';
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 
 export function effectiveReceivableAmounts(doc) {
+  if (doc.lines) {
+    const rows = orderRows(doc).map(effectiveReceivableAmounts);
+    return Object.fromEntries(['amountCents', 'cnyCents', 'adjustmentCents'].map(key => [key, sumCents(rows, row => row[key])]));
+  }
   const adjustmentCents = sumCents(doc.postConfirmationAdjustments ?? [], (row) => row.amountCents);
   const amountCents = doc.amountCents + adjustmentCents;
   return { amountCents, cnyCents: toCnyCents(amountCents, doc.rateUnits), adjustmentCents };
@@ -37,7 +42,8 @@ export function createReceivableAdjustments({
     return doc;
   }
 
-  function calculate(doc, input) {
+  function calculate(header, input) {
+    const doc = orderRow(header, input.receivableLineId);
     const amountCents = adjustmentAmount(input.amount);
     const adjustments = doc.postConfirmationAdjustments ?? [];
     const reversesAdjustmentId = typeof input.reversesAdjustmentId === 'string' ? clean(input.reversesAdjustmentId) : '';
@@ -55,19 +61,21 @@ export function createReceivableAdjustments({
     const projected = current.amountCents + amountCents;
     if (projected < 0n) throw new Error('调整后应收金额须大于或等于零。');
     withinRange(projected, '调整后应收金额超出可统计范围。');
+    withinRange(header.amountCents + sumCents(header.postConfirmationAdjustments ?? [], row => row.amountCents) + amountCents,
+      '调整后应收合计超出可统计范围。');
     const projectedCny = withinRange(toCnyCents(projected, doc.rateUnits), '调整后应收折算金额超出可统计范围。');
     withinRange(confirmedCny() - current.cnyCents + projectedCny, '累计确认应收超出可统计范围。');
     const receipts = [...collections.values()].filter((row) =>
-      row.receivableId === doc.id && row.kind === 'receipt' && active(row));
+      row.receivableLineId === doc.receivableLineId && row.kind === 'receipt' && active(row));
     const received = sumCents(receipts, (row) => row.amountCents);
-    return { amountCents, projected, received, current, reversesAdjustmentId };
+    return { amountCents, projected, received, current, reversesAdjustmentId, line: doc };
   }
 
   function previewReceivableAdjustment(id, input) {
     const doc = target(id, input?.expectedVersion);
-    const { current, projected, received } = calculate(doc, input);
+    const { current, projected, received, line } = calculate(doc, input);
     return {
-      currency: doc.currency, originalAmount: toAmount(doc.amountCents), currentAmount: toAmount(current.amountCents),
+      currency: doc.currency, originalAmount: toAmount(line.amountCents), currentAmount: toAmount(current.amountCents),
       effectiveAmount: toAmount(projected), receivedAmount: toAmount(received),
       outstandingAmount: toAmount(projected - received),
     };
@@ -81,7 +89,7 @@ export function createReceivableAdjustments({
       row.postConfirmationAdjustments?.some((entry) => entry.operationId === operationId))) {
       throw new Error('本次应收调整已经登记，请刷新查看。');
     }
-    const { amountCents, projected, received, reversesAdjustmentId } = calculate(doc, input);
+    const { amountCents, projected, received, reversesAdjustmentId, line } = calculate(doc, input);
     if (projected < received) {
       const describe = (amount) => toAmount(amount) + ' ' + doc.currency;
       throw new Error('调整后应收 ' + describe(projected) + ' 低于已核销 ' + describe(received) +
@@ -95,12 +103,12 @@ export function createReceivableAdjustments({
     if (!Number.isSafeInteger(version)) throw new Error('应收版本超出可登记范围。');
     const attachments = copyAttachments(input);
     const adjustment = {
-      id: nextId('ar-adjustment'), operationId, amountCents, ...activity(getRole, reason), attachments,
+      id: nextId('ar-adjustment'), receivableLineId: line.receivableLineId, operationId, amountCents, ...activity(getRole, reason), attachments,
       ...(reversesAdjustmentId ? { reversesAdjustmentId } : {}),
     };
     doc.postConfirmationAdjustments = [...(doc.postConfirmationAdjustments ?? []), adjustment];
     doc.version = version;
-    touchOrder(doc.saleId);
+    touchOrder(line.saleId);
     return adjustment.id;
   }
 

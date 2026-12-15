@@ -1,3 +1,4 @@
+import { orderRows, orderRow } from './receivable-lines.mjs';
 import { checkIncomeIdentity, incomeBankFacts } from './income-identity.mjs';
 import { clean, decimalUnits, requiredText, sumCents, toAmount, toCnyCents, withinRange } from './money.mjs';
 import {
@@ -66,7 +67,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   function collectionSnapshot(item) {
     const { id, kind, sourceId, fundAllocationId, receivableId, saleId, status, reversal, collectedAt, collectedBy } = item;
     return {
-      ...moneyFields(item), id, kind, sourceId, fundAllocationId, receivableId, saleId, status, collectedAt, collectedBy,
+      ...moneyFields(item), id, kind, sourceId, fundAllocationId, receivableId, receivableLineId: item.receivableLineId, saleId, status, collectedAt, collectedBy,
       reversal: reversal ? { ...reversal } : undefined,
     };
   }
@@ -83,7 +84,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   const receiptAllocationInput = (item, path) => ({
     saleId: clean(item.saleId), amountCents: decimalUnits(item.amount, 2, '分配金额'), reason: clean(item.reason),
     collections: fundingRows(item.collections ?? [], [...path, 'collections'], '核销', (entry) => ({
-      receivableId: clean(entry.receivableId), amountCents: decimalUnits(entry.amount, 2, '核销金额'),
+      receivableId: clean(entry.receivableId), receivableLineId: entry.receivableLineId, amountCents: decimalUnits(entry.amount, 2, '核销金额'),
     })),
   });
 
@@ -123,8 +124,8 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     return record.id;
   }
 
-  function confirmed(id) {
-    const doc = shipping.readReceivable(id);
+  function confirmed(id, lineId) {
+    const doc = orderRow(shipping.readReceivable(id), lineId);
     if (doc.status !== 'confirmed') throw new Error('请先在结汇单确认应收。');
     if (doc.customerId !== readSale(doc.saleId).customerId) throw new Error('结汇客户与销售客户不一致，请核对单据主体。');
     return doc;
@@ -158,6 +159,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
 
   function receivableBalance(doc, applied = collectedAt(doc.id)) {
     const { amountCents, cnyCents } = effectiveReceivableAmounts(doc);
+    applied = applied.filter(item => item.receivableLineId === doc.receivableLineId);
     const income = applied.filter((item) => item.kind === 'receipt');
     const received = sumCents(income, (item) => item.amountCents);
     const receivedCny = cnyTotal(income);
@@ -183,7 +185,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     }
     return {
       ...cashSlice(share, alreadyCollected, amountCents), fundAllocationId: share.id,
-      kind: share.kind, sourceId: share.sourceId, receivableId: doc.id, saleId: share.saleId, status: 'active',
+      kind: share.kind, sourceId: share.sourceId, receivableId: doc.id, receivableLineId: doc.receivableLineId, saleId: share.saleId, status: 'active',
     };
   }
 
@@ -204,9 +206,9 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
   }
 
   function planReceiptCollections(record, share, requested, planned, path) {
-    for (const [index, { receivableId, amountCents }] of requested.entries()) {
+    for (const [index, { receivableId, receivableLineId, amountCents }] of requested.entries()) {
       fundingRow([...path, index], '核销第 ' + (index + 1) + ' 项', () => {
-        planned.push(proposedCollection(share, confirmed(receivableId), amountCents, planned, record));
+        planned.push(proposedCollection(share, confirmed(receivableId, receivableLineId), amountCents, planned, record));
       });
     }
   }
@@ -229,7 +231,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     const item = receiptAllocationInput(input, []);
     if (input.receivableId) {
       if (item.collections.length) throw new Error('请选择一种核销明细输入方式。');
-      item.collections.push({ receivableId: input.receivableId, amountCents: item.amountCents });
+      item.collections.push({ receivableId: input.receivableId, receivableLineId: input.receivableLineId, amountCents: item.amountCents });
     }
     const share = proposeReceiptShare(record, item, record.allocations.filter(active));
     const planned = [];
@@ -261,9 +263,13 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     };
   }
 
-  function getCollectionCandidates(id) {
+  function getCollectionCandidates(id, lineId) {
     requireOwner();
-    const doc = confirmed(id);
+    const header = shipping.readReceivable(id);
+    if (lineId === undefined && header.lines.length > 1) {
+      return header.lines.flatMap(row => getCollectionCandidates(id, row.id));
+    }
+    const doc = confirmed(id, lineId);
     const shares = orderAllocations(doc.saleId);
     const uniqueTarget = shipping.confirmedReceivables(doc.saleId).length === 1;
     const { outstanding } = receivableBalance(doc);
@@ -283,7 +289,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       else if (!uniqueTarget) guidance = '本订单有多张结汇单，请填写本次金额。';
       else if (receipt && !recommended) guidance = '收款余额超过未核销金额，请填写本次核销金额。';
       return {
-        ...sourceLine(share, balance), availableAmount: toAmount(balance.amountCents),
+        ...sourceLine(share, balance), saleId: doc.saleId, receivableLineId: doc.receivableLineId, availableAmount: toAmount(balance.amountCents),
         recommendedAmount: recommended ? toAmount(balance.amountCents) : 0,
         eligible, guidance,
       };
@@ -298,7 +304,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     for (const [index, item] of input.entries()) {
       try {
         const amountCents = decimalUnits(item.amount, 2, shares.get(item.fundAllocationId)?.kind === 'receipt' ? '核销金额' : '关联金额');
-        planned.push(proposedCollection(shares.get(item.fundAllocationId), confirmed(item.receivableId), amountCents, planned));
+        planned.push(proposedCollection(shares.get(item.fundAllocationId), confirmed(item.receivableId, item.receivableLineId), amountCents, planned));
       } catch (error) {
         throw new Error('第 ' + (index + 1) + ' 项：' + error.message, { cause: error });
       }
@@ -317,10 +323,12 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     touchOrder(item.saleId);
   }
 
-  function getReceivableFinancials(id) {
+  function getReceivableFinancials(id, lineId) {
     requireOwner();
     const doc = shipping.readReceivable(id);
-    const balance = receivableBalance(doc);
+    const rows = lineId === undefined ? orderRows(doc) : [orderRow(doc, lineId)];
+    const balances = rows.map(row => receivableBalance(row));
+    const balance = Object.fromEntries(Object.keys(balances[0]).map(key => [key, sumCents(balances, row => row[key])]));
     return {
       currency: doc.currency, receivableAmount: toAmount(balance.amountCents), receivedAmount: toAmount(balance.received),
       outstandingAmount: toAmount(balance.outstanding), receivedCnyAmount: toAmount(balance.receivedCny),
@@ -357,7 +365,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
     return shipping.confirmedReceivables(saleId).map((doc) => {
       const { outstanding, outstandingCny } = receivableBalance(doc);
       return {
-        kind: 'receivable', sourceId: doc.id, number: doc.number, saleId: doc.saleId,
+        kind: 'receivable', sourceId: doc.id, receivableLineId: doc.receivableLineId, number: doc.number, saleId: doc.saleId,
         currency: doc.currency, rateUnits: doc.rateUnits, amountCents: outstanding, cnyCents: outstandingCny,
       };
     });

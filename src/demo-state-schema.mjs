@@ -165,18 +165,29 @@ const allocation = record({
   lineId: optional(text), payeeId: optional(text), history: array(activity),
 });
 const sourceType = oneOf('sale', 'shipment');
-const receivableSources = array(record({
+const sourceFields = {
   id: nonempty, type: sourceType, number: nonempty, currency, date, rate, amountCents: units(1n), version: optional(count),
-}));
+};
+const receivableSources = array(record(sourceFields));
+const orderBasis = {
+  id: nonempty, saleId: nonempty, sourceType,
+  sources: array(record({ ...sourceFields, shipmentId: optional(nonempty), shipmentLineId: optional(nonempty) })),
+};
+const orderBases = array(record(orderBasis));
 const draftAdjustments = array(record({ reason: nonempty, amountCents: signedCents }));
-const reviewedAmounts = record({ ...cash, amountCents: cents, adjustments: draftAdjustments });
-const receivableAdjustment = record({
+
+const adjustmentFields = {
   id: nonempty, operationId: nonempty, amountCents: signedCents, reason: nonempty, attachments,
   role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
-});
+};
 function createSchemas(version) {
   const v2 = version >= 2;
   const v3 = version >= 3;
+  const v4 = version >= 4;
+  const reviewedAmounts = record({ ...cash, amountCents: cents, adjustments: draftAdjustments,
+    ...(v4 && { orders: optional(array(record({ id: nonempty, adjustments: draftAdjustments }))) }) });
+  const target = v4 ? { receivableLineId: nonempty } : {};
+  const receivableAdjustment = record({ ...adjustmentFields, ...target });
   const shipment = { ...shipmentFields, ...(v3 && { saleId: text, lines: array(shipmentLine) }) };
   const shipmentRevision = record({
     ...shipment, ...texts('vessel', 'voyage'), status: shipmentStatus, version: count, sourceVersion: count,
@@ -184,6 +195,7 @@ function createSchemas(version) {
   const shipmentEvent = record({ role, date: timestamp, reason: text, before: shipmentRevision, after: shipmentRevision });
   const snapshotFields = ['payeeAccountName', 'payeeAccount', 'payeeBank', 'paymentMethod'];
   const readSettlementSource = record({
+    ...(v4 && { receivableLineId: optional(nonempty), shipmentLineIds: optional(array(nonempty)) }),
     ...(v2 && Object.fromEntries(snapshotFields.map((field) => [field, optional(text)]))),
     kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
     purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
@@ -274,10 +286,14 @@ function createSchemas(version) {
       version: optional(count), sourceVersion: optional(count), history: optional(array(shipmentEvent)),
     }),
     receivables: record({
-      ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
+      ...cashDoc, amountCents: cents, saleId: v4 ? text : nonempty,
+      ...(v4 && { lines: array(record({
+        ...orderBasis, sourceCents: units(1n), adjustments: draftAdjustments, adjustedCents: signedCents, amountCents: cents, cnyCents: cents,
+      })) }), customerId: nonempty, sourceType, shipmentIds: array(nonempty),
       sources: receivableSources,
       sourceHistory: optional(array(record({
         role, date: timestamp, before: receivableSources, after: receivableSources,
+        ...(v4 && { beforeLines: orderBases, afterLines: orderBases }),
         currencyReview: optional(record({ before: reviewedAmounts, after: reviewedAmounts })),
       }))),
       version: optional(count), postConfirmationAdjustments: optional(array(receivableAdjustment)),
@@ -293,7 +309,7 @@ function createSchemas(version) {
       claim: optional(record({ customerId: nonempty, reason: text, role, date: timestamp })),
     }),
     collections: record({
-      ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
+      ...slice, ...target, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
       collectedBy: role, collectedAt: timestamp,
     }),
     taxReceipts: record({ ...cashDoc, voided, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
@@ -326,4 +342,5 @@ function createSchemas(version) {
 
 export const legacyTableSchemas = createSchemas(1);
 export const v2TableSchemas = createSchemas(2);
-export const tableSchemas = createSchemas(3);
+export const v3TableSchemas = createSchemas(3);
+export const tableSchemas = createSchemas(4);
