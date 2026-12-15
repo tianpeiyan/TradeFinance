@@ -1,0 +1,115 @@
+{
+  "format": "tradefinance-r0-design-scenarios",
+  "version": 1,
+  "date": "2026-12-15",
+  "purpose": "合成业务验收数据及独立预期；不是产品备份，不可直接导入，不证明产品功能已经实现。",
+  "moneyUnit": "所有 *Cents 均为对应币种的最小货币单位，使用整数字符串；折算人民币按每笔真实收付款保存。",
+  "customerId": "DEMO-CUSTOMER",
+  "currency": "USD",
+  "mainScenarioDocumentRate": "7.0",
+  "mainScenarioDocumentRateScope": "主链销售、出运及结汇确认的固定汇率；实际到账使用各笔 receipts.rate，不跟随此值重算。",
+  "orders": [
+    {"id": "SALE-A", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "1000000", "items": [{"id": "ITEM-A", "quantity": "100", "unitPriceCents": "10000", "amountCents": "1000000"}]},
+    {"id": "SALE-B", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "500000", "items": [{"id": "ITEM-B", "quantity": "50", "unitPriceCents": "10000", "amountCents": "500000"}]}
+  ],
+  "purchases": [
+    {"id": "PURCHASE-A", "initialSaleId": null, "finalSaleId": "SALE-A", "currency": "CNY", "amountCents": "4200000", "approvedApplications": [{"id": "APPLICATION-A1", "amountCents": "1800000"}, {"id": "APPLICATION-A2", "amountCents": "2400000"}]},
+    {"id": "PURCHASE-B", "initialSaleId": "SALE-B", "finalSaleId": "SALE-B", "currency": "CNY", "amountCents": "2100000", "approvedApplications": [{"id": "APPLICATION-B1", "amountCents": "2100000"}]}
+  ],
+  "shipments": [
+    {"id": "SHIPMENT-1", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "700000", "lines": [
+      {"id": "SHIPMENT-1-A", "saleId": "SALE-A", "itemId": "ITEM-A", "quantity": "40", "amountCents": "400000"},
+      {"id": "SHIPMENT-1-B", "saleId": "SALE-B", "itemId": "ITEM-B", "quantity": "30", "amountCents": "300000"}
+    ]},
+    {"id": "SHIPMENT-2", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "800000", "lines": [
+      {"id": "SHIPMENT-2-A", "saleId": "SALE-A", "itemId": "ITEM-A", "quantity": "60", "amountCents": "600000"},
+      {"id": "SHIPMENT-2-B", "saleId": "SALE-B", "itemId": "ITEM-B", "quantity": "20", "amountCents": "200000"}
+    ]}
+  ],
+  "receivables": [
+    {"id": "RECEIVABLE-1", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "695000", "lines": [
+      {"id": "RECEIVABLE-1-A", "saleId": "SALE-A", "shipmentLineId": "SHIPMENT-1-A", "sourceCents": "400000", "adjustmentCents": "-10000", "adjustmentReason": "本批质量扣款", "amountCents": "390000"},
+      {"id": "RECEIVABLE-1-B", "saleId": "SALE-B", "shipmentLineId": "SHIPMENT-1-B", "sourceCents": "300000", "adjustmentCents": "5000", "adjustmentReason": "客户承担附加装箱费", "amountCents": "305000"}
+    ]},
+    {"id": "RECEIVABLE-2", "customerId": "DEMO-CUSTOMER", "currency": "USD", "amountCents": "800000", "lines": [
+      {"id": "RECEIVABLE-2-A", "saleId": "SALE-A", "shipmentLineId": "SHIPMENT-2-A", "sourceCents": "600000", "adjustmentCents": "0", "adjustmentReason": "", "amountCents": "600000"},
+      {"id": "RECEIVABLE-2-B", "saleId": "SALE-B", "shipmentLineId": "SHIPMENT-2-B", "sourceCents": "200000", "adjustmentCents": "0", "adjustmentReason": "", "amountCents": "200000"}
+    ]}
+  ],
+  "receipts": [
+    {"id": "RECEIPT-DEPOSIT", "recordedPhase": "deposit", "customerId": "DEMO-CUSTOMER", "currency": "USD", "date": "2026-12-03", "amountCents": "500000", "rate": "7.0", "cnyCents": "3500000", "allocations": [
+      {"id": "DEPOSIT-A", "saleId": "SALE-A", "amountCents": "300000", "cnyCents": "2100000", "matches": [{"receivableLineId": "RECEIVABLE-1-A", "matchedPhase": "v1", "amountCents": "300000", "cnyCents": "2100000"}]},
+      {"id": "DEPOSIT-B", "saleId": "SALE-B", "amountCents": "200000", "cnyCents": "1400000", "matches": [{"receivableLineId": "RECEIVABLE-1-B", "matchedPhase": "v1", "amountCents": "200000", "cnyCents": "1400000"}]}
+    ]},
+    {"id": "RECEIPT-MIDDLE", "recordedPhase": "v1", "customerId": "DEMO-CUSTOMER", "currency": "USD", "date": "2026-12-08", "amountCents": "495000", "rate": "7.2", "cnyCents": "3564000", "allocations": [
+      {"id": "MIDDLE-A", "saleId": "SALE-A", "amountCents": "290000", "cnyCents": "2088000", "matches": [
+        {"receivableLineId": "RECEIVABLE-1-A", "matchedPhase": "v1", "amountCents": "90000", "cnyCents": "648000"},
+        {"receivableLineId": "RECEIVABLE-2-A", "matchedPhase": "v1", "amountCents": "200000", "cnyCents": "1440000"}
+      ]},
+      {"id": "MIDDLE-B", "saleId": "SALE-B", "amountCents": "205000", "cnyCents": "1476000", "matches": [
+        {"receivableLineId": "RECEIVABLE-1-B", "matchedPhase": "v1", "amountCents": "105000", "cnyCents": "756000"},
+        {"receivableLineId": "RECEIVABLE-2-B", "matchedPhase": "v1", "amountCents": "100000", "cnyCents": "720000"}
+      ]}
+    ]},
+    {"id": "RECEIPT-FINAL", "recordedPhase": "v2", "customerId": "DEMO-CUSTOMER", "currency": "USD", "date": "2026-12-12", "amountCents": "500000", "rate": "7.1", "cnyCents": "3550000", "allocations": [
+      {"id": "FINAL-A", "saleId": "SALE-A", "amountCents": "400000", "cnyCents": "2840000", "matches": [{"receivableLineId": "RECEIVABLE-2-A", "matchedPhase": "v2", "amountCents": "400000", "cnyCents": "2840000"}]},
+      {"id": "FINAL-B", "saleId": "SALE-B", "amountCents": "100000", "cnyCents": "710000", "matches": [{"receivableLineId": "RECEIVABLE-2-B", "matchedPhase": "v2", "amountCents": "100000", "cnyCents": "710000"}]}
+    ]}
+  ],
+  "payments": [
+    {"id": "PAYMENT-A1", "phase": "orphan", "saleIdAtRegistration": null, "saleId": "SALE-A", "purchaseId": "PURCHASE-A", "applicationId": "APPLICATION-A1", "type": "goods", "currency": "CNY", "cnyCents": "1800000", "method": "银行转账"},
+    {"id": "PAYMENT-B1", "phase": "v1", "saleIdAtRegistration": "SALE-B", "saleId": "SALE-B", "purchaseId": "PURCHASE-B", "applicationId": "APPLICATION-B1", "type": "goods", "currency": "CNY", "cnyCents": "2100000", "method": "银行转账"},
+    {"id": "PAYMENT-DIRECT-A", "phase": "v1", "saleIdAtRegistration": "SALE-A", "saleId": "SALE-A", "purchaseId": null, "applicationId": null, "type": "direct", "currency": "CNY", "cnyCents": "180000", "payeeId": null, "payeeName": "临时装箱服务（合成示例）", "method": "微信付款"},
+    {"id": "PAYMENT-DIRECT-B", "phase": "v1", "saleIdAtRegistration": "SALE-B", "saleId": "SALE-B", "purchaseId": null, "applicationId": null, "type": "direct", "currency": "CNY", "cnyCents": "90000", "method": "二维码付款"},
+    {"id": "PAYMENT-INDIRECT", "phase": "v1", "saleIdAtRegistration": null, "saleId": null, "purchaseId": null, "applicationId": null, "type": "indirect", "currency": "CNY", "cnyCents": "60000", "payeeId": null, "payeeName": "公共业务资料服务（合成示例）", "method": "自定义方式"},
+    {"id": "PAYMENT-A2", "phase": "v2", "saleIdAtRegistration": "SALE-A", "saleId": "SALE-A", "purchaseId": "PURCHASE-A", "applicationId": "APPLICATION-A2", "type": "goods", "currency": "CNY", "cnyCents": "2400000", "method": "银行转账"},
+    {"id": "PAYMENT-A-LATE-DIRECT", "phase": "v2", "saleIdAtRegistration": "SALE-A", "saleId": "SALE-A", "purchaseId": null, "applicationId": null, "type": "direct", "currency": "CNY", "cnyCents": "30000", "method": "银行转账", "description": "后补装箱费"}
+  ],
+  "actualTaxReceipts": [
+    {"id": "TAX-A1", "phase": "v1", "saleId": "SALE-A", "currency": "CNY", "cnyCents": "150000"},
+    {"id": "TAX-B1", "phase": "v1", "saleId": "SALE-B", "currency": "CNY", "cnyCents": "80000"},
+    {"id": "TAX-A2", "phase": "v2", "saleId": "SALE-A", "currency": "CNY", "cnyCents": "50000"}
+  ],
+  "expected": {
+    "orphanPayment": {"cashRecordCount": 1, "companyPaymentCnyCentsBefore": "1800000", "companyPaymentCnyCentsAfter": "1800000", "saleAPaymentCnyCentsBefore": "0", "saleAPaymentCnyCentsAfter": "1800000", "unassignedGoodsCnyCentsBefore": "1800000", "unassignedGoodsCnyCentsAfter": "0", "purchaseUnpaidCnyCents": "2400000", "firstApplicationUnpaidCnyCents": "0"},
+    "shipment1": {"shippedBySale": {"SALE-A": "400000", "SALE-B": "300000"}, "remainingBySale": {"SALE-A": "600000", "SALE-B": "200000"}},
+    "allShipments": {"shippedBySale": {"SALE-A": "1000000", "SALE-B": "500000"}, "remainingBySale": {"SALE-A": "0", "SALE-B": "0"}},
+    "receivables": {"sourceCents": "1500000", "adjustmentCents": "-5000", "confirmedCents": "1495000", "bySale": {"SALE-A": "990000", "SALE-B": "505000"}},
+    "depositBeforeReceivable": {"actualReceiptCents": "500000", "actualReceiptCnyCents": "3500000", "confirmedReceivableCents": "0", "matchedReceiptCents": "0", "unmatchedReceiptCents": "500000"},
+    "afterDepositMatching": {"outstandingByReceivable": {"RECEIVABLE-1": "195000", "RECEIVABLE-2": "800000"}, "outstandingBySale": {"SALE-A": "690000", "SALE-B": "305000"}, "outstandingCents": "995000"},
+    "v1": {
+      "perSale": {
+        "SALE-A": {"receiptCents": "590000", "receiptCnyCents": "4188000", "actualTaxCnyCents": "150000", "goodsCnyCents": "1800000", "directCnyCents": "180000", "settlementResultCnyCents": "2358000", "confirmedReceivableCents": "990000", "matchedReceiptCents": "590000", "outstandingReceivableCents": "400000", "purchaseUnpaidCnyCents": "2400000", "approvedApplicationUnpaidCnyCents": "2400000"},
+        "SALE-B": {"receiptCents": "405000", "receiptCnyCents": "2876000", "actualTaxCnyCents": "80000", "goodsCnyCents": "2100000", "directCnyCents": "90000", "settlementResultCnyCents": "766000", "confirmedReceivableCents": "505000", "matchedReceiptCents": "405000", "outstandingReceivableCents": "100000", "purchaseUnpaidCnyCents": "0", "approvedApplicationUnpaidCnyCents": "0"}
+      },
+      "company": {"receiptCents": "995000", "receiptCnyCents": "7064000", "actualTaxCnyCents": "230000", "goodsCnyCents": "3900000", "directCnyCents": "270000", "indirectCnyCents": "60000", "cashOutCnyCents": "4230000", "netCashCnyCents": "3064000", "sumOrderSettlementCnyCents": "3124000", "outstandingReceivableCents": "500000"},
+      "outstandingByReceivable": {"RECEIVABLE-1": "0", "RECEIVABLE-2": "500000"}
+    },
+    "v2": {
+      "perSale": {
+        "SALE-A": {"receiptCents": "990000", "receiptCnyCents": "7028000", "actualTaxCnyCents": "200000", "goodsCnyCents": "4200000", "directCnyCents": "210000", "settlementResultCnyCents": "2818000", "confirmedReceivableCents": "990000", "matchedReceiptCents": "990000", "outstandingReceivableCents": "0", "purchaseUnpaidCnyCents": "0", "approvedApplicationUnpaidCnyCents": "0"},
+        "SALE-B": {"receiptCents": "505000", "receiptCnyCents": "3586000", "actualTaxCnyCents": "80000", "goodsCnyCents": "2100000", "directCnyCents": "90000", "settlementResultCnyCents": "1476000", "confirmedReceivableCents": "505000", "matchedReceiptCents": "505000", "outstandingReceivableCents": "0", "purchaseUnpaidCnyCents": "0", "approvedApplicationUnpaidCnyCents": "0"}
+      },
+      "company": {"receiptCents": "1495000", "receiptCnyCents": "10614000", "actualTaxCnyCents": "280000", "goodsCnyCents": "6300000", "directCnyCents": "300000", "indirectCnyCents": "60000", "cashOutCnyCents": "6660000", "netCashCnyCents": "4234000", "sumOrderSettlementCnyCents": "4294000", "outstandingReceivableCents": "0"},
+      "outstandingByReceivable": {"RECEIVABLE-1": "0", "RECEIVABLE-2": "0"}
+    },
+    "reverseOneMatchAtV1": {"allocationId": "MIDDLE-B", "receivableLineId": "RECEIVABLE-2-B", "reversedMatchCents": "100000", "companyReceiptCentsUnchanged": "995000", "companyReceiptCnyCentsUnchanged": "7064000", "saleBReceiptCentsUnchanged": "405000", "outstandingReceivableCents": "600000", "unmatchedReceiptCents": "100000"},
+    "partialSnapshotAtV1": {"saleId": "SALE-A", "receiptAllocationIds": ["DEPOSIT-A"], "paymentIds": ["PAYMENT-A1", "PAYMENT-DIRECT-A"], "taxReceiptIds": ["TAX-A1"], "receiptCnyCents": "2100000", "actualTaxCnyCents": "150000", "goodsCnyCents": "1800000", "directCnyCents": "180000", "settlementResultCnyCents": "270000", "excludedReceiptCnyCents": "2088000"}
+  },
+  "independentBranches": {
+    "directContract": {"currency": "CNY", "contractCents": "10000000", "directConfirmedCents": "10000000", "subsequentShipmentCents": ["4000000", "6000000"], "expectedConfirmedCentsAfterEachShipment": ["10000000", "10000000"], "reverseOrder": {"shipmentConfirmedCents": "4000000", "attemptedDirectConfirmationCents": "10000000", "expectedConfirmedCentsAfterRejection": "4000000"}},
+    "manualShipmentValue": {"currency": "USD", "contractCents": "1000000", "shipmentCents": ["250000", "750000"], "expectedRemainingCents": ["750000", "0"]},
+    "oneReceivableManyShipmentLines": {"sourceLineIds": ["SHIPMENT-1-A", "SHIPMENT-1-B", "SHIPMENT-2-A", "SHIPMENT-2-B"], "expectedSourceCents": "1500000", "adjustmentCents": "-5000", "expectedReceivableCents": "1495000", "expectedReceivableCount": 1},
+    "rounding": {"currency": "USD", "receiptCents": "3", "rate": "7.5", "cnyCents": "23", "allocations": [{"amountCents": "1", "cnyCents": "8"}, {"amountCents": "1", "cnyCents": "7"}, {"amountCents": "1", "cnyCents": "8"}], "independentlyRoundedPiecesCnyCents": "24"},
+    "nonNegativeReceivableLines": {"currency": "USD", "lines": [{"id": "NEGATIVE-A", "sourceCents": "10000", "adjustmentCents": "-15000", "resultCents": "-5000"}, {"id": "POSITIVE-B", "sourceCents": "50000", "adjustmentCents": "0", "resultCents": "50000"}], "headerCents": "45000", "expectedAccepted": false, "expectedNegativeLineIds": ["NEGATIVE-A"]},
+    "receivableVersusCashRounding": {
+      "currency": "USD", "confirmationRate": "7.5",
+      "receivableLines": [{"id": "SMALL-AR-A", "saleId": "SALE-A", "amountCents": "1", "cnyCents": "8"}, {"id": "SMALL-AR-B", "saleId": "SALE-B", "amountCents": "1", "cnyCents": "8"}],
+      "expectedReceivableCents": "2", "expectedReceivableCnyCents": "16",
+      "actualReceiptCents": "2", "actualReceiptRate": "7.5", "actualReceiptCnyCents": "15",
+      "actualReceiptAllocations": [{"saleId": "SALE-A", "amountCents": "1", "cnyCents": "8"}, {"saleId": "SALE-B", "amountCents": "1", "cnyCents": "7"}],
+      "expectedOutstandingOriginalCents": "0", "expectedPresentationDifferenceCnyCents": "1", "expectedAdditionalCashOrGainCnyCents": "0"
+    }
+  },
+  "caseIds": ["R0-T01", "R0-T02", "R0-T03", "R0-T04", "R0-T05", "R0-T06", "R0-T07", "R0-T08", "R0-T09", "R0-T10", "R0-T11", "R0-T12", "R0-T13", "R0-T14", "R0-T15", "R0-T16", "R0-T17", "R0-T18", "R0-T19", "R0-T20", "R0-T21", "R0-T22", "R0-T23", "R0-T24", "R0-T25", "R0-T26", "R0-T27", "R0-T28", "R0-T29", "R0-T30", "R0-T31", "R0-T32"]
+}
