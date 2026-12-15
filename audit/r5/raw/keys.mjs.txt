@@ -1,0 +1,123 @@
+import {createRequire} from 'node:module'
+import {resolve} from 'node:path'
+import {readFile,mkdir} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+const req=createRequire(resolve('package.json')), {chromium,expect}=req('@playwright/test')
+const {preview}=await import(req.resolve('vite'))
+const server=await preview({preview:{host:'127.0.0.1',port:0,strictPort:true,open:false}})
+const url='http://127.0.0.1:'+server.httpServer.address().port
+const out=resolve(process.env.OUT||'audit/r5')
+for(const d of ['downloads','images','traces']) await mkdir(out+'/'+d,{recursive:true})
+const hash=b=>createHash('sha256').update(b).digest('hex')
+const proof={name:'R5-demo.txt',mimeType:'text/plain',buffer:Buffer.from('R5 synthetic evidence for UI walkthrough')}
+const errors=[]
+let browser,p,m,d,ctx,trace
+const button=(scope,name)=>scope.getByRole('button',{name,exact:true})
+const link=(scope,name)=>scope.getByRole('link',{name,exact:true}).first()
+const click=(name,scope=d)=>button(scope,name).click()
+const act=name=>click(name,m), nav=name=>link(p.getByRole('navigation'),name).click()
+async function open(area,name){await nav(area);await link(m,name).click()}
+const tab=name=>m.getByRole('tab',{name,exact:true}).click()
+const f=name=>d.locator('[name="'+name+'"]'), put=(name,val)=>f(name).fill(String(val))
+const field=(name,scope=d)=>scope.getByLabel(name,{exact:true})
+const fill=(name,v,scope)=>field(name,scope).fill(String(v))
+const saved=()=>expect(p.getByTestId('demo-save-status')).toHaveText('已保存')
+async function done(name='保存'){
+ const b=button(d,name)
+ await b.click({trial:true})
+ await expect(b).toBeInViewport()
+ await b.click()
+ await expect(d).toBeHidden({timeout:2000})
+ await saved()
+}
+const resize=width=>p.setViewportSize({width,height:width===1366?768:900})
+async function snap(name,fullPage=false){
+ const focus=await p.locator(':focus').first().evaluateAll(els=>els.map(e=>[e.name,e.getAttribute('data-funding-field'),e.tagName,e.textContent.slice(0,20)]))
+ const scope=await d.isVisible()?d:m
+ const size=await p.evaluate(()=>[innerWidth,innerHeight,document.documentElement.scrollWidth])
+ await p.screenshot({path:out+'/images/'+name+'.png',animations:'disabled',fullPage})
+ console.log(name,size,'focus',JSON.stringify(focus), (await scope.innerText()).replace(/\s+/g,' '))
+ assert.ok(size[2]<=size[0])
+}
+async function finish(){
+ if(!ctx)return
+ await ctx.tracing.stop({path:out+'/traces/'+trace+'.zip'})
+ await ctx.close()
+ ctx=null
+}
+async function blank(label,width=1366){
+ await finish()
+ trace=label
+ ctx=await browser.newContext({locale:'zh-CN',acceptDownloads:true})
+ await ctx.tracing.start({screenshots:false,snapshots:true,sources:false})
+ p=await ctx.newPage()
+ await resize(width)
+ p.setDefaultTimeout(3500)
+ p.on('pageerror',e=>errors.push(e.message))
+ m=p.getByRole('main');d=p.getByRole('dialog')
+ await p.goto(url)
+ await expect(m).toBeVisible()
+ await snap(label+'-blank')
+}
+async function download(name,action='导出当前演示'){
+ await saved();await click('演示数据',p)
+ const pending=p.waitForEvent('download')
+ await click(action)
+ const file=await pending
+ if(name)await file.saveAs(out+'/downloads/'+name+'.json')
+ const bytes=await readFile(await file.path())
+ console.log('download',name||action,bytes.length,hash(bytes))
+ await p.keyboard.press('Escape');await expect(d).toBeHidden()
+ return bytes
+}
+const book=async name=>JSON.parse(await download(name)).state.tables
+async function load(bytes,bad=false){
+ await click('演示数据',p)
+ await field('演示备份文件').setInputFiles({name:'R5-synthetic.json',mimeType:'application/json',buffer:bytes})
+ if(!bad)return done('导入并替换')
+ await click('导入并替换');await expect(d.getByRole('alert')).toContainText('当前记录未改变')
+ await snap('bad-refund');await p.keyboard.press('Escape');await expect(d).toBeHidden()
+}
+const approve=async()=>{await act('处理审批');await done('通过')}
+const sale=k=>open('销售管理','R5-'+k)
+const purchase=k=>open('采购管理','PO-'+k)
+try{
+ browser=await chromium.launch()
+ await blank('keyboard')
+ const v1=await readFile('audit/r5/downloads/V1.json')
+ await load(v1)
+ for(const w of [1366,1440]){
+  await resize(w);await nav('付款管理');await tab('付款申请');await link(m,'APP-A2').click()
+  const launch=button(m,'登记付款')
+  await launch.click();await expect(d).toBeVisible()
+  for(let i=0;i<16;i++){
+   await p.keyboard.press('Tab')
+   const active=await p.evaluate(()=>{
+    const el=document.activeElement,r=el.getBoundingClientRect()
+    return {tag:el.tagName,name:el.name,text:el.innerText.slice(0,16),inside:!!el.closest('dialog,[role=dialog]'),visible:r.bottom>0&&r.top<innerHeight,cssFocus:el.matches(':focus')}
+   })
+   console.log(w,'Tab',JSON.stringify(active))
+   if(active.text==='保存付款')break
+  }
+  await snap('payment-keys-'+w)
+  await p.keyboard.press('Escape');await expect(d).toBeHidden()
+  await expect(launch).toBeFocused()
+  await snap('payment-escape-'+w)
+  await open('销售管理','R5-A');await m.locator('a.back-link').first().click()
+  await expect(link(m,'R5-A')).toBeFocused()
+  console.log('PASS return focus R5-A')
+ }
+ assert.deepEqual(JSON.parse(await download()).state,JSON.parse(v1).state)
+ await nav('客户管理');await click('查看',m.getByRole('row').filter({hasText:'合成供应商'}));await click('编辑资料')
+ await put('accountNumber','DEMO-ACCOUNT-002');await put('accountName','新收款户');await put('bankName','变更后银行')
+ await snap('changed-bank');await done()
+ await open('付款管理','PAY-A1');await m.getByText('银行信息与凭证',{exact:true}).click()
+ await expect(m).toContainText('DEMO-ACCOUNT-001');await snap('snapshot-bank',true)
+ const now=await book(),prior=JSON.parse(v1).state.tables
+ assert.equal(now.customers.find(c=>c.type==='supplier').accountNumber,'DEMO-ACCOUNT-002')
+ for(const n of ['payments','applications','settlements'])assert.deepEqual(now[n],prior[n])
+ assert.deepEqual(errors,[])
+ console.log('PASS keyboard, return, Escape no payment, prior bank details and settlements intact')
+}catch(e){console.error(e);await snap('keys-failure');process.exitCode=1}
+finally{await finish();await browser?.close();await server.close()}
