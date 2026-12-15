@@ -1,5 +1,7 @@
 export const demoStorageKey = 'tradefinance.demo.state.v1';
 
+export const beforeUpgradeKey = demoStorageKey + '.before-v2';
+
 // Decoder messages can include property paths. Only the user-facing
 // relationship error is suitable for both import and automatic recovery.
 export function backupIssue(error) {
@@ -18,11 +20,42 @@ const statuses = {
 
 // Only one snapshot is encoded at a time. Skip a pending write if another
 // operation has already changed the session while attachments were encoding.
-export function createDemoStorage({ storage, restore, exportArchive, onStatus = () => {} }) {
+export function createDemoStorage({ storage, prepare, replace, exportArchive, onStatus = () => {} }) {
   let status = statuses.empty;
   let revision = 0;
   let writing = false;
   let rejectedBackup = null;
+  let originalBackup = null;
+  let installedRevision = 0;
+
+  function install({ candidate, archive, upgraded }, original) {
+    const serialized = JSON.stringify(archive);
+    let previous;
+    let staged = false;
+    try {
+      if (upgraded) {
+        previous = storage.getItem(beforeUpgradeKey);
+        if (previous !== original) {
+          storage.setItem(beforeUpgradeKey, original);
+          staged = true;
+        }
+      }
+      storage.setItem(demoStorageKey, serialized);
+      if (upgraded) originalBackup = original;
+    } catch (cause) {
+      // The main key is still intact. Undo a staged side copy as well if
+      // there was an earlier upgrade, e.g. a second import ran out of quota.
+      if (staged) {
+        if (previous === null) storage.removeItem?.(beforeUpgradeKey);
+        else storage.setItem(beforeUpgradeKey, previous);
+      }
+      throw Object.assign(new Error('保存失败，未替换当前数据。', { cause }), { userMessage: '本地空间不足或无法写入。' });
+    }
+    installedRevision = ++revision;
+    replace(candidate);
+    rejectedBackup = null;
+    status = statuses.saved;
+  }
 
   function recoveryFailed(detail) {
     status = { phase: 'recovery-failed', label: '恢复失败', detail, hasRejectedBackup: rejectedBackup !== null };
@@ -38,7 +71,9 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
     }
     if (saved === null) return;
     try {
-      restore(JSON.parse(saved));
+      const prepared = prepare(JSON.parse(saved));
+      if (prepared.upgraded) install(prepared, saved);
+      else replace(prepared.candidate);
       status = statuses.saved;
     } catch (error) {
       const reason = error instanceof SyntaxError ? '本地保存的 JSON 已损坏。' : backupIssue(error);
@@ -56,6 +91,7 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
     let attempt;
     do {
       attempt = revision;
+      if (attempt === installedRevision) break;
       let result;
       try {
         const serialized = JSON.stringify(await exportArchive());
@@ -75,6 +111,16 @@ export function createDemoStorage({ storage, restore, exportArchive, onStatus = 
   return {
     get status() { return { ...status }; },
     get rejectedBackup() { return rejectedBackup; },
+    get originalBackup() {
+      if (originalBackup !== null) return originalBackup;
+      try { return storage.getItem(beforeUpgradeKey); }
+      catch { return null; }
+    },
+    get revision() { return revision; },
+    install(prepared, original) {
+      install(prepared, original);
+      onStatus(status);
+    },
     schedule({ recovery = false } = {}) {
       if (status.phase === 'recovery-failed' && !recovery) return;
       revision += 1;

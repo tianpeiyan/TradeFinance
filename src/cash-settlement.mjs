@@ -1,3 +1,4 @@
+import { payeeBankDetails } from './payee.mjs';
 import { checkedDate, clean, decimalUnits, requiredText, roundRatio, sumCents, toAmount, withinRange } from './money.mjs';
 import { bankReferenceOf, cashBalance, cashNumber, cashSlice, copyAttachments, moneyFields, rateNumber } from './cash-values.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
@@ -151,6 +152,7 @@ export function createSettlements({ tables, getRole, requireOwner, readSale, nex
       if (record) {
         item.bankReference = bankReferenceOf(record) || '';
         if (item.kind !== 'tax') {
+          if (item.kind === 'payment') Object.assign(item, payeeBankDetails(record), { paymentMethod: record.paymentMethod });
           item.transactionAmount = toAmount(record.amountCents);
           item.partyName = item.kind === 'receipt' ? record.payerName : record.payeeName;
         }

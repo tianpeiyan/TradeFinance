@@ -172,129 +172,149 @@ const receivableAdjustment = record({
   id: nonempty, operationId: nonempty, amountCents: signedCents, reason: nonempty, attachments,
   role: oneOf('owner'), date: timestamp, reversesAdjustmentId: optional(nonempty),
 });
-const readSettlementSource = record({
-  kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
-  purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
-  bankReference: optional(text), taxNotes: optional(text), attachmentCount: optional(integer()),
-  transactionAmount: optional(positiveAmount), partyName: optional(nonempty),
-  ...Object.fromEntries([
-    'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
-    'receivableNumber', 'number', 'purpose', 'reason', 'message',
-  ].map((field) => [field, optional(text)])),
-  date: optional(date), amount: optional(amount), cnyAmount: optional(amount),
-  currency: optional(currency), rate: optional(rate), type: optional(paymentType), origin: optional(origin),
-});
+function createSchemas(version) {
+  const v2 = version === 2;
+  const snapshotFields = ['payeeAccountName', 'payeeAccount', 'payeeBank', 'paymentMethod'];
+  const readSettlementSource = record({
+    ...(v2 && Object.fromEntries(snapshotFields.map((field) => [field, optional(text)]))),
+    kind: oneOf('receipt', 'payment', 'tax', 'receivable', 'goods', 'authorization', 'direct', 'sale', 'notice', 'shipment', 'receivable-draft'),
+    purchaseNumber: optional(nonempty), applicationNumber: optional(nonempty), overpaidAmount: optional(amount),
+    bankReference: optional(text), taxNotes: optional(text), attachmentCount: optional(integer()),
+    transactionAmount: optional(positiveAmount), partyName: optional(nonempty),
+    ...Object.fromEntries([
+      'sourceId', 'fundAllocationId', 'purchaseId', 'applicationId', 'lineId', 'collectionId', 'receivableId',
+      'receivableNumber', 'number', 'purpose', 'reason', 'message',
+    ].map((field) => [field, optional(text)])),
+    date: optional(date), amount: optional(amount), cnyAmount: optional(amount),
+    currency: optional(currency), rate: optional(rate), type: optional(paymentType), origin: optional(origin),
+  });
 
-function settlementSource(value, path) {
-  const row = readSettlementSource(value, path);
-  if (row.kind === 'notice') {
-    nonempty(row.message, path + '.message');
+  function settlementSource(value, path) {
+    const row = readSettlementSource(value, path);
+    if (v2 && snapshotFields.some((field) => Object.hasOwn(row, field)) &&
+      (row.kind !== 'payment' || !row.partyName || !snapshotFields.every((field) => Object.hasOwn(row, field)))) {
+      invalid(path, '结算中的付款快照不完整');
+    }
+    if (row.kind === 'notice') {
+      nonempty(row.message, path + '.message');
+      return row;
+    }
+    if (row.kind === 'shipment' || row.kind === 'receivable-draft') nonempty(row.message, path + '.message');
+    nonempty(row.sourceId, path + '.sourceId');
+    nonempty(row.number, path + '.number');
+    if (row.kind !== 'sale' && (row.amount === undefined || row.cnyAmount === undefined || !row.currency)) {
+      invalid(path, '缺少结算来源金额或币种');
+    }
+    if (['receipt', 'payment', 'tax'].includes(row.kind) && (!row.date || !row.rate)) {
+      invalid(path, '缺少结算来源日期或历史汇率');
+    }
+    if (['receipt', 'payment'].includes(row.kind)) nonempty(row.fundAllocationId, path + '.fundAllocationId');
+    // Keep the same optional properties as the live settlement API after JSON.
+    if (row.kind === 'receipt') return { type: undefined, origin: undefined, purchaseId: undefined,
+      applicationId: undefined, lineId: undefined, ...row };
+    if (row.kind === 'goods' || row.kind === 'receivable') return { lineId: undefined, purpose: undefined, ...row };
     return row;
   }
-  if (row.kind === 'shipment' || row.kind === 'receivable-draft') nonempty(row.message, path + '.message');
-  nonempty(row.sourceId, path + '.sourceId');
-  nonempty(row.number, path + '.number');
-  if (row.kind !== 'sale' && (row.amount === undefined || row.cnyAmount === undefined || !row.currency)) {
-    invalid(path, '缺少结算来源金额或币种');
-  }
-  if (['receipt', 'payment', 'tax'].includes(row.kind) && (!row.date || !row.rate)) {
-    invalid(path, '缺少结算来源日期或历史汇率');
-  }
-  if (['receipt', 'payment'].includes(row.kind)) nonempty(row.fundAllocationId, path + '.fundAllocationId');
-  // Keep the same optional properties as the live settlement API after JSON.
-  if (row.kind === 'receipt') return { type: undefined, origin: undefined, purchaseId: undefined,
-    applicationId: undefined, lineId: undefined, ...row };
-  if (row.kind === 'goods' || row.kind === 'receivable') return { lineId: undefined, purpose: undefined, ...row };
-  return row;
+
+  const incomeIdentity = {
+    identityVersion: optional(oneOf(1)), bankReference: optional(nonempty), submissionId: optional(nonempty),
+    distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedIncomeIds: array(nonempty) })),
+  };
+
+  const tableSchemas = {
+    customers: record({
+      id: nonempty, name: nonempty, type: oneOf('customer', 'supplier', 'forwarder', 'other'), createdBy: role,
+      ...texts('code', 'shortName', 'contact', 'bank'),
+      ...(v2 && texts('accountName', 'accountNumber', 'bankName')),
+    }),
+    sales: record({
+      ...doc, ...approval, customerId: nonempty, currency, amount: positiveAmount, cnyCents: cents, rate,
+      ...texts('customerContractNumber', 'paymentTerms', 'description', 'itemTotalReason'),
+      advanceBasis: oneOf('percent', 'amount'), advanceRate: nullable(amount), advanceAmount: nullable(amount),
+      items: array(record({ name: nonempty, quantity: rate, amount })), itemTotal: nullable(amount), itemTotalMismatch: bool,
+    }),
+    purchases: record({
+      ...(v2 && { binding: optional(record({
+        id: nonempty, role: oneOf('owner'), date: timestamp, saleId: nonempty,
+        purchaseStatus: status, allocationIds: array(nonempty),
+      })) }),
+      ...doc, ...approval, ...cash, saleId: v2 ? text : nonempty, supplierId: nonempty, description: text,
+      ...texts('contact', 'email', 'deliveryPlace', 'coordinator', 'notes'),
+      deliveryDate: (value, path) => value === '' ? value : date(value, path), invoiceRequired: bool,
+      depositBasis: oneOf('percent', 'amount'), depositRate: nullable(amount), depositAmount: nullable(amount),
+      approvalException: optional(record({ reason: nonempty, approvedBy: role, approvedAt: timestamp, saleStatusAtApproval: status })),
+    }),
+    applications: record({
+      ...(v2 && { ...texts('payeeName', 'payeeAccountName', 'paymentMethod'), nameMissingInV1: optional(oneOf(true)) }),
+      ...doc, ...approval, payeeId: v2 ? text : nonempty, currency, rateUnits: units(1n), amountCents: units(1n),
+      ...texts('purpose', 'payeeBank', 'payeeAccount', 'notes'),
+      dueDate: (value, path) => value === '' ? value : date(value, path),
+      lines: array(record({ id: nonempty, type: paymentType, saleId: text, purchaseId: text, amountCents: units(1n) })),
+    }),
+    payments: record({
+      ...(v2 && { ...texts(...snapshotFields), methodMissingInV1: optional(oneOf(true)) }),
+      ...cashDoc, voided, identityVersion: optional(oneOf(1)), number: text, reference: text, feeCents: cents, feeCnyCents: cents,
+      ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
+      reason: optional(text), notes: optional(text), applicationId: optional(nonempty),
+      confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
+      bankReference: optional(text), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
+      distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
+    }),
+    shipments: record({
+      ...shipmentFields, id: nonempty, createdBy: role, createdAt: timestamp,
+      vessel: optional(text), voyage: optional(text), status: optional(shipmentStatus),
+      version: optional(count), sourceVersion: optional(count), history: optional(array(shipmentEvent)),
+    }),
+    receivables: record({
+      ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
+      sources: receivableSources,
+      sourceHistory: optional(array(record({
+        role, date: timestamp, before: receivableSources, after: receivableSources,
+        currencyReview: optional(record({ before: reviewedAmounts, after: reviewedAmounts })),
+      }))),
+      version: optional(count), postConfirmationAdjustments: optional(array(receivableAdjustment)),
+      sourceCents: units(1n), adjustedCents: signedCents,
+      adjustments: draftAdjustments,
+      ...texts('invoiceNumber', 'settlementMethod', 'notes'),
+      expectedReceiptDate: (value, path) => value === '' ? value : date(value, path),
+      status: oneOf('draft', 'confirmed'), confirmedBy: optional(role), confirmedAt: optional(timestamp),
+    }),
+    receipts: record({
+      ...cashDoc, voided, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
+      ...incomeIdentity, submissionAllocations: optional(nonempty),
+      claim: optional(record({ customerId: nonempty, reason: text, role, date: timestamp })),
+    }),
+    collections: record({
+      ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
+      collectedBy: role, collectedAt: timestamp,
+    }),
+    taxReceipts: record({ ...cashDoc, voided, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
+    settlements: record({
+      customerName: optional(nonempty),
+      id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
+      savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
+      options: record({
+        scopeMode: optional(oneOf('order', 'custom')), taxDivisor: rate, taxMultiplier: decimal({ places: 6 }), refundReview: optional(nonempty),
+        includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
+        adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
+      }),
+      receipts: amount, goodsPayments: amount, directExpenses: amount, taxBaseGoodsPayments: amount,
+      theoreticalRefund: amount, actualRefund: amount, adjustmentTotal: signedAmount, result: signedAmount,
+      uncollectedReceipts: amount, uncollectedPayments: amount,
+      formalSources: array(settlementSource), includedSources: array(settlementSource),
+      uncollectedSources: array(settlementSource), taxSources: array(settlementSource), obligations: array(settlementSource),
+    }),
+    changes(value, path) {
+      const { kind } = plainObject(value, path);
+      oneOf('sales', 'purchases', 'applications', 'receivables', 'customers', 'receipts', 'payments', 'taxReceipts')(kind, path);
+      return record({ id: nonempty, kind: oneOf(kind), role: oneOf('owner'), date: timestamp, reason: value.action === 'void' ? nonempty : text,
+        action: oneOf('correct', 'void'), linksRetained: optional(oneOf(true)), before: tableSchemas[kind], collections: array(tableSchemas.collections),
+      })(value, path);
+    },
+    orderRevisions: record({ id: nonempty, revision: count }),
+  };
+  return tableSchemas;
 }
 
-const incomeIdentity = {
-  identityVersion: optional(oneOf(1)), bankReference: optional(nonempty), submissionId: optional(nonempty),
-  distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedIncomeIds: array(nonempty) })),
-};
-
-export const tableSchemas = {
-  customers: record({
-    id: nonempty, name: nonempty, type: oneOf('customer', 'supplier', 'forwarder', 'other'), createdBy: role,
-    ...texts('code', 'shortName', 'contact', 'bank'),
-  }),
-  sales: record({
-    ...doc, ...approval, customerId: nonempty, currency, amount: positiveAmount, cnyCents: cents, rate,
-    ...texts('customerContractNumber', 'paymentTerms', 'description', 'itemTotalReason'),
-    advanceBasis: oneOf('percent', 'amount'), advanceRate: nullable(amount), advanceAmount: nullable(amount),
-    items: array(record({ name: nonempty, quantity: rate, amount })), itemTotal: nullable(amount), itemTotalMismatch: bool,
-  }),
-  purchases: record({
-    ...doc, ...approval, ...cash, saleId: nonempty, supplierId: nonempty, description: text,
-    ...texts('contact', 'email', 'deliveryPlace', 'coordinator', 'notes'),
-    deliveryDate: (value, path) => value === '' ? value : date(value, path), invoiceRequired: bool,
-    depositBasis: oneOf('percent', 'amount'), depositRate: nullable(amount), depositAmount: nullable(amount),
-    approvalException: optional(record({ reason: nonempty, approvedBy: role, approvedAt: timestamp, saleStatusAtApproval: status })),
-  }),
-  applications: record({
-    ...doc, ...approval, payeeId: nonempty, currency, rateUnits: units(1n), amountCents: units(1n),
-    ...texts('purpose', 'payeeBank', 'payeeAccount', 'notes'),
-    dueDate: (value, path) => value === '' ? value : date(value, path),
-    lines: array(record({ id: nonempty, type: paymentType, saleId: text, purchaseId: text, amountCents: units(1n) })),
-  }),
-  payments: record({
-    ...cashDoc, voided, identityVersion: optional(oneOf(1)), number: text, reference: text, feeCents: cents, feeCnyCents: cents,
-    ...texts('payeeId', 'account'), payeeName: nonempty, origin, allocations: array(allocation),
-    reason: optional(text), notes: optional(text), applicationId: optional(nonempty),
-    confirmedPayeeId: optional(nonempty), payeeConfirmation: optional(activity),
-    bankReference: optional(text), submissionId: optional(nonempty), submissionAllocations: optional(nonempty),
-    distinctTransaction: optional(record({ reason: nonempty, role, date: timestamp, relatedPaymentIds: array(nonempty) })),
-  }),
-  shipments: record({
-    ...shipmentFields, id: nonempty, createdBy: role, createdAt: timestamp,
-    vessel: optional(text), voyage: optional(text), status: optional(shipmentStatus),
-    version: optional(count), sourceVersion: optional(count), history: optional(array(shipmentEvent)),
-  }),
-  receivables: record({
-    ...cashDoc, amountCents: cents, saleId: nonempty, customerId: nonempty, sourceType, shipmentIds: array(nonempty),
-    sources: receivableSources,
-    sourceHistory: optional(array(record({
-      role, date: timestamp, before: receivableSources, after: receivableSources,
-      currencyReview: optional(record({ before: reviewedAmounts, after: reviewedAmounts })),
-    }))),
-    version: optional(count), postConfirmationAdjustments: optional(array(receivableAdjustment)),
-    sourceCents: units(1n), adjustedCents: signedCents,
-    adjustments: draftAdjustments,
-    ...texts('invoiceNumber', 'settlementMethod', 'notes'),
-    expectedReceiptDate: (value, path) => value === '' ? value : date(value, path),
-    status: oneOf('draft', 'confirmed'), confirmedBy: optional(role), confirmedAt: optional(timestamp),
-  }),
-  receipts: record({
-    ...cashDoc, voided, ...texts('customerId', 'reason', 'account'), payerName: nonempty, allocations: array(allocation),
-    ...incomeIdentity, submissionAllocations: optional(nonempty),
-    claim: optional(record({ customerId: nonempty, reason: text, role, date: timestamp })),
-  }),
-  collections: record({
-    ...slice, id: nonempty, kind: fundKind, fundAllocationId: nonempty, receivableId: nonempty, saleId: nonempty,
-    collectedBy: role, collectedAt: timestamp,
-  }),
-  taxReceipts: record({ ...cashDoc, voided, ...incomeIdentity, account: optional(text), currency: oneOf('CNY'), saleId: nonempty, notes: text }),
-  settlements: record({
-    customerName: optional(nonempty),
-    id: nonempty, number: nonempty, date, saleId: nonempty, saleNumber: nonempty, sourceRevision: nonempty, version: count,
-    savedBy: role, savedAt: timestamp, extractedAt: optional(timestamp), sourceIds: array(nonempty), unresolved: array(settlementSource),
-    options: record({
-      scopeMode: optional(oneOf('order', 'custom')), taxDivisor: rate, taxMultiplier: decimal({ places: 6 }), refundReview: optional(nonempty),
-      includedUncollected: array(record({ fundAllocationId: nonempty, amount: positiveAmount, reason: nonempty })),
-      adjustments: array(record({ amount: signedAmount, reason: nonempty, attachments })),
-    }),
-    receipts: amount, goodsPayments: amount, directExpenses: amount, taxBaseGoodsPayments: amount,
-    theoreticalRefund: amount, actualRefund: amount, adjustmentTotal: signedAmount, result: signedAmount,
-    uncollectedReceipts: amount, uncollectedPayments: amount,
-    formalSources: array(settlementSource), includedSources: array(settlementSource),
-    uncollectedSources: array(settlementSource), taxSources: array(settlementSource), obligations: array(settlementSource),
-  }),
-  changes(value, path) {
-    const { kind } = plainObject(value, path);
-    oneOf('sales', 'purchases', 'applications', 'receivables', 'customers', 'receipts', 'payments', 'taxReceipts')(kind, path);
-    return record({ id: nonempty, kind: oneOf(kind), role: oneOf('owner'), date: timestamp, reason: value.action === 'void' ? nonempty : text,
-      action: oneOf('correct', 'void'), linksRetained: optional(oneOf(true)), before: tableSchemas[kind], collections: array(tableSchemas.collections),
-    })(value, path);
-  },
-  orderRevisions: record({ id: nonempty, revision: count }),
-};
+export const legacyTableSchemas = createSchemas(1);
+export const tableSchemas = createSchemas(2);

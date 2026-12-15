@@ -1,3 +1,4 @@
+import { changePayee, methodField, payeeFields, recipientFields } from './payee-ui.mjs';
 import { incomeIdentityFields, showIncomeConflicts } from './income-identity-ui.mjs';
 import { singleReceipt, simpleAllocation, initSimple, refreshSimple, setSplit } from './simple-receipt.mjs';
 import { currencies, today } from './demo-session.mjs';
@@ -78,12 +79,11 @@ function exceptionalPaymentForm(parties, source) {
     inputField('付款金额', 'amount', '', centsInput + ' autofocus', true) +
     inputField('付款日期', 'date', today(), 'type="date"', true) +
     currencyFields(doc?.currency, doc?.currency && doc.currency !== 'CNY' ? '' : 1) +
-    '<div class="field-with-action">' + selectField('收款方', 'payeeId', partyOptions(parties, '待确认'), source.purchase?.supplierId) +
-    (source.purchase ? '' : '<button type="button" class="button quiet" data-action="new-payee">新建收款方</button>') + '</div>' +
+    payeeFields(parties, {}, { purchase: source.purchase }) + methodField() +
     inputField('付款单号', 'number', '', 'maxlength="80"', true) +
-    inputField('收款方名称', 'payeeName', '', 'maxlength="120"', true, 'data-unknown-party class="full-width"') +
     reasonField('补录说明', '', false),
   ) + fundingSection('payment', source) + bankFields(
+    recipientFields() +
     inputField('付款账户', 'account', '', 'maxlength="150"') +
     inputField('银行流水号', 'bankReference', '', 'maxlength="150"') +
     inputField('手续费', 'fee', '', 'type="number" inputmode="decimal" min="0" step="0.01"') +
@@ -97,7 +97,8 @@ function existingFundForm(session, kind, source) {
   const page = isReceipt ? 'receipts' : 'payments';
   const records = (isReceipt ? session.listReceipts() : session.listActualPayments()).filter((doc) =>
     doc.unallocatedAmount > 0 && (isReceipt ? doc.customerId === sale.customerId && (!receivable || doc.currency === receivable.currency)
-      : doc.origin === 'exceptional' && (!purchase || (doc.confirmedPayeeId || doc.payeeId) === purchase.supplierId && doc.currency === purchase.currency)));
+      : doc.origin === 'exceptional' && (!purchase || (!(doc.confirmedPayeeId || doc.payeeId) ||
+          (doc.confirmedPayeeId || doc.payeeId) === purchase.supplierId) && doc.currency === purchase.currency)));
   const links = records.map((doc) => `<li>${fundLink(kind, doc, true)} · 未分配 ${native(doc, doc.unallocatedAmount)}</li>`).join('');
   if (!records.length) return `<p class="muted">${isReceipt ? '该客户暂无可分配收款。' : '暂无可分配付款。'}</p>
     <p><a href="#/${page}">${isReceipt ? '前往收款管理' : '前往付款管理'}</a></p>`;
@@ -142,13 +143,13 @@ function refreshAssociation(form, session) {
   const orderRelated = Boolean(type.value && type.value !== 'indirect');
   saleId.closest('[data-association-sale]').hidden = !orderRelated;
   saleId.disabled = Boolean(share) || !orderRelated;
-  setFieldRequired(saleId, orderRelated);
+  setFieldRequired(saleId, type.value === 'direct');
 
   const payee = record.payeeId || record.confirmedPayeeId || payeeId?.value;
   const sale = orderRelated ? saleId.value : '';
   const goods = type.value === 'goods';
-  const contracts = goods && sale && payee ? session.listPurchases().filter((doc) =>
-    doc.saleId === sale && doc.supplierId === payee && doc.currency === record.currency) : [];
+  const contracts = goods ? session.listPurchases().filter((doc) =>
+    doc.saleId === sale && (!payee || doc.supplierId === payee) && doc.currency === record.currency) : [];
   const previousPurchase = purchaseId.value;
   const previousLine = applicationLine.value;
   setChoices(purchaseId, choose('稍后补充采购合同', contracts.map((doc) => [doc.id, doc.number])),
@@ -169,7 +170,7 @@ function refreshAssociation(form, session) {
 function splitChoices(session, record, share, requestedPayee) {
   const payee = record.payeeId || record.confirmedPayeeId || requestedPayee;
   const purchases = share.type === 'goods' ? session.listPurchases().filter((doc) =>
-    doc.saleId === share.saleId && doc.supplierId === payee && doc.currency === record.currency) : [];
+    doc.saleId === share.saleId && (share.saleId || doc.id === share.purchaseId) && (!payee || doc.supplierId === payee) && doc.currency === record.currency) : [];
   return {
     lines: paymentLineOptions(session, {
       payee, currency: record.currency, type: share.type, saleId: share.saleId, contracts: purchases, release: share,
@@ -319,7 +320,8 @@ export function createCashUi(session, { openDialog, finish }) {
     const form = control.form;
     if (['customerId', 'payeeId'].includes(control.name) &&
       ['cash-receipt', 'exceptional-payment'].includes(form?.dataset.form)) {
-      syncCashParty(control);
+      if (control.name === 'payeeId') changePayee(control, session);
+      else syncCashParty(control);
     }
     if (form?.dataset.form === 'actual-payment-association' && ['type', 'saleId', 'payeeId', 'purchaseId'].includes(control.name)) {
       refreshAssociation(form, session);

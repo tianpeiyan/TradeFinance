@@ -37,6 +37,7 @@ export function checkPaymentIdentity(records, proposed, input, getRole) {
       input.bankReference == null && input.reference == null && known.bankReference === known.number;
     const same = known.origin === proposed.origin && known.applicationId === proposed.applicationId &&
       (known.origin !== 'exceptional' || known.number === proposed.number) &&
+      ['payeeId', 'paymentMethod', 'payeeAccountName', 'payeeAccount', 'payeeBank'].every((key) => known[key] === proposed[key]) &&
       known.reason === proposed.reason && known.notes === proposed.notes &&
       sameAttachments(known.attachments, proposed.attachments) &&
       normalizeAccount(known.account) === normalizeAccount(proposed.account) &&

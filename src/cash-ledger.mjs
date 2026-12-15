@@ -414,6 +414,7 @@ export function createCashLedger({ tables, getRole, requireOwner, getCustomer, r
       indirectExpenses: toAmount(cnyForType(paid.flatMap((item) => item.allocations.filter(active)), 'indirect')),
       netCash: toAmount(receiptsCny + taxCny - principal - fees),
       unallocatedReceipts: toAmount(sumCents(waters, (item) => cashBalance(item, item.allocations.filter(active)).cnyCents)),
+      unboundGoodsPayments: toAmount(cnyForType(actualPayments.allocations().filter((item) => !item.saleId), 'goods')),
       unallocatedPayments: toAmount(sumCents(payments, (item) => cashBalance(item, item.allocations.filter(active)).cnyCents)),
     };
   }

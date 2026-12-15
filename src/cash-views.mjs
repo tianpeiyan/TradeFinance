@@ -1,3 +1,4 @@
+import { recipientFacts } from './payee-ui.mjs';
 import { bankReferenceOf, fundIdentity } from './cash-values.mjs';
 import { decimalUnits, sumCents, toAmount } from './money.mjs';
 import { roles } from './demo-session.mjs';
@@ -207,13 +208,14 @@ export function actualPaymentsTable(records, session, query) {
     const shares = doc.allocations.filter(currentShare);
     const types = [...new Set(shares.map(a => paymentTypes[a.type]))];
     const incomplete = shares.some(a => a.saleId && (!a.applicationId || (a.type === 'goods' && !a.purchaseId)));
-    const state = doc.unallocatedAmount ? '未分配 ' + native(doc, doc.unallocatedAmount) : incomplete ? '已付待补手续' : '已付款';
+    const state = doc.unallocatedAmount ? '未分配 ' + native(doc, doc.unallocatedAmount)
+      : shares.some((item) => item.type === 'goods' && !item.saleId) ? '待关联销售订单' : incomplete ? '已付待补手续' : '已付款';
     const expand = session && shares.length ? '<details><summary>查看关联</summary>' + shares.map(a =>
-      (a.saleId ? orderLink(session.getSale(a.saleId)) : '公司') + ' · ' + native(a) + ' ' + fundingBasis(session, a) +
+      (a.saleId ? orderLink(session.getSale(a.saleId)) : a.type === 'goods' ? '未关联销售订单' : '公司') + ' · ' + native(a) + ' ' + fundingBasis(session, a) +
       (a.saleId ? ' · ' + collectionLabels[a.collectionStatus] : '') +
       (a.collectedAmount ? collectionLinks(session, a) : '')).join('<br>') + '</details>' : '';
     return `<tr><td>${e(doc.date)}</td><th scope="row">${fundLink('payment', doc, false, query)}</th>
-      <td>${e(doc.payeeName)}${expand}</td><td>${types.join('、') || '—'}</td>
+      <td>${e(doc.payeeName)}<small class="cash-cell-note">${e(doc.paymentMethod || '未记录')}</small>${expand}</td><td>${types.join('、') || '—'}</td>
       <td class="number">${native(doc)}</td><td>${e(doc.currency)}</td><td>${state}</td></tr>`;
   });
   return table(['付款日期', '付款单号', '收款方', '付款类型', '付款金额', '币种', '状态'], rows, '暂无符合条件的实际付款');
@@ -234,11 +236,11 @@ export function actualPaymentDetails(session, doc) {
     const split = current ? `<button type="button" class="button secondary" data-action="split-actual-payment"
       data-id="${e(share.id)}" data-source="${e(doc.id)}">拆分或重分配</button>` : '';
     return `<tr><th scope="row">${paymentTypes[share.type]}${current ? '' : '<small class="cash-cell-note">已拆分</small>'}</th>
-      <td>${sale ? orderLink(sale) : '公司间接费用'}</td>
+      <td>${sale ? orderLink(sale) : share.type === 'goods' ? '未关联销售订单' : '公司间接费用'}</td>
       <td>${purchase ? recordLink('purchasing', purchase.id, purchase.number) + ' ' + badge(purchase.status) : hasPurchase || !current ? '—' : '待补充合同'}</td>
       <td>${application ? recordLink('payments', application.id, application.number) : missing ? '待补充申请' : '—'}</td>
       <td class="number">${native(share)}${share.currency === 'CNY' ? '' : '<small class="cash-cell-note">' + money(share.cnyAmount) + '</small>'}</td>
-      <td>${share.type === 'indirect' ? '不适用' : collectionLinks(session, share)}</td>
+      <td>${!share.saleId ? '不适用' : collectionLinks(session, share)}</td>
       <td>${supplement} ${split}
       ${(share.history?.length || share.reversal) ? '<details><summary>变更记录</summary>' +
         (share.history ?? []).map(reversalText).join('<br>') + (share.reversal ? reversalText(share.reversal) : '') + '</details>' : ''}</td></tr>`;
@@ -252,11 +254,12 @@ export function actualPaymentDetails(session, doc) {
       ${metric('未分配金额', money(doc.unallocatedCnyAmount), doc.currency === 'CNY' ? '' : native(doc, doc.unallocatedAmount), 'cash-unassigned-payments')}
     </div>` +
     panel('付款单', '', cashBody(dataList([
-      ['付款日期', e(doc.date)], ['收款方', e(doc.payeeName)], ...amountFields(doc),
+      ['付款日期', e(doc.date)], ['收款方', e(doc.payeeName)], ['付款方式', e(doc.paymentMethod || '未记录')], ...amountFields(doc),
       ...(doc.reason ? [['补录说明', e(doc.reason)]] : []), ...(doc.notes ? [['备注', e(doc.notes)]] : []),
       ...(doc.confirmedPayeeId ? [['已核实往来单位', e(session.listCustomers().find((party) => party.id === doc.confirmedPayeeId)?.name)],
         ['核实记录', reversalText(doc.payeeConfirmation)]] : []),
     ]) + bankDetails(doc, [
+      ...recipientFacts(doc),
       ['付款账户', text(doc.account || '未填写')], ['银行流水号', text(bankReferenceOf(doc) || '未填写')], ['手续费', native(doc, doc.fee)],
       ...(comparison ? [['不同真实交易核实依据', reversalText(comparison)], ['已比对付款', comparison.relatedPaymentIds.map((id) => {
         const previous = session.getActualPayment(id);

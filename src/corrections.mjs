@@ -11,6 +11,7 @@ import {
   normalizeBankText,
 } from './cash-values.mjs';
 import { copyBusinessData, isBusinessAttachment } from './copy-business-data.mjs';
+import { payeeBankDetails } from './payee.mjs';
 import { purchaseDeposit } from './purchase-payment.mjs';
 
 const funds = ['receipts', 'payments', 'taxReceipts'];
@@ -55,7 +56,7 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
       tables[kind].delete(id);
       if (kind === 'sales') tables.orderRevisions.delete(id);
       else if (row.saleId) touchOrder(row.saleId);
-      else for (const line of row.lines) if (line.saleId) touchOrder(line.saleId);
+      else for (const line of row.lines ?? []) if (line.saleId) touchOrder(line.saleId);
     }, '此草稿已有引用，请从订单的采购、出运与结汇或结算记录查看来源并更正。');
   }
 
@@ -126,12 +127,13 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
     if (app.status !== 'approved') return [];
     const result = [];
     for (const record of actual.records()) {
-      if (party(record) !== app.payeeId || record.currency !== app.currency) continue;
+      if ((party(record) && app.payeeId && party(record) !== app.payeeId) || record.currency !== app.currency) continue;
       for (const share of record.allocations.filter(active)) {
         if (share.applicationId) continue;
         for (const line of app.lines) {
           if (
             !line.remainingAmount ||
+            (line.purchaseId && party(record) && tables.purchases.get(line.purchaseId).supplierId !== party(record)) ||
             share.type !== line.type ||
             share.saleId !== line.saleId ||
             (share.purchaseId && share.purchaseId !== line.purchaseId)
@@ -312,7 +314,13 @@ export function createCorrections(context, { cash, purchasing, saleFields, trans
             delete row.confirmedPayeeId;
             delete row.payeeConfirmation;
           }
-          if (input.payeeId !== undefined || input.payeeName !== undefined) {
+          const changed = id !== (party(prior) || '');
+          Object.assign(row, payeeBankDetails(input, changed ? payee || {} : prior));
+          if (input.paymentMethod !== undefined && (row.paymentMethod || clean(input.paymentMethod))) {
+            row.paymentMethod = requiredText(input.paymentMethod, '请填写付款方式。');
+            delete row.methodMissingInV1;
+          }
+          if (changed || (input.payeeName !== undefined && (!id || input.payeeName))) {
             row.payeeName = payee?.name ?? requiredText(input.payeeName, '请填写收款方名称。');
           }
         } else if (kind === 'receipts') {

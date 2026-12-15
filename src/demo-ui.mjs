@@ -59,12 +59,17 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
     },
     actions: {
       'manage-demo'() {
-        if (session.role === 'owner') openDialog('演示数据', demoManagement(scenarios, session.getTeachingStage()));
+        if (session.role === 'owner') openDialog('演示数据', demoManagement(scenarios, session.getTeachingStage()) +
+          (session.getOriginalDemoBackup() ? '<button type="button" class="button quiet" data-action="download-upgrade-original">下载升级前备份</button>' : ''));
       },
       'view-teaching-card'() {
         openDialog('教学任务卡', teachingCard(session, scenarios));
       },
       'retry-demo'() { session.retryDemoSave(); },
+      'download-upgrade-original'() {
+        const original = session.getOriginalDemoBackup();
+        if (original) downloadFile(new File([original], 'trade-finance-before-v2.json', { type: 'application/json' }));
+      },
       'download-rejected-demo'() {
         const backup = session.getRejectedDemoBackup();
         if (backup !== null) {
@@ -82,15 +87,16 @@ export function createDemoUi(session, { openDialog, downloadFile, finishReplacem
         return useManagement(button, async (pane) => {
           const file = pane.querySelector('#demo-backup').files[0];
           if (!file) throw new Error('请选择要导入的演示备份文件。');
-          let archive;
+          let archive, raw;
           try {
-            archive = JSON.parse(await file.text());
+            raw = await file.text();
+            archive = JSON.parse(raw);
           } catch {
             throw new Error('导入失败，无法读取有效的 JSON 备份。');
           }
           if (!pane.closest('dialog')?.open) return;
           try {
-            await session.importDemoState(archive);
+            await session.importDemoState(archive, raw);
           } catch (error) {
             throw new Error(backupIssue(error) + '当前记录未改变，请选择有效备份。', { cause: error });
           }

@@ -1,3 +1,4 @@
+import { setFieldRequired } from './form-validation.mjs';
 import { simpleAllocation, setSplit } from './simple-receipt.mjs';
 import { centsInput } from './cash-fields.mjs';
 import { sumCents, toAmount } from './money.mjs';
@@ -149,9 +150,11 @@ function paymentChoices(session, row, funds, data) {
   setChoices(type, choice('请选择付款类型', Object.entries(paymentTypes)), data.type ?? type.value);
   const needsOrder = type.value === 'goods' || type.value === 'direct';
   setAvailable(order, needsOrder);
+  setFieldRequired(order, type.value === 'direct');
+  order.options[0].textContent = type.value === 'goods' ? '未关联销售订单' : '请选择销售订单';
   const saleId = needsOrder ? order.value : '';
-  const contracts = type.value === 'goods' && saleId && funds.partyId ? session.listPurchases().filter((doc) =>
-    doc.status === 'approved' && doc.saleId === saleId && doc.supplierId === funds.partyId && doc.currency === funds.currency) : [];
+  const contracts = type.value === 'goods' ? session.listPurchases().filter((doc) =>
+    doc.status === 'approved' && doc.saleId === saleId && (!funds.partyId || doc.supplierId === funds.partyId) && doc.currency === funds.currency) : [];
   setAvailable(purchase, type.value === 'goods');
   let cleared = setChoices(purchase, choice('稍后补充采购合同', contracts.map((doc) => [doc.id, doc.number])),
     data.purchaseId ?? purchase.value);
@@ -267,7 +270,7 @@ function insertRow(form, session, data = {}) {
 
 export function initializeFunding(form, session) {
   const editor = editorFor(form);
-  if (!editor || rowsFor(editor).length || !editor.dataset.saleId) return;
+  if (!editor || rowsFor(editor).length || (!editor.dataset.saleId && !editor.dataset.purchaseId)) return;
   const funds = getFunding(session, form, editor);
   if (funds.existingUnselected) return;
   insertRow(form, session, {

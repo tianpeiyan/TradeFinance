@@ -12,12 +12,12 @@ export function paymentLineLabel(doc, index, purchase, available) {
 }
 
 export function paymentLineOptions(session, { payee, currency, type, saleId, contracts, purchaseId, minimum = 0, release }) {
-  if (!payee || !type) return '';
+  if (!type) return '';
   const order = saleId ? session.getSale(saleId).number : '';
   const numbers = new Map(contracts.map((doc) => [doc.id, doc.number]));
   const choices = [];
   for (const doc of session.listPaymentApplications()) {
-    if (doc.status !== 'approved' || doc.payeeId !== payee || doc.currency !== currency) continue;
+    if (doc.status !== 'approved' || (payee && doc.payeeId && doc.payeeId !== payee) || doc.currency !== currency) continue;
     for (const [index, line] of doc.lines.entries()) {
       if (line.type !== type || line.saleId !== saleId || (purchaseId && line.purchaseId !== purchaseId)) continue;
       if (line.purchaseId && !numbers.has(line.purchaseId)) continue;
@@ -27,7 +27,7 @@ export function paymentLineOptions(session, { payee, currency, type, saleId, con
       if (!available || available < cents(minimum)) continue;
       const label = paymentLineLabel(doc, index, numbers.get(line.purchaseId), available);
       choices.push(`<option value="${e(doc.id + '/' + line.id)}" data-credit="${available}" data-code="${e(currency)}"
-        data-purchase="${e(line.purchaseId)}" data-order="${e(order)}">${e(label)}${doc.purpose ? ' · ' + e(doc.purpose) : ''}</option>`);
+        data-purchase="${e(line.purchaseId)}" data-order="${e(order)}">${e(label)} · ${e(doc.payeeName || '未记录')}${doc.purpose ? ' · ' + e(doc.purpose) : ''}</option>`);
     }
   }
   return choices.join('');

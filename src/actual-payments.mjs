@@ -3,12 +3,13 @@ import {
   active, activity, bankNumber, bankText, cashBalance, cashFields, cashNumber, cashSlice, copyAttachments, feeFields,
   fundingRow, fundingRows, fundingSubmission, moneyFields, normalizeBankText,
 } from './cash-values.mjs';
+import { payeeSnapshot } from './payee.mjs';
 import { checkPaymentIdentity } from './payment-identity.mjs';
 import { copyBusinessData } from './copy-business-data.mjs';
 
 export const paymentTypes = Object.freeze({ goods: '货款', direct: '直接费用', indirect: '间接费用' });
 export const collectionLabels = Object.freeze({
-  awaitingPayment: '待付款', uncollected: '未关联结汇单', partial: '部分关联结汇单',
+  awaitingOrder: '待关联销售订单', awaitingPayment: '待付款', uncollected: '未关联结汇单', partial: '部分关联结汇单',
   collected: '已关联结汇单', notApplicable: '不适用', unassigned: '待分配', restricted: '仅老板可核对',
 });
 
@@ -91,6 +92,7 @@ export function createActualPayments({
     const current = shares.filter(active);
     if (!current.length) return 'unassigned';
     const orders = current.filter((share) => share.saleId);
+    if (current.some((share) => share.type === 'goods' && !share.saleId)) return 'awaitingOrder';
     if (!orders.length) return 'notApplicable';
     if (getRole() !== 'owner') return 'restricted';
     const ids = new Set(orders.map(({ id }) => id));
@@ -122,17 +124,20 @@ export function createActualPayments({
     return { ...fields, id: nextId('fund'), sourceId: record.id, kind: 'payment', status: 'active', history: edit ? [edit] : [] };
   }
 
-  function paymentFacts(input, currency, payeeId, payeeName, origin) {
+  function paymentFacts(input, currency, origin, application) {
     const fields = cashFields(input, '付款金额', '付款日期', currency);
     const bankReference = bankText(input.bankReference ?? input.reference);
     const submissionId = clean(input.submissionId);
+    const previous = submissionId && records().find((row) => row.submissionId === submissionId);
+    const recipient = payeeSnapshot(input, getCustomer, application, previous);
     return {
-      ...fields, ...feeFields(input.fee, fields.rateUnits), payeeId, payeeName, origin, bankReference,
+      ...fields, ...feeFields(input.fee, fields.rateUnits), ...recipient, origin, bankReference,
       account: bankText(input.account), identityVersion: 1, ...(submissionId ? { submissionId } : {}),
     };
   }
 
   function savePayment(record, shares) {
+    requiredText(record.paymentMethod, '请选择或填写付款方式。');
     checkCompanyRange(record);
     const id = nextId('actual');
     let number = record.number || 'PAY-' + id;
@@ -148,9 +153,8 @@ export function createActualPayments({
   }
 
   function addApprovedPayment(application, lines, input) {
-    const parties = getCustomer(application.payeeId);
     const record = {
-      ...paymentFacts(input, application.currency, application.payeeId, parties.name, 'approved'),
+      ...paymentFacts(input, application.currency, 'approved', application),
       applicationId: application.id, notes: clean(input.notes),
     };
     if (record.currency !== application.currency) throw new Error('实付币种须与申请币种一致。');
@@ -165,6 +169,9 @@ export function createActualPayments({
     }
     if (input.number !== undefined) record.number = cashNumber(input.number, payments.values(), '内部登记编号', normalizeBankText);
     const shares = approvedPayments(record, application, lines, input.allocations);
+    for (const share of shares) {
+      if (share.purchaseId) checkPaymentLink(record, share, 0);
+    }
     const byPurchase = Map.groupBy(shares.filter((item) => item.purchaseId), (item) => item.purchaseId);
     for (const [id, portions] of byPurchase) checkPurchaseRange(id, sumCents(portions, (item) => item.amountCents));
     return savePayment({ ...record, reference: record.bankReference, ...(distinctTransaction ? { distinctTransaction } : {}) }, shares);
@@ -172,13 +179,9 @@ export function createActualPayments({
 
   function recordExceptionalPayment(input) {
     requireOwner();
-    const payeeId = clean(input.payeeId);
-    const payee = payeeId ? getCustomer(payeeId) : null;
-    if (payeeId && !payee) throw new Error('请选择有效的收款方。');
-    const payeeName = payee?.name ?? requiredText(input.payeeName, '请填写收款方名称。');
     const reason = clean(input.reason);
     const number = bankNumber(input.number, '付款单号');
-    const record = { ...paymentFacts(input, 'CNY', payeeId, payeeName, 'exceptional'), number, reason };
+    const record = { ...paymentFacts(input, 'CNY', 'exceptional'), number, reason };
     const requested = fundingRows(input.allocations ?? [], ['allocations'], '实付分配', exceptionalAllocationInput);
     const signature = record.submissionId ? fundingSubmission(requested) : '';
     if (record.submissionId && [...payments.values()].some((p) => p.voided && p.submissionId === record.submissionId)) {
@@ -212,10 +215,10 @@ export function createActualPayments({
     return known || requestedId || '';
   }
 
-  function confirmPayee(record, payeeId, edit) {
+  function confirmPayee(record, payeeId, edit, explicitParty = false) {
     if (payeeId && !record.payeeId && !record.confirmedPayeeId) {
       const name = getCustomer(payeeId).name;
-      if (record.id && name !== record.payeeName) {
+      if (record.id && explicitParty && name !== record.payeeName) {
         // Keep the bank name that was recorded before the party was identified.
         // The live allocations still own their IDs, including any prior links.
         const id = nextId('change');
@@ -223,8 +226,8 @@ export function createActualPayments({
           id, kind: 'payments', action: 'correct', ...edit,
           before: copyBusinessData({ ...record, allocations: [] }), collections: [], linksRetained: true,
         });
+        record.payeeName = name;
       }
-      record.payeeName = name;
       record.confirmedPayeeId = payeeId;
       record.payeeConfirmation = edit;
     }
@@ -244,7 +247,9 @@ export function createActualPayments({
       if (entered === expected) return;
       problems.push({ field, label, actual: format(entered), required: format(expected) });
     }
-    compare('payeeId', '收款方', row.payeeId || row.confirmedPayeeId, app ? app.payeeId : purchase.supplierId,
+    const party = row.payeeId || row.confirmedPayeeId;
+    const targetParty = app ? app.payeeId : purchase.supplierId;
+    if (party && targetParty) compare('payeeId', '收款方', party, targetParty,
       id => tables.customers.get(id)?.name || '待核对（' + row.payeeName + '）');
     compare('currency', '币种', row.currency, (app || purchase).currency);
     compare('saleId', '归属订单', item.saleId || '', (line || purchase).saleId,
@@ -271,9 +276,15 @@ export function createActualPayments({
     const purchaseId = input.purchaseId || match?.line.purchaseId || '';
     const purchase = purchaseId ? readPurchase(purchaseId) : null;
     const saleId = input.saleId || purchase?.saleId || match?.line.saleId || '';
-    if (type === 'indirect' ? saleId || purchaseId : !saleId) throw new Error('请核对付款类型及销售订单。');
+    const unbound = type === 'goods' && purchase && !purchase.saleId;
+    if (type === 'indirect' ? saleId || purchaseId : !saleId && !unbound) {
+      throw new Error('请核对付款类型及销售订单，未关联销售的货款须选择采购合同。');
+    }
     if (saleId) readSale(saleId);
-    const facts = { ...record, payeeId };
+    // The owner chose the document explicitly. Never infer an identity from
+    // similar names, or replace the originally entered payment snapshot.
+    const confirmed = payeeId || match?.application.payeeId || purchase?.supplierId || '';
+    const facts = { ...record, payeeId: confirmed };
     const links = { type, saleId, purchaseId };
     if (match) checkPaymentLink(facts, links, planned.length, match.application, match.line);
     if (purchase) checkPaymentLink(facts, links, planned.length);
@@ -288,7 +299,7 @@ export function createActualPayments({
         });
       }
     }
-    return { type, saleId, purchaseId, applicationId: applicationId || '', lineId: lineId || '', payeeId };
+    return { type, saleId, purchaseId, applicationId: applicationId || '', lineId: lineId || '', payeeId: confirmed };
   }
 
   function proposeExceptionalAllocation(record, item, current, planned = []) {
@@ -307,7 +318,7 @@ export function createActualPayments({
     const { edit, ...fields } = proposeExceptionalAllocation(record, exceptionalAllocationInput(input), record.allocations.filter(active));
     const share = newShare(record, fields, edit);
     record.allocations.push(share);
-    confirmPayee(record, share.payeeId, edit);
+    confirmPayee(record, share.payeeId, edit, Boolean(input.payeeId));
     if (share.saleId) touchOrder(share.saleId);
     return share.id;
   }
@@ -333,7 +344,7 @@ export function createActualPayments({
     if (!allocation.purchaseId) checkPurchaseRange(links.purchaseId, allocation.amountCents);
     Object.assign(allocation, links);
     allocation.history.push(edit);
-    confirmPayee(record, links.payeeId, edit);
+    confirmPayee(record, links.payeeId, edit, Boolean(input.payeeId));
     if (links.saleId) touchOrder(links.saleId);
   }
 
@@ -365,6 +376,9 @@ export function createActualPayments({
         ...portion, type: previous.type, saleId: previous.saleId,
         purchaseId: portion.purchaseId ?? (portion.applicationId ? '' : previous.purchaseId),
       }, amount, previous, planned);
+      if (links.saleId !== previous.saleId || (!previous.saleId && links.purchaseId !== previous.purchaseId)) {
+        throw new Error('拆分时请保留原订单归属，未关联销售的货款须保留原采购合同。');
+      }
       payeeId = links.payeeId;
       planned.push({ ...cashSlice(previous, planned, amount), ...links, splitFromId: previous.id });
     }
@@ -383,7 +397,7 @@ export function createActualPayments({
     previous.status = 'reversed';
     previous.reversal = edit;
     record.allocations.push(...children);
-    confirmPayee(record, payeeId, edit);
+    confirmPayee(record, payeeId, edit, input.portions.some((item) => item.payeeId));
     if (previous.saleId) touchOrder(previous.saleId);
     return children.map(({ id: childId }) => childId);
   }
@@ -403,6 +417,8 @@ export function createActualPayments({
         id: record.id, date: record.date, originalAccessible, feeNotAllocated,
         attachments: originalAccessible ? copyAttachments(record) : [],
         ...(originalAccessible ? {
+          paymentMethod: record.paymentMethod, payeeName: record.payeeName,
+          payeeAccountName: record.payeeAccountName, payeeAccount: record.payeeAccount, payeeBank: record.payeeBank,
           number: record.number, reference: record.bankReference ?? record.reference, createdBy: record.createdBy,
           fee: toAmount(record.feeCents), feeCnyAmount: toAmount(record.feeCnyCents), account: record.account, notes: record.notes ?? '',
         } : {}),
