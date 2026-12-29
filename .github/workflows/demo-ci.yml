@@ -90,16 +90,17 @@ jobs:
           if [[ "$MODE" == quick ]]; then
             test "$RESULT" = skipped
             echo "No legacy browser run required by the base policy." >> "$GITHUB_STEP_SUMMARY"
-          else
-            node <<'JS'
-            const {stats} = require('./test-results/summary.json');
-            const line = 'Chromium ' + JSON.stringify(stats);
-            require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
-            console.log(line);
-            if (!(stats.expected > 0 && !stats.unexpected && !stats.flaky && !stats.skipped)) process.exit(1);
-            JS
-            test "$RESULT" = success
+            exit 0
           fi
+          test "$MODE" = full
+          node <<'JS'
+          const {stats} = require('./test-results/summary.json');
+          const line = 'Chromium ' + JSON.stringify(stats);
+          require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
+          console.log(line);
+          if (!(stats.expected > 0 && stats.unexpected === 0 && stats.flaky === 0 && stats.skipped === 0)) process.exit(1);
+          JS
+          test "$RESULT" = success
       - name: Select one evidence copy
         if: "!cancelled() && steps.scope.outputs.mode == 'full' && (failure() || env.TF_FULL_EVIDENCE == '1')"
         id: evidence
