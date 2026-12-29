@@ -42,12 +42,12 @@ def seed(db):
     return [(share, line, actor) for share in shares]
 
 
-def run_pair(a, b, observer, sql, args):
+def run_pair(a, b, observer, sql, args, competing_sql=None):
     # 让 A 持锁，确认 B 确实阻塞，再提交 A。不能以 sleep 代替阻塞断言。
     with ThreadPoolExecutor(max_workers=1) as pool:
         with a.transaction():
             first = a.execute(sql, args[0]).fetchone()[0]
-            future = pool.submit(b.execute, sql, args[1])
+            future = pool.submit(b.execute, competing_sql or sql, args[1])
             limit = time.monotonic() + 6
             while True:
                 blockers = observer.execute("SELECT pg_blocking_pids(%s)",
@@ -90,6 +90,31 @@ def main():
         result = (first, second.result().fetchone()[0])
         require(result == ('FK-00000001','FK-00000002'), str(result))
         print("并发取号通过。", *result)
+
+        # 将未匹配的 70 拆出能合法占用余额的 30，关闭先获得锁，竞争方随后核对最新状态。
+        other, line, actor = pair[1]
+        with a.transaction():
+            entry = a.execute("""UPDATE cash_share SET reversed_at=now(),reversed_by=%s,
+                reversal_reason='拆分' WHERE id=%s RETURNING entry_id""", (actor, other)).fetchone()[0]
+            share = uuid4()
+            a.execute("""INSERT INTO cash_share(id,entry_id,nature,share_amount,created_by,split_from_id)
+                VALUES (%s,%s,'indirect',30,%s,%s),(gen_random_uuid(),%s,'indirect',40,%s,%s)""",
+                (share,entry,actor,other,entry,actor,other))
+        close = """UPDATE payment_request SET closed_at=now(),closed_by=%s,close_reason='账户变更'
+                   WHERE id=(SELECT request_id FROM payment_request_line WHERE id=%s) RETURNING id"""
+        match = """INSERT INTO payment_match(share_id,line_id,matched_amount,created_by)
+                   VALUES (%s,%s,30,%s) RETURNING id"""
+        _, second = run_pair(a, b, observer, close, [(actor,line),(share,line,actor)], match)
+        try:
+            second.result()
+        except psycopg.errors.CheckViolation as err:
+            require("关闭余款" in str(err), str(err))
+        else:
+            raise AssertionError('等待期间申请已关闭，仍被关联')
+        amounts = a.execute("""SELECT paid_amount,payable_amount,closed_amount,
+                    (SELECT sum(expense_cny) FROM v_company_cash) FROM v_payment_line_balance""").fetchone()
+        require(amounts == (70, 0, 30, 140), str(amounts))
+        print("并发关闭与匹配通过。已付 70，待付 0，关闭 30。")
 
 
 if __name__ == '__main__':

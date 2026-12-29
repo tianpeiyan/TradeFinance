@@ -71,6 +71,8 @@ CREATE TABLE payment_request (
   account_snapshot jsonb, payment_method text, due_date date, purpose text, notes text,
   currency currency_code NOT NULL, rate fx_rate NOT NULL CHECK(currency<>'CNY' OR rate=1),
   requested_amount amount NOT NULL CHECK(requested_amount>0),
+  closed_by uuid REFERENCES app_user, closed_at timestamptz, close_reason required_text,
+  CHECK (num_nonnulls(closed_by,closed_at,close_reason) IN (0,3)),
   FOREIGN KEY(account_id,payee_id) REFERENCES party_account(id,party_id),
   CHECK (account_id IS NULL OR (payee_id IS NOT NULL AND account_snapshot IS NOT NULL)),
   CHECK (account_snapshot IS NULL OR (jsonb_typeof(account_snapshot)='object' AND account_snapshot <> '{}'::jsonb))
@@ -90,9 +92,12 @@ CREATE VIEW v_request_line AS
 SELECT l.*,coalesce(p.sale_id,l.sale_id) AS effective_sale_id
 FROM payment_request_line l LEFT JOIN purchase_contract p ON p.id=l.purchase_id;
 CREATE VIEW v_recent_payee AS
-SELECT d.created_by AS user_id, r.payee_id, max(d.created_at) AS used_at
+SELECT e.actor_id AS user_id, r.payee_id, max(e.occurred_at) AS used_at
 FROM payment_request r JOIN document d ON d.id=r.id JOIN party p ON p.id=r.payee_id
-WHERE d.status NOT IN ('draft','void') AND p.disabled_at IS NULL GROUP BY d.created_by,r.payee_id;
+JOIN approval_event e ON e.document_id=d.id AND e.action='submit'
+WHERE d.status IN ('pending','approved') AND p.disabled_at IS NULL
+  AND e.round_no=(SELECT max(t.round_no) FROM approval_event t WHERE t.document_id=d.id)
+GROUP BY e.actor_id,r.payee_id;
 COMMENT ON VIEW v_recent_payee IS '服务端先按当前人和可见单位过滤，再按 used_at DESC,payee_id 排序取最近 5 家';
 
 CREATE FUNCTION check_request_total() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
@@ -103,6 +108,7 @@ BEGIN
       RAISE EXCEPTION '不允许移动申请行' USING ERRCODE='23514'; END IF;
     rid:=CASE WHEN TG_OP='DELETE' THEN OLD.request_id ELSE NEW.request_id END;
   ELSE rid:=NEW.id; END IF;
+  IF EXISTS (SELECT FROM document WHERE id=rid AND status='void') THEN RETURN NULL; END IF;
   SELECT * INTO r FROM payment_request WHERE id=rid FOR NO KEY UPDATE;
   IF NOT FOUND THEN RETURN NULL; END IF;
   SELECT coalesce(sum(l.line_amount),0) INTO n FROM payment_request_line l WHERE l.request_id=rid;
@@ -129,11 +135,23 @@ BEGIN
     rid:=CASE WHEN TG_OP='INSERT' THEN NEW.request_id ELSE OLD.request_id END;
   ELSE rid:=OLD.id; END IF;
   SELECT status INTO state FROM document WHERE id=rid FOR NO KEY UPDATE;
+  IF TG_TABLE_NAME='payment_request' AND TG_OP='UPDATE' THEN
+    IF NEW.closed_at IS NOT NULL THEN
+      IF state<>'approved' OR OLD.closed_at IS NOT NULL OR
+         (to_jsonb(NEW)-ARRAY['kind','closed_at','closed_by','close_reason'])
+          IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['kind','closed_at','closed_by','close_reason']) THEN
+        RAISE EXCEPTION '只能单独关闭已获批申请的剩余额度' USING ERRCODE='23514'; END IF;
+      UPDATE document SET revision=revision+1 WHERE id=rid;
+      RETURN NEW;
+    END IF;
+  END IF;
   IF state NOT IN ('draft','rejected') THEN
     RAISE EXCEPTION '已提交的申请资料不可直接覆盖' USING ERRCODE='23514'; END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END $$;
+CREATE TRIGGER request_open BEFORE INSERT ON payment_request
+  FOR EACH ROW WHEN (NEW.closed_at IS NOT NULL) EXECUTE FUNCTION immutable_record();
 CREATE TRIGGER request_lock BEFORE UPDATE OR DELETE ON payment_request FOR EACH ROW EXECUTE FUNCTION lock_request_basis();
 CREATE TRIGGER request_line_lock BEFORE INSERT OR UPDATE OR DELETE ON payment_request_line FOR EACH ROW EXECUTE FUNCTION lock_request_basis();
 

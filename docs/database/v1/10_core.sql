@@ -90,6 +90,11 @@ CREATE TABLE document (
   revision integer NOT NULL DEFAULT 1 CHECK (revision>0),
   created_by uuid NOT NULL REFERENCES app_user, created_at timestamptz NOT NULL DEFAULT now(),
   voided_by uuid REFERENCES app_user, voided_at timestamptz, void_reason required_text,
+  -- 有后继单表示原登记已更正，不能把真实发生的交易显示为误录或退款。
+  replaced_by_id uuid UNIQUE,
+  FOREIGN KEY(replaced_by_id,kind) REFERENCES document(id,kind) DEFERRABLE INITIALLY DEFERRED,
+  CHECK (replaced_by_id IS NULL OR (kind IN ('receipt','payment','tax_refund')
+          AND status='void' AND replaced_by_id<>id)),
   CHECK (CASE WHEN kind IN ('sale','purchase','payment_request')
           THEN status IN ('draft','pending','approved','rejected','void')
           WHEN kind='receivable' THEN status IN ('draft','posted','void')
@@ -147,21 +152,3 @@ CREATE FUNCTION immutable_record() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION '只允许追加记录 %',TG_TABLE_NAME USING ERRCODE='23514'; END $$;
 CREATE TRIGGER audit_immutable BEFORE UPDATE OR DELETE ON audit_event FOR EACH ROW EXECUTE FUNCTION immutable_record();
 CREATE TRIGGER approval_immutable BEFORE UPDATE OR DELETE ON approval_event FOR EACH ROW EXECUTE FUNCTION immutable_record();
-
-CREATE TABLE import_batch (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_book required_text NOT NULL,
-  format_version smallint NOT NULL CHECK(format_version BETWEEN 1 AND 5),
-  backup_digest required_text NOT NULL, backup_ref required_text NOT NULL,
-  state text NOT NULL CHECK(state IN ('checking','blocked','verified','committed','failed')),
-  started_by uuid NOT NULL REFERENCES app_user, started_at timestamptz NOT NULL DEFAULT now(),
-  report jsonb, finished_at timestamptz,
-  UNIQUE(id,source_book), UNIQUE(source_book,backup_digest)
-);
-CREATE TABLE import_map (
-  batch_id uuid NOT NULL, source_book required_text NOT NULL, source_kind required_text NOT NULL,
-  legacy_id required_text NOT NULL, target_kind required_text NOT NULL, target_id uuid NOT NULL,
-  source_revision integer CHECK(source_revision>=0), source_digest required_text NOT NULL,
-  PRIMARY KEY(source_book,source_kind,legacy_id),
-  FOREIGN KEY(batch_id,source_book) REFERENCES import_batch(id,source_book)
-);
-CREATE INDEX import_target ON import_map(target_kind,target_id);

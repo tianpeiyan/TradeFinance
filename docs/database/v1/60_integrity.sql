@@ -31,6 +31,8 @@ CREATE FUNCTION guard_document() RETURNS trigger LANGUAGE plpgsql SET search_pat
 DECLARE required_action text;
 BEGIN
   IF TG_OP='INSERT' THEN
+    IF NEW.replaced_by_id IS NOT NULL THEN
+      RAISE EXCEPTION '不能直接新增已被更正的单据' USING ERRCODE='23514'; END IF;
     IF NEW.kind IN ('sale','purchase','payment_request') AND NEW.status<>'draft'
        OR NEW.kind='shipment' AND NEW.status<>'posted' THEN
        RAISE EXCEPTION '单据初始状态不正确' USING ERRCODE='23514'; END IF;
@@ -55,14 +57,22 @@ BEGIN
     IF NOT EXISTS (SELECT FROM approval_event WHERE document_id=NEW.id AND action=required_action AND revision=OLD.revision) THEN
       RAISE EXCEPTION '请通过审批事件变更状态' USING ERRCODE='23514'; END IF;
   END IF;
+  -- 先退出旧登记，再在同一事务插入新流水。后继不能指向已存在的其他交易。
+  IF NEW.replaced_by_id IS NOT NULL AND EXISTS (SELECT FROM document WHERE id=NEW.replaced_by_id) THEN
+    RAISE EXCEPTION '更正须新建同类替代流水' USING ERRCODE='23514'; END IF;
   IF NEW.status='void' AND (
-    (NEW.kind='sale' AND (EXISTS (SELECT FROM purchase_contract WHERE sale_id=NEW.id)
-       OR EXISTS (SELECT FROM shipment_line WHERE sale_id=NEW.id)
-       OR EXISTS (SELECT FROM receivable_line WHERE sale_id=NEW.id)
-       OR EXISTS (SELECT FROM payment_request_line WHERE sale_id=NEW.id)
+    (NEW.kind='sale' AND (EXISTS (SELECT FROM purchase_contract x JOIN document d ON d.id=x.id
+           WHERE x.sale_id=NEW.id AND d.status<>'void')
+       OR EXISTS (SELECT FROM shipment_line x JOIN document d ON d.id=x.shipment_id
+           WHERE x.sale_id=NEW.id AND d.status<>'void')
+       OR EXISTS (SELECT FROM receivable_line x JOIN document d ON d.id=x.receivable_id
+           WHERE x.sale_id=NEW.id AND d.status<>'void')
+       OR EXISTS (SELECT FROM payment_request_line x JOIN document d ON d.id=x.request_id
+           WHERE x.sale_id=NEW.id AND d.status<>'void')
        OR EXISTS (SELECT FROM cash_share WHERE sale_id=NEW.id AND reversed_at IS NULL)
        OR EXISTS (SELECT FROM settlement WHERE sale_id=NEW.id)))
-    OR (NEW.kind='purchase' AND (EXISTS (SELECT FROM payment_request_line WHERE purchase_id=NEW.id)
+    OR (NEW.kind='purchase' AND (EXISTS (SELECT FROM payment_request_line x JOIN document d ON d.id=x.request_id
+           WHERE x.purchase_id=NEW.id AND d.status<>'void')
        OR EXISTS (SELECT FROM cash_share WHERE purchase_id=NEW.id AND reversed_at IS NULL)))
     OR (NEW.kind='payment_request' AND EXISTS (
        SELECT FROM payment_match m JOIN payment_request_line l ON m.line_id=l.id
@@ -71,6 +81,26 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER guard_document BEFORE INSERT OR UPDATE ON document FOR EACH ROW EXECUTE FUNCTION guard_document();
+
+-- 保留历史外键，禁止新建关系引用已经作废的来源。与上游作废在同一行互斥。
+CREATE FUNCTION require_live_source() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
+DECLARE source_id uuid;
+BEGIN
+  source_id:=NEW.sale_id;
+  IF TG_TABLE_NAME='payment_request_line' THEN source_id:=coalesce(source_id,NEW.purchase_id); END IF;
+  IF source_id IS NOT NULL AND NOT EXISTS(
+     SELECT FROM document WHERE id=source_id AND status<>'void' FOR SHARE) THEN
+    RAISE EXCEPTION '不可引用已作废的业务来源' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER live_purchase BEFORE INSERT OR UPDATE OF sale_id ON purchase_contract
+ FOR EACH ROW EXECUTE FUNCTION require_live_source();
+CREATE TRIGGER live_request BEFORE INSERT OR UPDATE OF sale_id,purchase_id ON payment_request_line
+ FOR EACH ROW EXECUTE FUNCTION require_live_source();
+CREATE TRIGGER live_shipment BEFORE INSERT OR UPDATE OF sale_id ON shipment_line
+ FOR EACH ROW EXECUTE FUNCTION require_live_source();
+CREATE TRIGGER live_receivable BEFORE INSERT OR UPDATE OF sale_id ON receivable_line
+ FOR EACH ROW EXECUTE FUNCTION require_live_source();
 
 CREATE FUNCTION apply_approval() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
 DECLARE d document%ROWTYPE; round_now integer;

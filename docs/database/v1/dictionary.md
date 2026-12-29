@@ -1,6 +1,6 @@
 # 表和字段字典
 
-[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 38 张表，10 个视图
+[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 36 张表，10 个视图
 
 按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以建表脚本为准。
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) |
 | 往来档案 | [party](#party) · [supply_category](#supply_category) · [supplier_category](#supplier_category) · [party_account](#party_account) |
-| 单据、审计与导入 | [document](#document) · [document_grant](#document_grant) · [party_grant](#party_grant) · [approval_event](#approval_event) · [request_dedup](#request_dedup) · [audit_event](#audit_event) · [import_batch](#import_batch) · [import_map](#import_map) |
+| 单据和审计 | [document](#document) · [document_grant](#document_grant) · [party_grant](#party_grant) · [approval_event](#approval_event) · [request_dedup](#request_dedup) · [audit_event](#audit_event) |
 | 销售、采购与申请 | [sales_order](#sales_order) · [sales_item](#sales_item) · [margin_estimate](#margin_estimate) · [purchase_contract](#purchase_contract) · [payment_request](#payment_request) · [payment_request_line](#payment_request_line) · [number_counter](#number_counter) |
 | 出运与结汇 | [shipment](#shipment) · [shipment_line](#shipment_line) · [receivable](#receivable) · [receivable_line](#receivable_line) · [receivable_source](#receivable_source) · [receivable_adjustment](#receivable_adjustment) |
 | 资金和归属 | [cash_entry](#cash_entry) · [cash_share](#cash_share) · [payment_match](#payment_match) · [receipt_writeoff](#receipt_writeoff) |
@@ -168,10 +168,13 @@
 | `created_at` | 创建时间 | `timestamp with time zone` | 必填 | `now()` |
 | `voided_by` | 作废人 | `uuid` | 可空 | — |
 | `voided_at` | 作废时间 | `timestamp with time zone` | 可空 | — |
-| `void_reason` | 作废原因 | `required_text` | 可空 | — |
+| `void_reason` | 误录作废或原登记失效原因 | `required_text` | 可空 | — |
+| `replaced_by_id` | 更正后取代本登记的新资金单，非空时原单显示已更正 | `uuid` | 可空 | — |
 
 - `FOREIGN KEY (created_by) REFERENCES app_user(id)`
 - `FOREIGN KEY (voided_by) REFERENCES app_user(id)`
+- `FOREIGN KEY (replaced_by_id, kind) REFERENCES document(id, kind) DEFERRABLE INITIALLY DEFERRED`
+- `UNIQUE (replaced_by_id)`
 - `PRIMARY KEY (id)`
 - `UNIQUE (id, kind)`
 
@@ -268,46 +271,6 @@
 - `FOREIGN KEY (actor_id) REFERENCES app_user(id)`
 - `FOREIGN KEY (document_id) REFERENCES document(id)`
 - `PRIMARY KEY (id)`
-
-## import_batch
-
-**旧账导入批次和报告**
-
-| 字段 | 业务含义 | 类型 | 空值要求 | 默认或生成规则 |
-| --- | --- | --- | --- | --- |
-| `id` | 稳定标识 | `uuid` | 必填 | `gen_random_uuid()` |
-| `source_book` | 来源账套 | `required_text` | 必填 | — |
-| `format_version` | 备份格式版本 | `smallint` | 必填 | — |
-| `backup_digest` | 备份内容摘要 | `required_text` | 必填 | — |
-| `backup_ref` | 私有备份引用 | `required_text` | 必填 | — |
-| `state` | 处理状态 | `text` | 必填 | — |
-| `started_by` | 发起人 | `uuid` | 必填 | — |
-| `started_at` | 开始时间 | `timestamp with time zone` | 必填 | `now()` |
-| `report` | 核对报告 | `jsonb` | 可空 | — |
-| `finished_at` | 结束时间 | `timestamp with time zone` | 可空 | — |
-
-- `FOREIGN KEY (started_by) REFERENCES app_user(id)`
-- `PRIMARY KEY (id)`
-- `UNIQUE (id, source_book)`
-- `UNIQUE (source_book, backup_digest)`
-
-## import_map
-
-**旧对象到正式对象的映射**
-
-| 字段 | 业务含义 | 类型 | 空值要求 | 默认或生成规则 |
-| --- | --- | --- | --- | --- |
-| `batch_id` | 导入批次 | `uuid` | 必填 | — |
-| `source_book` | 来源账套 | `required_text` | 必填 | — |
-| `source_kind` | 来源类型 | `required_text` | 必填 | — |
-| `legacy_id` | 旧记录标识 | `required_text` | 必填 | — |
-| `target_kind` | 目标类型 | `required_text` | 必填 | — |
-| `target_id` | 目标标识 | `uuid` | 必填 | — |
-| `source_revision` | 来源版本 | `integer` | 可空 | — |
-| `source_digest` | 来源内容摘要 | `required_text` | 必填 | — |
-
-- `FOREIGN KEY (batch_id, source_book) REFERENCES import_batch(id, source_book)`
-- `PRIMARY KEY (source_book, source_kind, legacy_id)`
 
 ## sales_order
 
@@ -437,8 +400,12 @@
 | `currency` | 原币币种 | `currency_code` | 必填 | — |
 | `rate` | 每单位原币折人民币 | `fx_rate` | 必填 | — |
 | `requested_amount` | 申请原币总额 | `amount` | 必填 | — |
+| `closed_by` | 关闭未付余额的经办人 | `uuid` | 可空 | — |
+| `closed_at` | 关闭时间 | `timestamp with time zone` | 可空 | — |
+| `close_reason` | 关闭原因 | `required_text` | 可空 | — |
 
 - `FOREIGN KEY (account_id, payee_id) REFERENCES party_account(id, party_id)`
+- `FOREIGN KEY (closed_by) REFERENCES app_user(id)`
 - `FOREIGN KEY (id, kind) REFERENCES document(id, kind)`
 - `FOREIGN KEY (payee_id) REFERENCES party(id)`
 - `PRIMARY KEY (id)`
@@ -692,7 +659,7 @@
 
 ## payment_match
 
-**已付份额与付款申请明细的匹配**　实付份额与审批明细的匹配，可分次、多对多。匹配金额不再计入支出
+**已付份额与付款申请明细的匹配**　一份有效份额对应一条申请明细。一次付款可拆成多份，一条明细可分次付
 
 | 字段 | 业务含义 | 类型 | 空值要求 | 默认或生成规则 |
 | --- | --- | --- | --- | --- |
@@ -870,7 +837,7 @@
 | --- | --- | --- |
 | `user_id` | 人员 | `uuid` |
 | `payee_id` | 收款方 | `uuid` |
-| `used_at` | 最近使用时间 | `timestamp with time zone` |
+| `used_at` | 有效申请最近提交时间 | `timestamp with time zone` |
 
 ## v_shipment_value
 
@@ -944,7 +911,7 @@
 
 ## v_payment_line_balance
 
-**申请获批明细的已付和待付**
+**申请获批明细的已付、待付及已关闭余额**
 
 | 输出 | 业务含义 | 类型 |
 | --- | --- | --- |
@@ -953,6 +920,7 @@
 | `line_amount` | 明细原币金额 | `amount` |
 | `paid_amount` | 原币已付 | `numeric` |
 | `payable_amount` | 申请原币待付 | `numeric` |
+| `closed_amount` | 关闭申请后不再允许支付的原币金额 | `numeric` |
 
 ## v_receivable_balance
 
@@ -977,7 +945,8 @@
 | 输出 | 业务含义 | 类型 |
 | --- | --- | --- |
 | `sale_id` | 销售订单 | `uuid` |
-| `contract_cny` | 合同折合人民币 | `amount` |
+| `sale_status` | 销售单状态 | `text` |
+| `contract_cny` | 已生效合同折合人民币，未获批为零 | `numeric` |
 | `received_cny` | 本单实收人民币 | `numeric` |
 | `refund_cny` | 实际退税人民币 | `numeric` |
 | `goods_cny` | 已付货款人民币 | `numeric` |

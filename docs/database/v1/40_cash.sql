@@ -104,7 +104,8 @@ CREATE TABLE payment_match (
     CHECK ((reversed_by IS NULL) = (reversed_at IS NULL)),
     CHECK (reversed_at IS NULL OR (reversed_at >= created_at AND nullif(btrim(reversal_reason),'') IS NOT NULL))
 );
-COMMENT ON TABLE payment_match IS '实付份额与审批明细的匹配，可分次、多对多。匹配金额不再计入支出';
+CREATE UNIQUE INDEX payment_share_match ON payment_match(share_id) WHERE reversed_at IS NULL;
+COMMENT ON TABLE payment_match IS '一份有效份额对应一条申请明细。一次付款可拆成多份，一条明细可分次付';
 
 CREATE TABLE receipt_writeoff (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -202,6 +203,10 @@ BEGIN
     SELECT * INTO STRICT l FROM payment_request_line WHERE id=NEW.line_id FOR UPDATE;
     SELECT * INTO STRICT r FROM payment_request WHERE id=l.request_id FOR UPDATE;
     SELECT * INTO STRICT e FROM cash_entry WHERE id=s.entry_id;
+    IF r.closed_at IS NOT NULL THEN
+        RAISE EXCEPTION '此申请已关闭余款，请核对新申请' USING ERRCODE='23514'; END IF;
+    IF NEW.matched_amount<>s.share_amount THEN
+        RAISE EXCEPTION '请先把实付拆成对应份额，再逐份匹配' USING ERRCODE='23514'; END IF;
     IF NEW.reversed_at IS NOT NULL OR s.reversed_at IS NOT NULL OR e.voided_at IS NOT NULL
         OR e.kind<>'payment' OR NOT EXISTS (SELECT FROM document WHERE id=r.id AND status='approved' FOR SHARE)
         OR (e.request_id IS NOT NULL AND e.request_id<>r.id)
@@ -214,8 +219,6 @@ BEGIN
         OR (s.purchase_id IS NULL AND l.sale_id IS DISTINCT FROM s.sale_id)
     THEN RAISE EXCEPTION '实付与审批的状态、收款方、账户、币种或用途不匹配' USING ERRCODE='23514'; END IF;
     IF NEW.matched_amount + (SELECT coalesce(sum(matched_amount),0) FROM payment_match
-            WHERE share_id=s.id AND reversed_at IS NULL)>s.share_amount
-        OR NEW.matched_amount + (SELECT coalesce(sum(matched_amount),0) FROM payment_match
             WHERE line_id=l.id AND reversed_at IS NULL)>l.line_amount THEN
         RAISE EXCEPTION '关联金额超过实付份额或审批明细余额' USING ERRCODE='23514';
     END IF;
@@ -320,11 +323,26 @@ BEGIN
     END IF;
     -- BEFORE UPDATE 中新生成列未计算，比较时排除。
     IF OLD.voided_at IS NOT NULL OR
-        (to_jsonb(NEW)-ARRAY['principal_cny','fee_cny','party_id','claimed_by','claimed_at','claim_reason','voided_at'])
+        (to_jsonb(NEW)-ARRAY['principal_cny','fee_cny','party_id','claimed_by','claimed_at','claim_reason','voided_at','unknown_reason'])
         IS DISTINCT FROM
-        (to_jsonb(OLD)-ARRAY['principal_cny','fee_cny','party_id','claimed_by','claimed_at','claim_reason','voided_at']) THEN
+        (to_jsonb(OLD)-ARRAY['principal_cny','fee_cny','party_id','claimed_by','claimed_at','claim_reason','voided_at','unknown_reason']) THEN
         RAISE EXCEPTION '原始资金记录不可覆盖' USING ERRCODE='23514';
     END IF;
+    IF OLD.kind='receipt' AND OLD.party_id IS NOT NULL AND NEW.party_id IS NULL
+       AND NEW.voided_at IS NULL THEN
+        IF num_nonnulls(NEW.claimed_by,NEW.claimed_at,NEW.claim_reason)<>0
+          OR nullif(btrim(NEW.unknown_reason),'') IS NULL
+          OR EXISTS (SELECT FROM cash_share WHERE entry_id=OLD.id AND reversed_at IS NULL)
+          OR NOT EXISTS (SELECT FROM audit_event a JOIN document d ON d.id=a.document_id
+             WHERE d.id=OLD.id AND a.action='receipt.unclaim' AND a.reason=NEW.unknown_reason
+               AND a.before_state @> jsonb_build_object('party_id',OLD.party_id,'revision',d.revision)
+               AND a.after_state @> '{"party_id":null}'::jsonb) THEN
+          RAISE EXCEPTION '撤销认领前须解除分配并保存原客户与原因' USING ERRCODE='23514'; END IF;
+        UPDATE document SET revision=revision+1 WHERE id=OLD.id;
+        RETURN NEW;
+    END IF;
+    IF NEW.unknown_reason IS DISTINCT FROM OLD.unknown_reason THEN
+        RAISE EXCEPTION '原待认领依据不可覆盖' USING ERRCODE='23514'; END IF;
     IF NEW.voided_at IS NOT NULL THEN
         IF st<>'void' OR EXISTS (SELECT FROM cash_share WHERE entry_id=NEW.id AND reversed_at IS NULL)
             OR ROW(NEW.party_id,NEW.claimed_by,NEW.claimed_at,NEW.claim_reason) IS DISTINCT FROM
@@ -428,8 +446,10 @@ LEFT JOIN (SELECT purchase_id,sum(share_amount) AS paid FROM cash_share
            WHERE purchase_id IS NOT NULL AND reversed_at IS NULL GROUP BY purchase_id) q ON q.purchase_id=p.id;
 CREATE VIEW v_payment_line_balance AS
 SELECT l.request_id,l.id AS line_id,l.line_amount,coalesce(m.paid,0) AS paid_amount,
-       l.line_amount-coalesce(m.paid,0) AS payable_amount
-FROM payment_request_line l JOIN document d ON d.id=l.request_id AND d.status='approved'
+       CASE WHEN r.closed_at IS NULL THEN l.line_amount-coalesce(m.paid,0) ELSE 0 END AS payable_amount,
+       CASE WHEN r.closed_at IS NOT NULL THEN l.line_amount-coalesce(m.paid,0) ELSE 0 END AS closed_amount
+FROM payment_request_line l JOIN payment_request r ON r.id=l.request_id
+JOIN document d ON d.id=l.request_id AND d.status='approved'
 LEFT JOIN (SELECT line_id,sum(matched_amount) AS paid FROM payment_match
            WHERE reversed_at IS NULL GROUP BY line_id) m ON m.line_id=l.id;
 

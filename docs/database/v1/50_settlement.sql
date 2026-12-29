@@ -122,13 +122,14 @@ CREATE TRIGGER source_frozen BEFORE UPDATE OR DELETE ON settlement_source FOR EA
 CREATE TRIGGER adjustment_frozen BEFORE UPDATE OR DELETE ON settlement_adjustment FOR EACH ROW EXECUTE FUNCTION immutable_record();
 
 CREATE VIEW v_order_totals AS
-SELECT s.id AS sale_id, s.contract_cny,
+SELECT s.id AS sale_id, d.status AS sale_status,
+       CASE WHEN d.status='approved' THEN s.contract_cny ELSE 0 END AS contract_cny,
        coalesce(c.received,0) AS received_cny, coalesce(c.tax,0) AS refund_cny,
        coalesce(c.goods,0) AS goods_cny, coalesce(c.direct,0) AS direct_cny,
        coalesce(c.balance,0) AS cash_difference_cny,
        latest.id AS latest_settlement_id, latest.result_cny,
        latest.finance_revision<>s.finance_revision AS needs_review
-FROM sales_order s JOIN document d ON d.id=s.id AND d.status='approved'
+FROM sales_order s JOIN document d ON d.id=s.id AND d.status<>'void'
 LEFT JOIN (
   SELECT sale_id, sum(share_cny) FILTER (WHERE nature='receipt') AS received,
          sum(share_cny) FILTER (WHERE nature='tax_refund') AS tax,
