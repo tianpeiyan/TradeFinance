@@ -1,0 +1,255 @@
+"""F1 acceptance. Always create a private, disposable PostgreSQL cluster."""
+from decimal import Decimal
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import psycopg
+from psycopg import sql
+
+TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parents[3]
+DB = ROOT / "database"
+ADMIN = "tf_ci_admin"
+APP = "tf_runtime"
+OWNER = "tf_migrator"
+MANAGE = [sys.executable, str(DB / "manage.py")]
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def run(*args, **kwargs):
+    subprocess.run(args, check=True, **kwargs)
+
+
+def connect(name, user=ADMIN):
+    return psycopg.connect(dbname=name, user=user, autocommit=True)
+
+
+def psql(name, user, *args):
+    run("psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", name, *args)
+
+
+def provision(name, environment="ci"):
+    run("createdb", "-U", ADMIN, "-T", "template0", name)
+    psql(name, ADMIN, "-v", f"environment={environment}", "-f", DB / "provision.sql")
+    os.environ.update(TF_DB_NAME=name, TF_DB_ENV=environment)
+
+
+def refuse(action, expected, program=MANAGE):
+    result = subprocess.run([*program, action], text=True, capture_output=True)
+    require(result.returncode != 0 and expected in result.stderr,
+            f"expected {expected}: {result.stderr}")
+
+
+def wait_for(query, db):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if db.execute(query).fetchone()[0]:
+            return
+        time.sleep(0.025)
+    raise AssertionError("expected lock wait was not observed")
+
+
+def migration_tests(temp):
+    refuse("check", "missing TF_DB")
+    rogue = temp / "release"
+    shutil.copytree(DB, rogue)
+    program = [sys.executable, str(rogue / "manage.py")]
+    seed = rogue / "init-test.sql"
+    seed.write_text("SELECT 1;")
+    for action in ("release", "migrate", "check"):
+        refuse(action, "unexpected file", program)
+    seed.unlink()
+    (rogue / "migrations/0001/10_core.sql").write_text("SELECT 1;")
+    refuse("release", "checksum mismatch", program)
+    run(*MANAGE, "release")
+
+    name = "tf_stage_gate"
+    provision(name, "staging")
+    refuse("check", "migration missing")
+    with connect(name) as admin:
+        # Only this cluster has event triggers. Abort after the first business tables.
+        admin.execute("""
+            CREATE FUNCTION tf_control.interrupt() RETURNS event_trigger
+            LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'stop at first view'; END$$;
+            CREATE EVENT TRIGGER interrupt_ddl ON ddl_command_end
+              WHEN TAG IN ('CREATE VIEW') EXECUTE FUNCTION tf_control.interrupt();
+        """)
+        refuse("migrate", "P0001")
+        require(admin.execute("""
+            SELECT to_regnamespace('tf') IS NULL AND to_regnamespace('tf_release') IS NULL
+        """).fetchone()[0], "failed migration left partial schema/history")
+        admin.execute("DROP EVENT TRIGGER interrupt_ddl")
+        print("Injected failure at CREATE VIEW rolled back schema and history.")
+
+        # Hold the first process inside DDL, then observe the second waiting on its advisory lock.
+        admin.execute("""
+            CREATE FUNCTION tf_control.pause() RETURNS event_trigger
+            LANGUAGE plpgsql AS $$BEGIN PERFORM pg_advisory_xact_lock(670017); END$$;
+            CREATE EVENT TRIGGER pause_ddl ON ddl_command_start
+              WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION tf_control.pause();
+            SELECT pg_advisory_lock(670017)
+        """)
+        first = subprocess.Popen([*MANAGE, "migrate"], stdout=subprocess.PIPE, text=True)
+        wait_for("SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)))", admin)
+        second = subprocess.Popen([*MANAGE, "migrate"], stdout=subprocess.PIPE, text=True)
+        wait_for("""SELECT EXISTS (SELECT FROM pg_locks l
+                      WHERE locktype='advisory' AND NOT granted AND objid=670016
+                        AND cardinality(pg_blocking_pids(pid))>0)""", admin)
+        admin.execute("SELECT pg_advisory_unlock(670017)")
+        for process, count in [(first, 1), (second, 0)]:
+            output = process.communicate(timeout=40)[0]
+            require(process.returncode == 0 and f"applied={count}" in output, output)
+        admin.execute("DROP EVENT TRIGGER pause_ddl")
+        print("Two migration processes serialized. Applied once, second skipped.")
+        run(*MANAGE, "migrate")
+        run(*MANAGE, "check")
+        for table, in admin.execute("SELECT tablename FROM pg_tables WHERE schemaname='tf'"):
+            require(not admin.execute(sql.SQL("SELECT EXISTS (SELECT FROM tf.{})").format(
+                sql.Identifier(table))).fetchone()[0], f"unexpected initialization: {table}")
+        require(admin.execute("SELECT count(*) FROM tf_release.history").fetchone()[0] == 1, "version count")
+        admin.execute("GRANT UPDATE ON tf.audit_event TO tf_runtime")
+        refuse("check", "unsafe runtime grants")
+        admin.execute("REVOKE UPDATE ON tf.audit_event FROM tf_runtime")
+        admin.execute("UPDATE tf_release.history SET checksum='bad'")
+        for action in ("migrate", "check"):
+            refuse(action, "unexpected version or checksum")
+        admin.execute("DELETE FROM tf_release.history")
+        refuse("check", "migration incomplete")
+        admin.execute("ALTER TABLE tf_control.target DROP CONSTRAINT environment_prefix")
+        admin.execute("UPDATE tf_control.target SET environment='ci'")
+        refuse("check", "unexpected database")
+    print("Release, startup, target, version, checksum and empty initialization checks passed.")
+
+
+def business_tests():
+    name = "tf_ci_business"
+    provision(name)
+    refuse("check", "startup refuses test")
+    os.environ["TF_DB_ENV"] = "production"
+    refuse("migrate", "name/environment mismatch")
+    os.environ["TF_DB_ENV"] = "ci"
+    run(*MANAGE, "migrate")
+    run(*MANAGE, "verify")
+    psql(name, ADMIN, "-f", TESTS / "helpers.sql")
+    for suite in ("shipping", "receipts", "payments", "review", "correction"):
+        psql(name, APP, "-f", TESTS / f"{suite}.sql")
+        print(f"{APP}: {suite} passed")
+    os.environ["TF_TEST_DSN"] = f"dbname={name} user={APP}"
+    run(sys.executable, TESTS / "concurrency.py")
+
+
+def snapshot(name):
+    with connect(name, APP) as db:
+        db.execute("SET search_path=tf,pg_catalog")
+        counts = {}
+        rows = {}
+        for table, in db.execute("SELECT tablename FROM pg_tables WHERE schemaname='tf' ORDER BY tablename"):
+            rows[table] = db.execute(sql.SQL(
+                "SELECT to_jsonb(t)::text FROM tf.{} t ORDER BY 1").format(sql.Identifier(table))).fetchall()
+            counts[table] = len(rows[table])
+        require(len(counts) == 36 and counts["settlement"] == 4 and counts["settlement_source"] == 7
+                and counts["settlement_adjustment"] == 1, "incomplete committed dataset")
+        summary = db.execute("""
+            SELECT v.version_no,v.result_cny,v.adjustment_cny,count(*)
+            FROM settlement v JOIN settlement_source x ON x.settlement_id=v.id
+            JOIN cash_share s ON s.id=x.share_id JOIN cash_entry e ON e.id=s.entry_id
+            WHERE v.sealed_at IS NOT NULL AND e.id=(x.basis->>'entry_id')::uuid
+              AND x.original_amount=s.share_amount AND x.amount_cny=s.share_cny
+            GROUP BY v.id ORDER BY v.version_no
+        """).fetchall()
+        require(summary == [(1, 2500, 0, 1), (2, 2000, 0, 1), (3, 2200, 0, 1),
+                            (4, Decimal("1869.84"), -10, 4)], "invalid versions or sources")
+        require(db.execute("""
+            SELECT count(*) FROM settlement_adjustment a JOIN settlement v ON v.id=a.settlement_id
+            WHERE v.version_no=4 AND v.sealed_at IS NOT NULL AND a.delta_cny=v.adjustment_cny
+        """).fetchone() == (1,), "missing linked adjustment")
+        totals = db.execute("""
+            SELECT currency,sum(principal),sum(income_cny),sum(expense_cny)
+            FROM v_company_cash GROUP BY currency ORDER BY currency
+        """).fetchall()
+        require(totals == [("CNY", 3030, 2530, 500), ("USD", Decimal("0.05"), 0, Decimal("0.38"))],
+                "currency mismatch")
+        require(db.execute("""
+            SELECT count(*) FROM pg_constraint
+            WHERE connamespace='tf'::regnamespace AND NOT convalidated
+        """).fetchone() == (0,), "unvalidated constraints")
+        print(f"{name}: {sum(counts.values())} rows, 4 sealed, 7 sources, 1 adjustment. "
+              "CNY in 2530/out 500, USD 0.05 out = CNY 0.38, V4 1869.84.")
+        return rows, summary, totals
+
+
+def restricted(name):
+    with connect(name, APP) as db:
+        db.execute("SET search_path=tf,pg_catalog")
+        require(db.execute("SELECT current_user,session_user").fetchone() == (APP, APP), "wrong role")
+        for query in (
+            "CREATE TABLE tf.illegal(i int)", "CREATE TABLE public.illegal(i int)",
+            "CREATE TEMP TABLE illegal(i int)", "CREATE SCHEMA illegal", "SET ROLE tf_migrator",
+            "ALTER TABLE tf.document DISABLE TRIGGER ALL", "TRUNCATE tf.audit_event",
+            "UPDATE audit_event SET reason='x'", "DELETE FROM audit_event",
+            "UPDATE settlement SET result_cny=0", "DELETE FROM settlement",
+            "UPDATE settlement_source SET included_cny=0", "DELETE FROM settlement_adjustment",
+            "UPDATE number_counter SET last_value=1", "DELETE FROM tf_release.history",
+            "UPDATE tf_control.target SET environment='production'",
+        ):
+            try:
+                db.execute(query)
+            except psycopg.errors.InsufficientPrivilege:
+                continue
+            raise AssertionError(f"unexpected permission: {query}")
+
+
+def recovery_test(temp):
+    source, target = "tf_ci_backup", "tf_ci_restored"
+    provision(source)
+    run(*MANAGE, "migrate")
+    psql(source, ADMIN, "-f", TESTS / "helpers.sql")
+    psql(source, APP, "-f", TESTS / "settlement.sql")
+    restricted(source)
+    before = snapshot(source)
+    archive = temp / "db.dump"
+    run("pg_dump", "-U", OWNER, "-d", source, "-Fc", "-n", "tf", "-n", "tf_release", "-f", archive)
+    provision(target)
+    run("pg_restore", "-U", OWNER, "-d", target, "--no-owner", "--single-transaction",
+        "--exit-on-error", archive)
+    run(*MANAGE, "verify")
+    restricted(target)
+    require(snapshot(target) == before, "restored business rows differ from backup")
+    print("Restricted DML, amount selection, privileges and isolated restore passed.")
+
+
+def main():
+    require(subprocess.check_output(["initdb", "--version"], text=True).split()[2].startswith("16."),
+            "use PostgreSQL 16 tools")
+    for key in list(os.environ):
+        if key.startswith(("PG", "TF_DB_", "TF_TEST_")):
+            del os.environ[key]
+    with tempfile.TemporaryDirectory(prefix="tf67-", dir="/tmp") as directory:
+        temp = Path(directory)
+        data = temp / "cluster"
+        os.environ.update(PGHOST=directory, PGPORT="5432", TF_DB_HOST=directory, TF_DB_PORT="5432")
+        run("initdb", "-D", data, "-U", ADMIN, "--no-locale", "-E", "UTF8",
+            "--auth-local=trust", "--auth-host=reject", stdout=subprocess.DEVNULL)
+        run("pg_ctl", "-D", data, "-l", temp / "server.log", "-o",
+            f"-c listen_addresses='' -c unix_socket_directories={directory}", "-w", "start")
+        try:
+            with connect("postgres") as db:
+                db.execute("CREATE ROLE tf_migrator LOGIN; CREATE ROLE tf_runtime LOGIN")
+            migration_tests(temp)
+            business_tests()
+            recovery_test(temp)
+        finally:
+            run("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
+
+
+if __name__ == "__main__":
+    main()
