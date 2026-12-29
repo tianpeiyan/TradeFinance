@@ -198,13 +198,22 @@ DECLARE
     s cash_share%ROWTYPE;
     l payment_request_line%ROWTYPE;
     r payment_request%ROWTYPE;
+    predecessor uuid;
 BEGIN
     SELECT * INTO STRICT s FROM cash_share WHERE id=NEW.share_id FOR UPDATE;
     SELECT * INTO STRICT l FROM payment_request_line WHERE id=NEW.line_id FOR UPDATE;
     SELECT * INTO STRICT r FROM payment_request WHERE id=l.request_id FOR UPDATE;
     SELECT * INTO STRICT e FROM cash_entry WHERE id=s.entry_id;
-    IF r.closed_at IS NOT NULL THEN
+    SELECT id INTO predecessor FROM document WHERE kind='payment' AND replaced_by_id=e.id;
+    IF r.closed_at IS NOT NULL AND NOT (current_user='tf_migrator' AND predecessor IS NOT NULL) THEN
         RAISE EXCEPTION '此申请已关闭余款，请核对新申请' USING ERRCODE='23514'; END IF;
+    -- 先补录后匹配的实付没有 request_id。不能撤掉重建的关系，再拿更正款占用另一行。
+    IF predecessor IS NOT NULL AND current_user<>'tf_migrator' AND (
+        EXISTS (SELECT FROM party_account WHERE id=e.account_id AND disabled_at IS NOT NULL)
+        OR EXISTS (SELECT FROM cash_share h JOIN payment_match m ON m.share_id=h.id
+                   JOIN payment_request_line a ON a.id=m.line_id JOIN payment_request p ON p.id=a.request_id
+                   WHERE h.entry_id IN (predecessor,e.id) AND p.closed_at IS NOT NULL)
+    ) THEN RAISE EXCEPTION '历史更正款不能另行匹配' USING ERRCODE='23514'; END IF;
     IF NEW.matched_amount<>s.share_amount THEN
         RAISE EXCEPTION '请先把实付拆成对应份额，再逐份匹配' USING ERRCODE='23514'; END IF;
     IF NEW.reversed_at IS NOT NULL OR s.reversed_at IS NOT NULL OR e.voided_at IS NOT NULL
@@ -283,6 +292,11 @@ BEGIN
         RAISE EXCEPTION '请使用误录作废或撤销分配' USING ERRCODE='23514';
     END IF;
     IF TG_TABLE_NAME <> 'cash_entry' THEN
+        IF TG_TABLE_NAME='payment_match' THEN
+            -- 撤销与关闭也须串行，确保关闭快照记录当时实际占用。
+            PERFORM r.id FROM payment_request r JOIN payment_request_line l ON l.request_id=r.id
+              WHERE l.id=OLD.line_id FOR UPDATE OF r;
+        END IF;
         IF OLD.reversed_at IS NOT NULL OR NEW.reversed_at IS NULL
            OR (to_jsonb(NEW)-ARRAY['reversed_at','reversal_reason','reversed_by'])
            IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['reversed_at','reversal_reason','reversed_by']) THEN
@@ -302,6 +316,10 @@ BEGIN
         IF st<>'posted' OR NEW.voided_at IS NOT NULL THEN
             RAISE EXCEPTION '资金只接受已登记的单据' USING ERRCODE='23514';
         END IF;
+        -- 仅受控函数以所有者身份在原登记退出后逐字段复制交易依据。
+        IF NEW.kind='payment' AND current_user='tf_migrator' AND EXISTS (
+            SELECT FROM document WHERE kind='payment' AND replaced_by_id=NEW.id
+        ) THEN RETURN NEW; END IF;
         IF NEW.account_id IS NOT NULL THEN
             PERFORM id FROM party_account WHERE id=NEW.account_id AND party_id=NEW.party_id
                 AND disabled_at IS NULL FOR SHARE;
@@ -459,3 +477,99 @@ FROM v_receivable_due r LEFT JOIN (
     SELECT receivable_line_id,sum(applied_amount) AS paid FROM receipt_writeoff
     WHERE link_kind='writeoff' AND reversed_at IS NULL GROUP BY receivable_line_id
 ) w ON w.receivable_line_id=r.id;
+
+-- 关闭时的行余额与后来更正后的当前余额是两份不同的事实。
+CREATE FUNCTION record_closure() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
+BEGIN
+    INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,reason,after_state)
+    SELECT NEW.closed_by,gen_random_uuid(),'payment.close','payment_request',NEW.id,NEW.id,NEW.close_reason,
+           jsonb_build_object('closed_at',NEW.closed_at,'lines',
+              jsonb_agg(jsonb_build_object('line_id',line_id,'paid',paid_amount,'closed',closed_amount)
+                        ORDER BY line_id))
+    FROM v_payment_line_balance WHERE request_id=NEW.id;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER payment_closed AFTER UPDATE OF closed_at ON payment_request
+    FOR EACH ROW WHEN (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL) EXECUTE FUNCTION record_closure();
+
+-- 同笔实付更正。只接收原份额/追溯 ID 对应的新原币金额，未指定的沿用原额。
+-- 不接收账户、申请行、业务日、银行身份、收款方或跳过校验的标志。
+CREATE FUNCTION correct_payment(original uuid, corrected amount, actor uuid, reason_text required_text,
+                                shares jsonb, traces jsonb DEFAULT '{}')
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,tf,pg_temp AS $$
+DECLARE
+    old_doc document%ROWTYPE; e cash_entry%ROWTYPE;
+    successor uuid:=gen_random_uuid(); new_share uuid; part record; link record;
+    prior_shares uuid[]; prior_matches uuid[]; prior_links uuid[];
+    portion amount; traced amount; unallocated numeric; remaining numeric:=corrected;
+BEGIN
+    SELECT * INTO old_doc FROM document WHERE id=original AND kind='payment' AND status='posted' FOR UPDATE;
+    IF NOT FOUND OR reason_text IS NULL OR jsonb_typeof(shares) IS DISTINCT FROM 'object'
+       OR jsonb_typeof(traces) IS DISTINCT FROM 'object'
+       OR NOT EXISTS (SELECT FROM app_user WHERE id=actor AND disabled_at IS NULL) THEN
+        RAISE EXCEPTION '须指定有效原付款、经办人、更正原因和金额依据' USING ERRCODE='23514'; END IF;
+    SELECT * INTO STRICT e FROM cash_entry WHERE id=original FOR UPDATE;
+    IF corrected IS NULL OR corrected<=0 OR corrected>e.principal THEN
+        RAISE EXCEPTION '同笔更正不能增加已付额度或清零' USING ERRCODE='23514'; END IF;
+    -- 锁定后只记住本次有效关系。更早撤销的匹配和追溯绝不能复活。
+    PERFORM id FROM cash_share WHERE entry_id=original AND reversed_at IS NULL ORDER BY id FOR UPDATE;
+    SELECT array_agg(id),e.principal-coalesce(sum(share_amount),0) INTO prior_shares,unallocated
+      FROM cash_share WHERE entry_id=original AND reversed_at IS NULL;
+    WITH revoked AS (
+        UPDATE receipt_writeoff SET reversed_by=actor,reversed_at=now(),reversal_reason=reason_text
+        WHERE share_id=ANY(prior_shares) AND reversed_at IS NULL RETURNING id
+    ) SELECT array_agg(id) INTO prior_links FROM revoked;
+    WITH revoked AS (
+        UPDATE payment_match SET reversed_by=actor,reversed_at=now(),reversal_reason=reason_text
+        WHERE share_id=ANY(prior_shares) AND reversed_at IS NULL RETURNING id
+    ) SELECT array_agg(id) INTO prior_matches FROM revoked;
+    UPDATE cash_share SET reversed_by=actor,reversed_at=now(),reversal_reason=reason_text
+        WHERE id=ANY(prior_shares);
+    UPDATE document SET status='void',voided_by=actor,voided_at=now(),void_reason=reason_text,
+        replaced_by_id=successor WHERE id=original;
+    INSERT INTO document(id,kind,number,biz_date,status,created_by)
+        VALUES(successor,'payment',next_doc_number('payment'),old_doc.biz_date,'posted',actor);
+    INSERT INTO cash_entry(id,kind,currency,rate,principal,fee,party_id,party_name,
+        claimed_by,claimed_at,claim_reason,request_id,payment_method,account_id,account_snapshot,
+        notes,entry_reason,company_account,bank_reference,bank_occurrence,distinct_from_id,distinct_reason)
+    VALUES(successor,'payment',e.currency,e.rate,corrected,e.fee,e.party_id,e.party_name,
+        e.claimed_by,e.claimed_at,e.claim_reason,e.request_id,e.payment_method,e.account_id,e.account_snapshot,
+        e.notes,e.entry_reason,e.company_account,e.bank_reference,e.bank_occurrence,e.distinct_from_id,e.distinct_reason);
+    FOR part IN SELECT s.*,m.line_id FROM cash_share s LEFT JOIN payment_match m
+        ON m.share_id=s.id AND m.id=ANY(prior_matches)
+        WHERE s.id=ANY(prior_shares) ORDER BY lower(s.cent_ranges),s.id LOOP
+        portion:=coalesce((shares->>part.id::text)::amount,part.share_amount);
+        shares:=shares-part.id::text;
+        IF portion>part.share_amount THEN
+            RAISE EXCEPTION '不得扩大原份额或申请行已匹配额' USING ERRCODE='23514'; END IF;
+        remaining:=remaining-portion;
+        new_share:=NULL;
+        IF portion>0 THEN
+            INSERT INTO cash_share(entry_id,nature,sale_id,purchase_id,share_amount,created_by,reason)
+                VALUES(successor,part.nature,part.sale_id,part.purchase_id,portion,actor,reason_text)
+                RETURNING id INTO new_share;
+            IF part.line_id IS NOT NULL THEN
+                INSERT INTO payment_match(share_id,line_id,matched_amount,created_by,reason)
+                    VALUES(new_share,part.line_id,portion,actor,reason_text);
+            END IF;
+        END IF;
+        FOR link IN SELECT * FROM receipt_writeoff WHERE share_id=part.id AND id=ANY(prior_links)
+                    ORDER BY lower(cent_ranges),id LOOP
+            traced:=coalesce((traces->>link.id::text)::amount,link.applied_amount);
+            traces:=traces-link.id::text;
+            IF traced>link.applied_amount OR traced>portion THEN
+                RAISE EXCEPTION '请核对原付款追溯金额' USING ERRCODE='23514'; END IF;
+            IF traced>0 THEN
+                INSERT INTO receipt_writeoff(share_id,receivable_line_id,link_kind,applied_amount,created_by,reason)
+                    VALUES(new_share,link.receivable_line_id,'trace',traced,actor,reason_text);
+            END IF;
+        END LOOP;
+    END LOOP;
+    IF shares<>'{}' OR traces<>'{}' OR remaining NOT BETWEEN 0 AND unallocated THEN
+        RAISE EXCEPTION '更正存在非原单关系或未分配额扩大' USING ERRCODE='23514'; END IF;
+    INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,reason,before_state,after_state)
+    VALUES(actor,gen_random_uuid(),'payment.correct','cash_entry',original,original,reason_text,
+           jsonb_build_object('entry_id',original,'principal',e.principal,'revision',old_doc.revision),
+           jsonb_build_object('entry_id',successor,'principal',corrected));
+    RETURN successor;
+END $$;

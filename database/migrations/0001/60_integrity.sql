@@ -58,6 +58,8 @@ BEGIN
       RAISE EXCEPTION '请通过审批事件变更状态' USING ERRCODE='23514'; END IF;
   END IF;
   -- 先退出旧登记，再在同一事务插入新流水。后继不能指向已存在的其他交易。
+  IF NEW.kind='payment' AND NEW.replaced_by_id IS NOT NULL AND current_user<>'tf_migrator' THEN
+    RAISE EXCEPTION '付款更正须通过同笔更正操作' USING ERRCODE='23514'; END IF;
   IF NEW.replaced_by_id IS NOT NULL AND EXISTS (SELECT FROM document WHERE id=NEW.replaced_by_id) THEN
     RAISE EXCEPTION '更正须新建同类替代流水' USING ERRCODE='23514'; END IF;
   IF NEW.status='void' AND (
@@ -188,3 +190,26 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA tf FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA tf FROM PUBLIC;
+
+-- 运行角色只有业务 DML。行锁所需的 UPDATE 限于可编辑列，取号不开放计数表写入。
+GRANT USAGE ON SCHEMA tf TO tf_runtime;
+GRANT SELECT ON ALL TABLES IN SCHEMA tf TO tf_runtime;
+GRANT EXECUTE ON FUNCTION deposit_due(numeric,text,numeric), next_doc_number(text,uuid),
+  cash_bank_key(text,boolean), cash_take(int8multirange,numeric), cash_value(int8multirange,numeric),
+  correct_payment(uuid,amount,uuid,required_text,jsonb,jsonb) TO tf_runtime;
+GRANT INSERT ON app_user,app_role,user_role,role_permission,party,supply_category,supplier_category,
+  party_account,document,document_grant,party_grant,approval_event,request_dedup,audit_event,sales_order,
+  sales_item,margin_estimate,purchase_contract,payment_request,payment_request_line,shipment,shipment_line,
+  receivable,receivable_line,receivable_source,receivable_adjustment,cash_entry,cash_share,payment_match,
+  receipt_writeoff,settlement,settlement_source,settlement_adjustment,attachment,attachment_link TO tf_runtime;
+GRANT UPDATE ON party,document,sales_order,sales_item,purchase_contract,payment_request,payment_request_line,
+  shipment,shipment_line,receivable,receivable_line,receivable_source,receivable_adjustment TO tf_runtime;
+GRANT UPDATE(disabled_at,is_default) ON party_account TO tf_runtime;
+GRANT UPDATE(completed_at,result_ref) ON request_dedup TO tf_runtime;
+GRANT UPDATE(party_id,claimed_by,claimed_at,claim_reason,unknown_reason,voided_at) ON cash_entry TO tf_runtime;
+GRANT UPDATE(reversed_at,reversed_by,reversal_reason) ON cash_share,payment_match,receipt_writeoff TO tf_runtime;
+GRANT UPDATE(sealed_at) ON settlement TO tf_runtime;
+GRANT UPDATE(state) ON attachment TO tf_runtime;
+GRANT UPDATE(removed_at,removed_by,removal_reason) ON attachment_link TO tf_runtime;
+GRANT DELETE ON sales_item,payment_request_line,shipment_line,receivable_line,receivable_source,
+  receivable_adjustment TO tf_runtime;

@@ -22,8 +22,8 @@ BEGIN
       (a,customer,'出运客户','USD',7.5,100.01,actor),
       (b,customer,'出运客户','USD',7.5,200,actor);
     INSERT INTO sales_item(id,sale_id,sort_no,name,quantity,line_amount) VALUES (item,a,1,'货品',2,100.01);
-    PERFORM pg_temp.approve_doc(a,actor);
-    PERFORM pg_temp.approve_doc(b,actor);
+    PERFORM tf_test.approve_doc(a,actor);
+    PERFORM tf_test.approve_doc(b,actor);
 
     -- A 按数量分两批，最后一件取剩余货值。B 在同两批中按金额出运。
     INSERT INTO document(id,kind,number,biz_date,status,created_by) VALUES

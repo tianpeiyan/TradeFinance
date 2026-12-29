@@ -1,12 +1,12 @@
 # 项目进度
 
-**2026-12-29 · 正式版已完成 F0 设计复核，F1 待开发。** 当前可运行的应用是单机试用版。正式版面向一家公司多人协作，先做数据库，再逐步接入真实业务。
+**2026-12-29 · 正式版已完成 F0 设计复核，F1 数据库基础进入验收。** 当前可运行的应用是单机试用版。正式版面向一家公司多人协作，先做数据库，再逐步接入真实业务。
 
 | 阶段 | 当前依据与交付边界 |
 | --- | --- |
 | 单机试用 | [已合并业务流程](https://github.com/tianpeiyan/TradeFinance/pull/64)用于核对现有行为。Windows 便携包已交付，见 [PR #65](https://github.com/tianpeiyan/TradeFinance/pull/65) 和[现场记录 #50](https://github.com/tianpeiyan/TradeFinance/issues/50)。交付和现场验收分开看 |
 | F0 数据库设计 | [PostgreSQL 16 设计](database/v1/README.md)已在隔离库验证。建表与回归脚本是设计依据，尚无正式后端和生产部署 |
-| F1 数据库基础 | [Issue #67](https://github.com/tianpeiyan/TradeFinance/issues/67) 规定版本化建库与升级、受限账号、隔离验收、备份恢复和发布检查。本阶段不改业务界面、不接生产库 |
+| F1 数据库基础 | [Issue #67](https://github.com/tianpeiyan/TradeFinance/issues/67) 的[版本化迁移、受限账号、隔离验收和恢复操作](database/v1/README.md#operations)供评审核验。本阶段不改业务界面、不接生产库 |
 | 后续计划 | F2 登录、权限、往来档案和附件。F3 销售、采购及付款。F4 出运、结汇及收款。F5 结算、看板与上线验收。各阶段另行确认范围 |
 
 功能合并后更新本页。每次只处理明确交办的 Issue，在独立分支实现，提交 PR 并附实际验证结果，由项目评审者审核合并。

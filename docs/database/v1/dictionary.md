@@ -2,7 +2,7 @@
 
 [返回设计总览](README.md) · PostgreSQL 16 · `tf` · 36 张表，10 个视图
 
-按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以建表脚本为准。
+按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/0001/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 36 张表。
 
 | 模块 | 对象 |
 | --- | --- |
@@ -383,6 +383,8 @@
 
 ## payment_request
 
+关闭时的各行已付及关闭金额保存在 `payment.close` 审计。更正后以 `v_payment_line_balance` 读取当前已付、待付与关闭金额，原关闭时间和依据不变。
+
 **付款申请及收款信息快照**
 
 | 字段 | 业务含义 | 类型 | 空值要求 | 默认或生成规则 |
@@ -608,7 +610,7 @@
 | `request_id` | 按申请登记实付的发起来源。后补关联只写 payment_match | `uuid` | 可空 | — |
 | `payment_method` | 实际或约定支付方式 | `text` | 可空 | — |
 | `account_id` | 对方收款账户 | `uuid` | 可空 | — |
-| `account_snapshot` | 收款信息快照 | `jsonb` | 可空 | — |
+| `account_snapshot` | 脱敏收款信息与账户版本引用 | `jsonb` | 可空 | — |
 | `notes` | 预收项目线索、付款及退税说明，认领和分配不改原文 | `text` | 可空 | — |
 | `entry_reason` | 补录依据 | `text` | 可空 | — |
 | `company_account` | 本方账户标识 | `text` | 可空 | — |
@@ -658,6 +660,8 @@
 - `UNIQUE (id, entry_id)`
 
 ## payment_match
+
+停用或关闭后的同笔更正从原有效匹配重建，不可挪用其他行。原付款以 `document.replaced_by_id` 指向后继，`payment.correct` 审计记录前后 ID 和本金。
 
 **已付份额与付款申请明细的匹配**　一份有效份额对应一条申请明细。一次付款可拆成多份，一条明细可分次付
 
@@ -731,17 +735,20 @@
 
 ## settlement_source
 
-**结算包含和排除的资金明细**
+**本版每份资金的选择**　每个有效订单份额保留一行。原币及人民币排除金额分别用份额全额减纳入额。触发器保留当时的资金 ID、汇率及有效核销或追溯 ID。
 
 | 字段 | 业务含义 | 类型 | 空值要求 | 默认或生成规则 |
 | --- | --- | --- | --- | --- |
 | `settlement_id` | 结算版本 | `uuid` | 必填 | — |
 | `share_id` | 资金份额 | `uuid` | 必填 | — |
-| `included` | 是否纳入 | `boolean` | 必填 | — |
 | `nature` | 收付性质 | `text` | 必填 | — |
 | `currency` | 原币币种 | `currency_code` | 必填 | — |
-| `original_amount` | 原币金额 | `amount` | 必填 | — |
-| `amount_cny` | 折合人民币 | `amount` | 必填 | — |
+| `original_amount` | 份额原币全额 | `amount` | 必填 | — |
+| `amount_cny` | 份额人民币全额 | `amount` | 必填 | — |
+| `included_amount` | 本版纳入原币金额，允许零，须覆盖有效核销或追溯，退税全额 | `amount` | 必填 | — |
+| `included_cny` | 纳入分位按原汇率折合的人民币 | `amount` | 必填 | 触发器计算 |
+| `included_ranges` | 本版选中的原流水分位区间 | `int8multirange` | 必填 | 触发器计算 |
+| `selection_reason` | 本版对该份额的选择依据 | `required_text` | 必填 | — |
 | `basis` | 此份额在保存时的单号、业务日、对方、汇率、分配与核销依据、凭证版本引用 | `jsonb` | 必填 | — |
 
 - `FOREIGN KEY (settlement_id) REFERENCES settlement(id)`

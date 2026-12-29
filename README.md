@@ -8,6 +8,10 @@
 2. 读[业务需求](docs/requirements.md)和[金额口径](docs/business-model.md)。例如先付采购款 1,000 元，后来关联销售订单。订单已付增加 1,000 元，公司支出保持不变。
 3. 核对现有行为可从[回归用例](docs/demo-acceptance.md)找到场景，再查[业务源码](src/)。正式版从[数据库设计总览](docs/database/v1/README.md)进入，按需查具体表和测试。实施范围和验收条件看对应 Issue。
 
+## 正式版数据库
+
+[安装、检查和恢复](docs/database/v1/README.md#operations) · [独立 PostgreSQL 16 验收](docs/database/v1/README.md#verification) · [迁移入口](database/manage.py)。F1 只交付数据库基础。下方单机命令仍使用本地试用数据。
+
 ## 单机试用版
 
 [运行和备份指引](docs/delivery-31/guide.md) · [业务词典](docs/delivery-37/business-language.md) · [页面取舍](docs/product-design.md) · [界面验收](docs/delivery-37/acceptance.md) · [验收契约](docs/delivery-31/contract.md)

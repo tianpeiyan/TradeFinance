@@ -32,7 +32,7 @@ BEGIN
  (so,'sale','PAY-A',current_date,'draft',u),(po,'purchase',next_doc_number('purchase'),current_date,'draft',u);
  INSERT INTO sales_order(id,customer_id,customer_name,currency,rate,contract_amount,owner_id)
  VALUES(so,buyer,'客户','CNY',1,5000,u);
- PERFORM pg_temp.approve_doc(so,u);
+ PERFORM tf_test.approve_doc(so,u);
  IF next_doc_number('purchase',so)<>'CG-PAY-A-01' OR next_doc_number('payment_request',so)<>'FK-PAY-A-01'
    THEN RAISE EXCEPTION '订单取号不符'; END IF;
  INSERT INTO margin_estimate(sale_id,version_no,sale_revision,revenue_cny,purchase_cny,direct_cost_cny,assumption,created_by)
@@ -43,13 +43,13 @@ BEGIN
  INSERT INTO purchase_contract(id,supplier_id,supplier_name,currency,rate,contract_amount)
  VALUES(po,vendor,'工厂','CNY',1,3000);
  BEGIN
-   PERFORM pg_temp.approve_doc(po,u);
+   PERFORM tf_test.approve_doc(po,u);
    RAISE EXCEPTION '无合同附件却通过审批';
  EXCEPTION WHEN check_violation THEN NULL; END;
  INSERT INTO attachment(id,storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
  VALUES(att,att::text,'contract.pdf','application/pdf',100,repeat('a',64),u,'ready');
  INSERT INTO attachment_link(attachment_id,document_id,purpose,created_by) VALUES(att,po,'contract',u);
- PERFORM pg_temp.approve_doc(po,u);
+ PERFORM tf_test.approve_doc(po,u);
  INSERT INTO document(id,kind,number,biz_date,status,created_by)
  VALUES(req,'payment_request',next_doc_number('payment_request'),current_date,'draft',u);
  INSERT INTO payment_request(id,payee_id,payee_name,account_id,account_snapshot,currency,rate,requested_amount)
@@ -61,7 +61,7 @@ BEGIN
    SET CONSTRAINTS ALL IMMEDIATE;
    RAISE EXCEPTION '申请与明细金额不一致';
  EXCEPTION WHEN check_violation THEN NULL; END;
- PERFORM pg_temp.approve_doc(req,u);
+ PERFORM tf_test.approve_doc(req,u);
  SET CONSTRAINTS ALL IMMEDIATE;
  IF (SELECT paid_amount FROM v_payment_line_balance WHERE line_id=item) IS DISTINCT FROM 0
     OR EXISTS(SELECT FROM v_company_cash) THEN RAISE EXCEPTION '审批即支出'; END IF;
@@ -99,7 +99,7 @@ BEGIN
  BEGIN
    UPDATE attachment SET storage_key='replaced' WHERE id=att;
    RAISE EXCEPTION '允许覆盖原凭证';
- EXCEPTION WHEN check_violation THEN NULL; END;
+ EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL; END;
  UPDATE party_account SET is_default=false,disabled_at=now() WHERE id=acct;
  IF (SELECT account_snapshot FROM payment_request WHERE id=req) IS DISTINCT FROM snap
     THEN RAISE EXCEPTION '停用账户改变历史'; END IF;
@@ -108,8 +108,8 @@ BEGIN
  VALUES(js,'settlement',next_doc_number('settlement'),current_date,'posted',u);
  INSERT INTO settlement(id,sale_id,version_no,finance_revision,scope,snapshot,result_cny,adjustment_cny)
  SELECT js,so,1,finance_revision,'full','{"version":1}',-3010,-10 FROM sales_order WHERE id=so;
- INSERT INTO settlement_source(settlement_id,share_id,included,nature,currency,original_amount,amount_cny,basis)
- SELECT js,share_id,true,nature,currency,share_amount,share_cny,jsonb_build_object('entry',entry_id)
+ INSERT INTO settlement_source(settlement_id,share_id,included_amount,selection_reason,nature,currency,original_amount,amount_cny,basis)
+ SELECT js,share_id,share_amount,'全单',nature,currency,share_amount,share_cny,jsonb_build_object('entry',entry_id)
  FROM v_order_cash WHERE sale_id=so;
  INSERT INTO settlement_adjustment(settlement_id,reason,delta_cny) VALUES(js,'核算调整',-10);
  UPDATE settlement SET sealed_at=now() WHERE id=js;
@@ -117,7 +117,7 @@ BEGIN
  BEGIN
    UPDATE settlement SET result_cny=0 WHERE id=js;
    RAISE EXCEPTION '历史结算被直接覆盖';
- EXCEPTION WHEN check_violation THEN NULL; END;
+ EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL; END;
  BEGIN
    UPDATE sales_order SET contract_amount=5100 WHERE id=so;
    RAISE EXCEPTION '合同可绕过审批直接覆盖';

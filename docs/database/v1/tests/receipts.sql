@@ -50,7 +50,7 @@ BEGIN
         VALUES (sales[i],'sale',sales[i]::text,current_date,'draft',actor);
         INSERT INTO sales_order(id,customer_id,customer_name,currency,rate,contract_amount,owner_id)
         VALUES (sales[i],buyer,'收款客户','USD',7.5,100.01,actor);
-        PERFORM pg_temp.approve_doc(sales[i],actor);
+        PERFORM tf_test.approve_doc(sales[i],actor);
         ar := gen_random_uuid();
         INSERT INTO document(id,kind,number,biz_date,status,created_by)
         VALUES (ar,'receivable',ar::text,current_date,'draft',actor);

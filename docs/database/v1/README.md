@@ -1,8 +1,8 @@
 # TradeFinance 正式版数据库设计 v1
 
-**F0 复核版 · 2026-12-29 · 单公司、多人协作 · PostgreSQL 16**
+**F1 数据库基础 · 2026-12-29 · 单公司、多人协作 · PostgreSQL 16**
 
-这份设计覆盖从销售、采购、出运、结汇到收付款、出口结算的业务。7 个 SQL 脚本已在独立空库执行，建立 36 张业务和支撑表、10 个查询视图。脚本供开发、评审与验收使用。正式环境通过后续版本化迁移发布。
+这份设计覆盖从销售、采购、出运、结汇到收付款、出口结算的业务。[版本 0001](../../../database/migrations/0001/) 是七份 SQL 的唯一执行来源，建立 36 张业务和支撑表、10 个视图。正式版从空账启用。见[安装、升级与回退](#operations)及[隔离验收](#verification)。
 
 [字段字典](dictionary.md) · [出运与结汇](30_shipping.md) · [资金与核销](40_cash.md) · [设计审查与取舍](review.md) · [现行业务口径](../../business-model.md)
 
@@ -57,20 +57,20 @@ flowchart TD
 
 | 顺序 | 解决的问题 | 主要对象 |
 | --- | --- | --- |
-| [10_core.sql](10_core.sql) | 谁能办、单据属于谁、发生过什么 | 真实人员与角色、档案及账户、单据、授权、审批、请求去重、审计 |
-| [20_trade.sql](20_trade.sql) | 预计收入、采购与支出申请 | 销售及商品、预计毛利、采购、申请与明细、取号、最近使用 |
-| [30_shipping.sql](30_shipping.sql) | 出了多少、确认应收多少 | 出运及行、结汇及订单行、来源版本、应收调整 |
-| [40_cash.sql](40_cash.sql) | 实际发生多少、钱归谁 | 流水、份额、实付匹配、核销与追溯、余额和公司收支视图 |
-| [50_settlement.sql](50_settlement.sql) | 当时按什么范围结算 | 结算版本、来源、调整、私有文件及其引用、订单汇总 |
-| [55_changes.sql](55_changes.sql) | 什么时候要重新核对 | 已提交合同保护、受控更正、财务版本更新 |
-| [60_integrity.sql](60_integrity.sql) | 跨模块约束 | 单据完整性、审批状态、作废限制、外键索引和默认权限收紧 |
+| [10_core.sql](../../../database/migrations/0001/10_core.sql) | 谁能办、单据属于谁、发生过什么 | 真实人员与角色、档案及账户、单据、授权、审批、请求去重、审计 |
+| [20_trade.sql](../../../database/migrations/0001/20_trade.sql) | 预计收入、采购与支出申请 | 销售及商品、预计毛利、采购、申请与明细、取号、最近使用 |
+| [30_shipping.sql](../../../database/migrations/0001/30_shipping.sql) | 出了多少、确认应收多少 | 出运及行、结汇及订单行、来源版本、应收调整 |
+| [40_cash.sql](../../../database/migrations/0001/40_cash.sql) | 实际发生多少、钱归谁 | 流水、份额、实付匹配、核销与追溯、余额和公司收支视图 |
+| [50_settlement.sql](../../../database/migrations/0001/50_settlement.sql) | 当时按什么范围结算 | 结算版本、来源、调整、私有文件及其引用、订单汇总 |
+| [55_changes.sql](../../../database/migrations/0001/55_changes.sql) | 什么时候要重新核对 | 已提交合同保护、受控更正、财务版本更新 |
+| [60_integrity.sql](../../../database/migrations/0001/60_integrity.sql) | 跨模块约束 | 单据完整性、审批状态、作废限制、外键索引和运行权限 |
 
 所有单据用 `document.id` 关联同一身份的业务表。客户、订单、申请、银行流水和文件均不以名称或可改的业务编号作为关联键。合同、申请、实收付和结算金额各有独立口径。工作台和看板使用查询结果，避免另存多套可编辑总额。
 
 - **审批**　销售、采购、付款申请按草稿、提交、批准或驳回流转，待审可撤回，重提新增轮次。提交与审批校验版本。采购提交须有有效合同附件，已知销售未获批时提前采购需留依据。付款进度由申请行的已匹配金额计算。遇到原账户停用，允许经授权关闭整张申请余款，剩余部分重新提交。已付、待付和已关闭分别列示。
 - **出运和应收**　同一销售按整份合同确认，或按选定出运行分批确认。二者互斥。出运合并及结汇合并要求同客户、同币种。按订单行确认调整。收款核销受可分配额和未核销额双重限制。
 - **精度**　原币本金、手续费和人民币金额精确到分，超过两位小数拒绝写入。数量与正汇率至多六位小数。人民币汇率为 1。每笔资金按原汇率保存，拆分按分位区间计算尾差，撤销一份不改其他份额。
-- **核算**　本单收支差额＝有效实收＋实际退税－已付货款－已付直接费用。间接费用、手续费及未归单资金只在公司层。待批订单的提前采购实付仍展示，合同生效额为零，获批后才能封存结算。部分结算记录纳入和排除的份额，已核销收款、已追溯付款和实退强制纳入。独立调整只影响本版。历史结算的金额、凭证、对方、核算范围和当时待办均以封存快照为准。
+- **核算**　本单收支差额＝有效实收＋实际退税－已付货款－已付直接费用。间接费用、手续费及未归单资金只在公司层。提前采购须有审批依据。销售未批时可展示提前采购实付，合同生效额为零。销售获批后才允许直接归单、正式出运、确认应收和封存。部分结算按原币金额选择到分，已核销收款、已追溯付款和实际退税强制纳入，见[分位与更正](40_cash.md)。独立调整只影响本版。历史结算的金额、凭证、对方、核算范围和当时待办均以封存快照为准。
 - **本版边界**　按一家公司一个账套设计。每份采购和每笔退税最多对应一张销售订单。付款申请可以跨订单。跨币核销、多公司共库、一份采购跨多单、报关模板等留待实际业务验证。估算口径是管理试算，正式使用前由业务负责人核定。
 
 ## 4. 服务端必须实现的写入约定
@@ -83,38 +83,99 @@ flowchart TD
 4. **版本及快照。** 编辑明细时同步推进父单 revision。份额、认领、匹配、核销、补绑、已确认应收调整等由数据库推进订单 finance_revision。单号、附件、审批、出运或结汇待办等改变提取内容时，服务须补齐其余受影响订单的版本更新。保存时锁定销售，按预览版本复查，写全来源、调整及当时可读快照，再封存。只允许连续追加新版。快照按版本定义字段和脱敏白名单，服务需校验完整性。
 5. **文件与账户。** 使用受控存储，附件待检查、可用、隔离或失效。上传校验类型、内容、大小和摘要，业务关联只允许可用文件。解除关联保留原因，历史证据继续可查。文件未绑定或事务失败时回收孤立对象。对方账号由服务加密，密钥独立保管。本方账户字段使用稳定内部标识。日志、普通快照和审计中不写明文账号、文件内容或密钥。
 
-## 5. 正式启用
+<a id="operations"></a>
+## 5. 安装、检查与回退
 
-[业务需求](../../requirements.md)规定登录、权限与数据范围。[项目进度](../../roadmap.md)列出分阶段的交付边界。正式库空账启用，连接失败时明确报错，禁止回退到试用账。部署前验证数据库与私有文件能联合恢复。
+[迁移入口](../../../database/manage.py)沿用验收已用的 Python 和 psycopg 3，直接发送 PostgreSQL SQL，保留函数体、延迟触发器和多语句事务。迁移文件只放在 [database/migrations](../../../database/migrations/)。版本目录按顺序追加。每版 SHA-256 依次包含各文件名、零字节、原始文件内容、零字节，顺序和摘要固定在 `VERSIONS`。发布过的版本不得修改。升级只追加新目录、清单项及对应验收，表或视图变化同步更新结构检查。
 
-## 6. 如何复验
-
-仅在独立、空白、可销毁的 PostgreSQL 16 数据库操作，库名以 `tf_ci_` 开头。使用 UTF-8、psql、Python 3.9+ 与 psycopg 3.2。将 `TF_TEST_DSN` 指向该验收库。从本目录执行以下命令。
+正式数据库发布物只取 `database/`，不得携带试用应用、测试、备份或虚拟环境。使用 PostgreSQL 16 UTF8 和 Python 3.9+。以下为 Bash 命令，示例使用隔离预发布库。设置 `PGHOST`、`PGPORT`、`PGPASSFILE`、`DBA`，分别指定单一服务器或私有套接字目录、端口、仓库外权限 0600 的凭据文件及建库管理员。远程连接使用可验证的服务器名称、可信根证书和 `PGSSLMODE=verify-full`。按步骤分开执行，运行环境只提供运行角色凭据。
 
 ```bash
 set -eu
-: "${TF_TEST_DSN:?请指定一次性验收库}"
-case "$(psql -X "$TF_TEST_DSN" -Atc 'select current_database()')" in
-  tf_ci_*) ;;
-  *) echo '请使用 tf_ci_ 前缀的空库' >&2; exit 1 ;;
+umask 077
+: "${PGHOST:?}" "${PGPORT:?}" "${PGPASSFILE:?}" "${DBA:?}"
+unset PGHOSTADDR PGSERVICE
+export PGHOST PGPORT PGPASSFILE
+case "$PGHOST" in
+  /*) export PGSSLMODE=disable ;;  # 仅本机私有 Unix 套接字
+  *)  export PGSSLMODE=verify-full ;;
 esac
-psql -X "$TF_TEST_DSN" -v ON_ERROR_STOP=1 --single-transaction \
-  -f 10_core.sql -f 20_trade.sql -f 30_shipping.sql -f 40_cash.sql \
-  -f 50_settlement.sql -f 55_changes.sql -f 60_integrity.sql
-psql -X "$TF_TEST_DSN" -v ON_ERROR_STOP=1 -f tests/helpers.sql \
-  -f tests/shipping.sql -f tests/receipts.sql -f tests/payments.sql -f tests/review.sql
-python3 tests/concurrency.py
+export TF_DB_HOST="$PGHOST" TF_DB_PORT="$PGPORT" TF_DB_ENV=staging TF_DB_NAME=tf_stage_finance
+python3 -m venv "$HOME/.venvs/tf-db"
+. "$HOME/.venvs/tf-db/bin/activate"
+python -m pip install -r database/requirements.txt
+python database/manage.py release
+
+# 集群管理员首次创建两个独立角色，交互设置密码，之后按环境分开保管。
+createuser -U "$DBA" -P --no-superuser --no-createdb --no-createrole tf_migrator
+createuser -U "$DBA" -P --no-superuser --no-createdb --no-createrole tf_runtime
+
+# 新库由独立管理员持有。每库只执行一次，恢复目标也做这一步。
+provision_db() {
+  createdb -U "$DBA" -T template0 -E UTF8 "$1"
+  psql -X -U "$DBA" -d "$1" -v environment="$TF_DB_ENV" -f database/provision.sql
+}
+provision_db "$TF_DB_NAME"
+
+# 空库安装和后续升级同一命令。应用启动前用运行账号检查。
+python database/manage.py migrate
+python database/manage.py check
 ```
 
-四组业务测试各自回滚。[并发测试](tests/concurrency.py) 要求空业务库，最后运行，会提交隔离验收数据。完成后由测试环境整体回收该库。建表脚本没有初始化业务记录。
+- `tf_control.target` 由建库管理员写入，环境与库名成对校验。生产、预发布、验收分别为 `production / tf_prod_*`、`staging / tf_stage_*`、`ci / tf_ci_*`，后缀用小写字母、数字及下划线。连接配置缺失、环境不符、版本或摘要不符、运行权限过宽、正式目录混入额外文件时拒绝继续。启动入口 `check` 额外拒绝验收库。`verify` 只读核查，可用于隔离验收，不作为正式启动入口。
+- `tf_migrator` 取得事务级互斥锁后复查历史，顺序执行缺少的版本，连同 `tf_release.history` 一次提交。锁等待上限 30 秒。重复执行应为 `applied=0`。两张运维表不计入 `tf` 的 36 张表和 10 个视图。初始化后没有用户或业务记录。
+- `tf_runtime` 无建库、建表、临时表、清表和改历史的权限。计数器和同笔更正只开放固定搜索路径的受控函数。触发器按调用角色校验原行、金额、封存与引用。权限分层不代替服务的身份验证、授权和幂等。示例 JSON 只证明数据库约束，正式快照必须由服务按版本白名单生成，普通快照、日志与审计不保存完整账号。
 
-| 验证内容 | PostgreSQL 16.16 实测 |
+### 备份、恢复与失败处理
+
+升级前先停止业务写入并等在途事务结束。用迁移角色备份业务与版本，备份目录须在仓库外，限制访问并按运维要求加密保管。恢复使用与备份版本一致的发布物和同名角色。环境标记由目标管理员重新建立，禁止从源库覆盖。以下命令沿用上面的环境和函数，`BACKUP_DIR` 指向受保护的目录。核查只输出数量与汇总。
+
+```bash
+: "${BACKUP_DIR:?}"
+work=$(mktemp -d "$BACKUP_DIR/tf.XXXXXXXX")
+check_totals() {
+  psql -X -v ON_ERROR_STOP=1 -At -U tf_runtime -d "$1" <<'SQL'
+SELECT format('SELECT %L, count(*) FROM tf.%I',tablename,tablename)
+  FROM pg_tables WHERE schemaname='tf' ORDER BY tablename \gexec
+SELECT kind,currency,sum(principal),sum(income_cny),sum(expense_cny)
+  FROM tf.v_company_cash GROUP BY kind,currency ORDER BY kind,currency;
+SELECT version_no,count(*),sum(result_cny),sum(adjustment_cny)
+  FROM tf.settlement WHERE sealed_at IS NOT NULL GROUP BY version_no ORDER BY version_no;
+SELECT x.currency,count(*),sum(x.original_amount),sum(x.amount_cny),sum(x.included_amount),sum(x.included_cny)
+  FROM tf.settlement_source x JOIN tf.settlement v ON v.id=x.settlement_id
+  JOIN tf.cash_share h ON h.id=x.share_id JOIN tf.cash_entry e ON e.id=h.entry_id
+  WHERE v.sealed_at IS NOT NULL GROUP BY x.currency ORDER BY x.currency;
+SQL
+}
+check_totals "$TF_DB_NAME" > "$work/before"
+pg_dump -U tf_migrator -d "$TF_DB_NAME" -Fc -n tf -n tf_release -f "$work/db.dump"
+
+# 另建空库，不在原库清表或覆盖。恢复前不对目标库执行 migrate。
+target=tf_stage_recovery
+provision_db "$target"
+pg_restore -U tf_migrator -d "$target" --no-owner --exit-on-error --single-transaction "$work/db.dump"
+TF_DB_NAME="$target" python database/manage.py check
+check_totals "$target" > "$work/after"
+diff -u "$work/before" "$work/after"
+```
+
+迁移、备份、权限或启动核查失败时保持停写。事务中断后先用旧发布物核查旧库，断连导致结果未知时先查 `tf_release.history`。确认未提交再修正失败原因重跑。禁止通过删版本、改摘要或加载试用数据绕过检查。迁移已提交但验收失败时，保留原库，用上述命令恢复升级前备份，核对实际业务行、金额、封存、权限和版本。确认停写期间无新增业务并经负责人批准后，使用旧发布物和恢复库配置重新运行 `check`，通过后再恢复写入。若已有新增写入，先保全两边数据、逐笔对账并单独制定恢复方案。当前只验数据库，私有文件、密钥和数据库的联合恢复随附件模块验收。
+
+<a id="verification"></a>
+## 6. 隔离复验
+
+在仓库根目录使用非 root 账号，准备上述 Python 依赖，将 PostgreSQL 16 的 `bin` 放在 PATH 最前。本地与独立 CI 使用同一入口。GitHub Actions 自动触发需按[验收变更与审核](../../delivery-31/contract.md)单独预审，当前通过以下命令执行。
+
+```bash
+python -u docs/database/v1/tests/accept.py
+```
+
+[验收入口](tests/accept.py)清除外部连接配置，启动仅监听私有临时套接字的集群。结束后停止并回收集群和备份。建库账号只做准备、故障注入与核查，业务使用独立的受限连接。禁止对现有库单独加载测试脚本。
+
+| 检查 | 实际断言 |
 | --- | --- |
-| [出运与结汇](tests/shipping.sql) | 数量与金额分批、超运拦截、整单互斥、已确认来源保护、分订单调整通过 |
-| [收款](tests/receipts.sql) | 未认领、尾差、跨币和超额拦截、银行身份去重、撤销重分配、认领更正通过 |
-| [采购付款与结算](tests/payments.sql) | 多账户、附件保护、审批、分次实付、关联已有款、补绑、估算空值、受控改价、退税触发复核通过 |
-| [复核新增场景](tests/review.sql) | 作废依赖、提前采购、账户停用及关闭余款、最近使用、拆分匹配、撤销认领、真实流水更正与失败回滚通过 |
-| 并发关闭与匹配 | 申请已付 70，尝试匹配剩余 30。关闭先取得锁，匹配方等待后重查，已付 70、关闭 30、待付 0 |
-| 并发匹配与取号 | 两个写连接同时各匹配 70 到额度 100，观察到实际锁等待。仅一笔成功，剩余 30。两笔既有流水合计仍为 140。并行取号分别得到 FK-00000001 与 FK-00000002 |
-
-本版用临时 PostgreSQL 与 psycopg 执行 SQL 及并发用例。权限接口、生产构建、部署、备份恢复与压力测试须在后续 PR 验收。恢复演练须在专用库提交含来源及调整的非空结算，不能直接复用回滚后的空表。
+| 迁移和发布 | 首个视图处强制失败，结构和版本一起回滚。两个迁移进程真实争锁，只有一个应用。重复执行、空账、缺配置、错环境、版本或校验和错误、混入测试文件 |
+| 原四组事务 | [出运及确认](tests/shipping.sql)、[认领和核销](tests/receipts.sql)、[付款及结算](tests/payments.sql)、[业务复核](tests/review.sql)各自回滚 |
+| [历史付款](tests/correction.sql) | 按申请实付及先登记后匹配，分别覆盖仅停用、仅关闭及并存。核对原行、旧凭证、关闭快照、历史结算、重申与整笔回滚 |
+| [并发](tests/concurrency.py) | 两笔 70 匹配 100，已付 70、余额 30、公司支出 140。并行取号不重复。关闭先成功后匹配失败，关闭 30、待付 0 |
+| [结算与恢复](tests/settlement.sql) | 专用库提交 4 版结算、7 条来源和 1 条调整。逐版核对 2,500、2,000、2,200、1,869.84。另库恢复后比对 36 张表全部行、原币与人民币、关联及权限 |

@@ -30,13 +30,13 @@ BEGIN
   INSERT INTO attachment(id,storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
     VALUES(att,att::text,'contract.pdf','application/pdf',100,repeat('a',64),u,'ready');
   INSERT INTO attachment_link(attachment_id,document_id,purpose,created_by) VALUES(att,po,'contract',u);
-  PERFORM pg_temp.approve_doc(so,u);
-  PERFORM pg_temp.approve_doc(po,u);
+  PERFORM tf_test.approve_doc(so,u);
+  PERFORM tf_test.approve_doc(po,u);
   INSERT INTO payment_request(id,payee_id,payee_name,currency,rate,requested_amount)
     VALUES(r,vendor,'供货方','CNY',1,3000);
   INSERT INTO payment_request_line(request_id,line_no,nature,purchase_id,line_amount)
     VALUES(r,1,'goods',po,3000);
-  PERFORM pg_temp.approve_doc(r,u);
+  PERFORM tf_test.approve_doc(r,u);
   SET CONSTRAINTS ALL IMMEDIATE;
   BEGIN
     UPDATE document SET status='void',voided_by=u,voided_at=now(),void_reason='误建' WHERE id=po;
@@ -74,7 +74,7 @@ BEGIN
     VALUES(r,vendor,'供货方',a,acct1,'CNY',1,3000);
   INSERT INTO payment_request_line(id,request_id,line_no,nature,purchase_id,line_amount)
     VALUES(l,r,1,'goods',po,3000);
-  PERFORM pg_temp.approve_doc(r,u);
+  PERFORM tf_test.approve_doc(r,u);
   INSERT INTO document(id,kind,number,biz_date,status,created_by) VALUES(p,'payment','P1',current_date,'posted',u);
   INSERT INTO cash_entry(id,kind,currency,rate,principal,party_id,party_name,payment_method,request_id,account_id,account_snapshot)
     VALUES(p,'payment','CNY',1,1000,vendor,'供货方','转账',r,a,acct1);
@@ -83,6 +83,11 @@ BEGIN
   SET CONSTRAINTS ALL IMMEDIATE;
   IF NOT EXISTS (SELECT FROM v_order_totals WHERE sale_id=so AND sale_status='pending'
      AND contract_cny=0 AND goods_cny=1000) THEN RAISE EXCEPTION '待批订单漏记提前采购实付'; END IF;
+  INSERT INTO approval_event(document_id,round_no,revision,action,actor_id,basis)
+    SELECT so,1,revision,'approve',u,'{"number":"S"}' FROM document WHERE id=so;
+  IF NOT EXISTS (SELECT FROM v_order_totals WHERE sale_id=so AND sale_status='approved'
+     AND contract_cny=5000 AND goods_cny=1000) OR (SELECT sum(expense_cny) FROM v_company_cash) IS DISTINCT FROM 1000
+     THEN RAISE EXCEPTION '审批后提前采购实付被改变或重复计算'; END IF;
   UPDATE party_account SET disabled_at=now() WHERE id=a;
   BEGIN
     UPDATE payment_request SET account_id=b,account_snapshot=acct2,closed_by=u,closed_at=now(),close_reason='换户' WHERE id=r;

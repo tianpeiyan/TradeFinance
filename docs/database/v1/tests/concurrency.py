@@ -2,7 +2,6 @@
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -15,7 +14,6 @@ def require(ok, message):
 
 def seed(db):
     with db.transaction():
-        db.execute(Path(__file__).with_name("helpers.sql").read_text(encoding="utf-8"))
         db.execute("""
           INSERT INTO app_user(login,display_name,identity_provider,identity_subject)
           VALUES ('race','并发验收','test','race')
@@ -28,7 +26,7 @@ def seed(db):
           VALUES (%s,'同一收款方','CNY',1,100)""", (req,))
         db.execute("""INSERT INTO payment_request_line(id,request_id,line_no,nature,line_amount)
           VALUES (%s,%s,1,'indirect',100)""", (line, req))
-        db.execute("SELECT pg_temp.approve_doc(%s,%s)", (req, actor))
+        db.execute("SELECT tf_test.approve_doc(%s,%s)", (req, actor))
         shares = []
         for i in range(2):
             payment, share = uuid4(), uuid4()
@@ -67,6 +65,9 @@ def main():
     with connect() as a, connect() as b, connect() as observer:
         for conn in (a, b, observer):
             require(conn.info.dbname.startswith('tf_ci_'), '只能在一次性验收库中运行')
+            require(conn.execute("""SELECT EXISTS (SELECT FROM tf_control.target WHERE environment='ci'
+                       AND db_name=current_database() AND current_user='tf_runtime')""").fetchone()[0],
+                    '需要验收环境和受限运行账号')
             conn.execute("SET search_path=tf,pg_catalog")
             conn.execute("SET statement_timeout='12s'")
             conn.execute("SET default_transaction_isolation='read committed'")

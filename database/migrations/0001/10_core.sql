@@ -1,4 +1,4 @@
--- F0 结构基线。只在新数据库的单一事务内执行，见 README.md。
+-- 正式版 0001。由迁移入口在单一事务内执行。
 CREATE SCHEMA tf;
 REVOKE ALL ON SCHEMA tf FROM PUBLIC;
 SET search_path = tf, pg_catalog;

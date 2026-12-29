@@ -15,11 +15,15 @@ CREATE TABLE settlement (
 );
 CREATE TABLE settlement_source (
   settlement_id uuid REFERENCES settlement, share_id uuid REFERENCES cash_share,
-  included boolean NOT NULL, nature text NOT NULL CHECK(nature IN ('goods','direct','receipt','tax_refund')),
+  nature text NOT NULL CHECK(nature IN ('goods','direct','receipt','tax_refund')),
   currency currency_code NOT NULL, original_amount amount NOT NULL, amount_cny amount NOT NULL,
+  included_amount amount NOT NULL CHECK (included_amount<=original_amount),
+  included_cny amount NOT NULL CHECK (included_cny<=amount_cny),
+  included_ranges int8multirange NOT NULL,
+  selection_reason required_text NOT NULL,
   basis jsonb NOT NULL CHECK(jsonb_typeof(basis)='object' AND basis<>'{}'::jsonb),
   PRIMARY KEY(settlement_id,share_id),
-  CHECK (included OR nature<>'tax_refund')
+  CHECK (nature<>'tax_refund' OR included_amount=original_amount)
 );
 COMMENT ON COLUMN settlement_source.basis IS '此份额在保存时的单号、业务日、对方、汇率、分配与核销依据、凭证版本引用';
 CREATE TABLE settlement_adjustment (
@@ -75,6 +79,35 @@ END $$;
 CREATE TRIGGER file_immutable BEFORE UPDATE ON attachment FOR EACH ROW EXECUTE FUNCTION attachment_guard();
 CREATE TRIGGER link_immutable BEFORE UPDATE ON attachment_link FOR EACH ROW EXECUTE FUNCTION attachment_guard();
 
+-- 只在本版选取分位。先保留有效核销/追溯，再从其补集按原顺序选取，绝不重新拆款。
+CREATE FUNCTION settlement_selection() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
+DECLARE
+  part cash_share%ROWTYPE; fx numeric; mandatory int8multirange; applied numeric;
+  links jsonb; picked int8multirange; value_cny numeric;
+BEGIN
+  SELECT * INTO STRICT part FROM cash_share WHERE id=NEW.share_id;
+  SELECT rate INTO STRICT fx FROM cash_entry WHERE id=part.entry_id;
+  SELECT coalesce(range_agg(cent_ranges),'{}'), coalesce(sum(applied_amount),0),
+         coalesce(jsonb_agg(id ORDER BY id),'[]')
+    INTO mandatory,applied,links FROM receipt_writeoff
+    WHERE share_id=part.id AND reversed_at IS NULL;
+  IF NEW.included_amount<applied OR NEW.included_amount>part.share_amount THEN
+    RAISE EXCEPTION '纳入金额须在已核销或追溯金额与份额全额之间' USING ERRCODE='23514';
+  END IF;
+  picked:=mandatory;
+  IF NEW.included_amount>applied THEN
+    picked:=picked + cash_take(part.cent_ranges-mandatory, NEW.included_amount-applied);
+  END IF;
+  value_cny:=coalesce(cash_value(picked,fx),0);
+  IF (NEW.included_cny IS NOT NULL AND NEW.included_cny<>value_cny)
+     OR (NEW.included_ranges IS NOT NULL AND NEW.included_ranges<>picked) THEN
+    RAISE EXCEPTION '纳入分位或人民币金额与原流水不符' USING ERRCODE='23514'; END IF;
+  NEW.included_ranges:=picked;
+  NEW.included_cny:=value_cny;
+  NEW.basis:=NEW.basis || jsonb_build_object('entry_id',part.entry_id,'rate',fx,'link_ids',links);
+  RETURN NEW;
+END $$;
+
 CREATE FUNCTION check_settlement() RETURNS trigger LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
 DECLARE s settlement%ROWTYPE; subtotal numeric; adjustments numeric; rev bigint;
 BEGIN
@@ -83,6 +116,10 @@ BEGIN
     IF s.sealed_at IS NOT NULL THEN RAISE EXCEPTION '结算已封存' USING ERRCODE='23514'; END IF;
     RETURN NEW;
   END IF;
+  -- 写入来源前即锁定当前版本，防止预填未来版本、在选取后改变核销再封存。
+  SELECT o.finance_revision INTO rev FROM sales_order o JOIN document d ON d.id=o.id
+    WHERE o.id=NEW.sale_id AND d.status='approved' FOR NO KEY UPDATE OF o FOR SHARE OF d;
+  IF rev IS DISTINCT FROM NEW.finance_revision THEN RAISE EXCEPTION '请重新提取结算' USING ERRCODE='23514'; END IF;
   IF TG_OP='INSERT' THEN
     IF NEW.sealed_at IS NOT NULL THEN RAISE EXCEPTION '先写结算明细，再封存' USING ERRCODE='23514'; END IF;
     RETURN NEW;
@@ -90,9 +127,6 @@ BEGIN
   IF OLD.sealed_at IS NOT NULL OR NEW.sealed_at IS NULL OR
     (to_jsonb(NEW)-'sealed_at'-'kind')<>(to_jsonb(OLD)-'sealed_at'-'kind') THEN
     RAISE EXCEPTION '已保存的结算仅可另存新版' USING ERRCODE='23514'; END IF;
-  SELECT o.finance_revision INTO rev FROM sales_order o JOIN document d ON d.id=o.id
-    WHERE o.id=NEW.sale_id AND d.status='approved' FOR NO KEY UPDATE OF o;
-  IF rev IS DISTINCT FROM NEW.finance_revision THEN RAISE EXCEPTION '请重新提取结算' USING ERRCODE='23514'; END IF;
   IF NEW.version_no<>(SELECT coalesce(max(version_no),0)+1 FROM settlement
                       WHERE sale_id=NEW.sale_id AND sealed_at IS NOT NULL) THEN
     RAISE EXCEPTION '结算须按订单依次保存新版' USING ERRCODE='23514'; END IF;
@@ -102,13 +136,12 @@ BEGIN
     WHERE v.share_id IS NULL OR l.share_id IS NULL
       OR (v.nature,v.currency,v.share_amount,v.share_cny) IS DISTINCT FROM
          (l.nature,l.currency,l.original_amount,l.amount_cny)
-      OR (NOT l.included AND (NEW.scope='full' OR EXISTS
-           (SELECT FROM receipt_writeoff w WHERE w.share_id=l.share_id AND w.reversed_at IS NULL)))
+      OR (NEW.scope='full' AND l.included_amount<>l.original_amount)
   ) OR (NEW.scope='partial' AND NOT EXISTS
-      (SELECT FROM settlement_source WHERE settlement_id=NEW.id AND NOT included)) THEN
+      (SELECT FROM settlement_source WHERE settlement_id=NEW.id AND included_amount<original_amount)) THEN
     RAISE EXCEPTION '结算范围与有效份额不一致，或排除了必须纳入的金额' USING ERRCODE='23514'; END IF;
-  SELECT coalesce(sum(CASE WHEN nature IN ('goods','direct') THEN -amount_cny ELSE amount_cny END),0)
-    INTO subtotal FROM settlement_source WHERE settlement_id=NEW.id AND included;
+  SELECT coalesce(sum(CASE WHEN nature IN ('goods','direct') THEN -included_cny ELSE included_cny END),0)
+    INTO subtotal FROM settlement_source WHERE settlement_id=NEW.id;
   SELECT coalesce(sum(delta_cny),0) INTO adjustments FROM settlement_adjustment WHERE settlement_id=NEW.id;
   IF NEW.adjustment_cny<>adjustments OR NEW.result_cny<>subtotal+adjustments THEN
     RAISE EXCEPTION '结算金额与来源或调整不符' USING ERRCODE='23514'; END IF;
@@ -117,6 +150,7 @@ END $$;
 CREATE TRIGGER settlement_save BEFORE INSERT OR UPDATE ON settlement FOR EACH ROW EXECUTE FUNCTION check_settlement();
 CREATE TRIGGER settlement_no_delete BEFORE DELETE ON settlement FOR EACH ROW EXECUTE FUNCTION immutable_record();
 CREATE TRIGGER source_add BEFORE INSERT ON settlement_source FOR EACH ROW EXECUTE FUNCTION check_settlement();
+CREATE TRIGGER source_selection BEFORE INSERT ON settlement_source FOR EACH ROW EXECUTE FUNCTION settlement_selection();
 CREATE TRIGGER adjustment_add BEFORE INSERT ON settlement_adjustment FOR EACH ROW EXECUTE FUNCTION check_settlement();
 CREATE TRIGGER source_frozen BEFORE UPDATE OR DELETE ON settlement_source FOR EACH ROW EXECUTE FUNCTION immutable_record();
 CREATE TRIGGER adjustment_frozen BEFORE UPDATE OR DELETE ON settlement_adjustment FOR EACH ROW EXECUTE FUNCTION immutable_record();

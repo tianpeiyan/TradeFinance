@@ -164,7 +164,7 @@ CREATE TABLE number_counter (
   UNIQUE NULLS NOT DISTINCT (kind,sale_id)
 );
 CREATE FUNCTION next_doc_number(k text, s uuid DEFAULT NULL) RETURNS text
-LANGUAGE plpgsql SET search_path=tf,pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,tf,pg_temp AS $$
 DECLARE prefix text; order_code text; seq bigint; candidate text;
 BEGIN
   prefix:=CASE k WHEN 'sale' THEN 'XS' WHEN 'purchase' THEN 'CG' WHEN 'payment_request' THEN 'FK'
