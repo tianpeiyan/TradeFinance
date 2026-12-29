@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 root=Path(__file__).resolve().parents[1]
-required=['docs/requirements.md','docs/business-model.md','docs/product-design.md','docs/demo-acceptance.md','docs/roadmap.md','docs/issue-01.md','acceptance/fixtures/finance.json','acceptance/integration/sales.test.mjs','acceptance/e2e/sales.spec.cjs','acceptance/playwright.config.cjs']
+required=['docs/requirements.md','docs/business-model.md','docs/product-design.md','docs/demo-acceptance.md','docs/roadmap.md','acceptance/fixtures/finance.json','acceptance/integration/sales.test.mjs','acceptance/e2e/sales.spec.cjs','acceptance/playwright.config.cjs']
 for path in required:
     assert (root/path).is_file() and (root/path).stat().st_size>0, f'Missing {path}'
 fixtures=json.loads((root/'acceptance/fixtures/finance.json').read_text(),parse_float=Decimal)

@@ -4,11 +4,14 @@
 
 | 改动 | 重点核对 | 现有检查 |
 | --- | --- | --- |
-| 审批与付款 | 获批不会自动付款。采购先付 ¥18,000，关联销售后公司仍只付一次 | [销售权限](issue-01.md)、[采购例外](acceptance/d3-1.md)、[实付](../acceptance/integration/r1-reconstruction.test.mjs) |
+| 销售审批 | 老板可建单和审批。演示员工只看本人授权范围内的申请和结果，不能审批或查看公司财务。驳回后改原单重提，保留历史。销售获批才计入有效合同，实收以收款单为准 | [权限与金额](../acceptance/integration/sales.test.mjs)、[页面](../acceptance/e2e/sales.spec.cjs)、[原需求 #1](https://github.com/tianpeiyan/TradeFinance/issues/1) |
+| 采购审批 | 已指定销售但销售未批时可建采购草稿。提前批准采购须老板明确选择并留理由，后续销售状态变化仍可查当时依据。获批不自动付款 | [审批例外与驳回重提](../acceptance/integration/procurement-approval.test.mjs)、[原始验收](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs/acceptance/d3-1.md) |
+| 先付款后关联 | 没有销售订单时可独立采购并付款。后补关联时核对销售审批状态和原付款归属。已付 ¥18,000 的货款只计一次 | [实付](../acceptance/integration/r1-reconstruction.test.mjs) |
 | 出运 | 两单合并分批出运，金额和数量不超额，重排行身份稳定，已确认来源受保护 | [业务](../acceptance/integration/r2-reconstruction.test.mjs)、[页面](../acceptance/e2e/r2-reconstruction.spec.cjs) |
 | 结汇与收款 | 一笔到账核销四行，末行超额整笔回滚。撤销核销不改变现金。原币结清与人民币尾差分别核对 | [业务](../acceptance/integration/r3-reconstruction.test.mjs)、[页面](../acceptance/e2e/r3-reconstruction.spec.cjs) |
 | 更正与防重 | 同日同额允许独立交易，明确银行身份冲突及重复提交仍受保护。预览、取消、失败都不落账 | [更正](../acceptance/integration/delivery31.test.mjs)、[付款身份](../acceptance/integration/s1-payment-identity.test.mjs)、[整单操作](../acceptance/e2e/delivery31.spec.cjs) |
-| 结算与看板 | 在售后追加 ¥2,000 后，新版 ¥48,500，旧版 ¥50,500。全单与部分范围分开，公司费用只扣一次 | [范围变更](acceptance/d4-d5.md)、[业务](../acceptance/integration/r4-reconstruction.test.mjs)、[页面](../acceptance/e2e/r4-reconstruction.spec.cjs) |
+| 结算范围 | 默认取全单实际收支，含已归单但未核销的定金及未追溯到批次的成本。部分结算列明排除金额。旧版按保存时的范围回看 | [旧范围与新预览](../acceptance/integration/settlement-scope-31.test.mjs)、[早期结汇范围](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs/acceptance/d4-d5.md) |
+| 结算与看板 | 在售后追加 ¥2,000 后，新版 ¥48,500，旧版 ¥50,500。公司费用只扣一次 | [实退与快照](../acceptance/integration/r4-reconstruction.test.mjs)、[页面](../acceptance/e2e/r4-reconstruction.spec.cjs) |
 | 保存与迁移 | 用原版冻结样本升级、续办、导出并隔离恢复。核对关联历史与附件字节，拒绝坏备份后原账不变 | [旧版样本](../acceptance/fixtures/)、[恢复](../acceptance/integration/demo-recovery.test.mjs)、[浏览器](../acceptance/e2e/demo-recovery.spec.cjs) |
 | 入口与交互 | 跨页面同一数字能追到原单，失败保留输入，返回焦点及减少动效可用 | [L01–L12](delivery-37/acceptance.md)、[体验回归](product-design.md) |
 
