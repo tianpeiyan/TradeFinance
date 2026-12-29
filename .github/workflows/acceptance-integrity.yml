@@ -5,6 +5,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 permissions:
   contents: read
+concurrency:
+  group: integrity-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event.pull_request.number != null }}
 jobs:
   integrity:
     name: acceptance-integrity

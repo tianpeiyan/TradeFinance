@@ -1,6 +1,5 @@
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on' });
 test.setTimeout(120_000);
 
 const customer = 'B2 交付合成客户';

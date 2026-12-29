@@ -23,7 +23,7 @@ const row = (scope, text) => scope.getByRole('row').filter({ hasText: text });
 const nav = (page, name) => link(page.getByRole('navigation'), name);
 
 test.setTimeout(45_000);
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 async function seed(page) {
   const { createSession } = await import('../../src/demo-acceptance-adapter.mjs');

@@ -50,8 +50,20 @@ def read_changes(raw):
         changes[name] = fields
     return changes
 
+# Only standalone, non-executable regular files in the isolated Node job.
+# Once merged they are part of the baseline. Never exempt edits or mixed sets.
+REGRESSION = re.compile(r"acceptance/regressions/[a-z0-9][a-z0-9-]{0,79}\.test\.mjs")
+
+
+def standalone(path, fields):
+    old_mode, mode, old, blob, status = fields
+    return (REGRESSION.fullmatch(path) and status == "A" and old_mode == "000000"
+            and mode == "100644" and old == "0" * 40 and blob != "0" * 40
+            and re.fullmatch(r"[0-9a-f]{40}", blob))
+
+
 def approved(changes):
-    if not changes:
+    if not changes or all(standalone(*item) for item in changes.items()):
         return
     if changes != EXPECTED:
         extra = sorted(set(changes) - set(EXPECTED))
@@ -96,7 +108,8 @@ def verify(base, candidate):
     changes = read_changes(raw)
     approved(changes)
     check_database_entry(candidate)
-    print(f"Acceptance integrity passed: {len(changes)} protected changes; exact reviewed contract required.")
+    kind = "unchanged" if not changes else "reviewed set" if changes == EXPECTED else "new isolated regressions"
+    print(f"Acceptance integrity passed: {len(changes)} protected changes ({kind}).")
 
 def self_test():
     from copy import deepcopy
@@ -153,10 +166,37 @@ def self_test():
                        "--cached", "--", *PROTECTED)
         if set(read_changes(filtered)) != protected:
             raise AssertionError("Unexpected protected paths")
+        # A real added file qualifies once. Editing, moving or deleting it does not.
+        name = "acceptance/regressions/approval-42.test.mjs"
+        f = Path(tmp) / name
+        f.parent.mkdir(parents=True)
+        before = git("write-tree").decode().strip()
+        f.write_text("fixture")
+        git("add", name)
+        added = read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+                                 "--cached", before, "--", *PROTECTED))
+        assert set(added) == {name}
+        approved(added)
+        first = git("write-tree").decode().strip()
+        f.write_text("changed")
+        git("add", name)
+        edited = read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+                                  "--cached", first, "--", *PROTECTED))
     approved({})
     approved(deepcopy(EXPECTED))
     key = next(iter(EXPECTED))
-    cases = []
+    entry = added[name]
+    approved({**added, "acceptance/regressions/other.test.mjs": entry})
+    cases = [edited, {**EXPECTED, **added}, {**added, "acceptance/fixtures/data.json": entry}]
+    for path in ("acceptance/regressions/.test.mjs", "acceptance/regressions/nested/a.test.mjs",
+                 "acceptance/regressions/a.test.mjs\n", "acceptance/regressions/package.json",
+                 "acceptance/integration/new.test.mjs", "scripts/run-regressions.mjs"):
+        cases.append({path: entry})
+    for index, value in ((0, "100644"), (1, "120000"), (1, "100755"), (1, "160000"),
+                         (2, "f" * 40), (3, "0" * 40), (4, "D"), (4, "M"), (4, "T")):
+        case = deepcopy(added)
+        case[name][index] = value
+        cases.append(case)
     for mutation in (
         lambda d: d.pop(key),
         lambda d: d[key].__setitem__(3, "f" * 40),

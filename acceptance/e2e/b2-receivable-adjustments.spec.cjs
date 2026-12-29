@@ -2,7 +2,6 @@ const { CURRENT_BACKUP_VERSION } = require('../fixtures/archive-contract.cjs');
 const { readFile } = require('node:fs/promises');
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on' });
 test.setTimeout(120_000);
 
 const date = '2026-06-20';

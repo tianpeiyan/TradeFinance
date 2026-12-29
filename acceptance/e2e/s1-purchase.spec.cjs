@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const { readFile, writeFile } = require('node:fs/promises');
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 const modal = page => page.getByRole('dialog');
 const main = page => page.getByRole('main');
 const btn = (scope, name) => scope.getByRole('button', { name, exact: true });

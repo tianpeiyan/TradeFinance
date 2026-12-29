@@ -35,3 +35,15 @@ export function assertV2FactsPreserved(actual, expected) {
     } else assert.deepEqual(actual.tables[key], oldRows, key + ': old facts must be unchanged');
   }
 }
+
+export function expectedV2(state) {
+  const copy = structuredClone(state);
+  for (const row of copy.tables.customers) Object.assign(row, { accountName: '', accountNumber: '', bankName: '' });
+  for (const row of copy.tables.applications) Object.assign(row, {
+    payeeName: '', nameMissingInV1: true, payeeAccountName: '', paymentMethod: '',
+  });
+  for (const row of copy.tables.payments) Object.assign(row, {
+    payeeAccountName: '', payeeBank: '', payeeAccount: '', paymentMethod: '', methodMissingInV1: true,
+  });
+  return copy;
+}

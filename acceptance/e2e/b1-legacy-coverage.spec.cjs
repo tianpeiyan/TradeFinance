@@ -1,7 +1,6 @@
 const { resolve } = require('node:path');
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on' });
 
 const fixture = resolve(__dirname, '../fixtures/b1-legacy-coverage.json');
 const version = 'LEG-SET-1';

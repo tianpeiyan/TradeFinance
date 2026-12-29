@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on', viewport: { width: 1280, height: 800 } });
+test.use({ viewport: { width: 1280, height: 800 } });
 test('S1-03/07: a reviewed payment exception requires every candidate and survives refresh', async ({ page }, info) => {
   const { purchaseScenario, date } = await import('../fixtures/s1-purchase.mjs');
   const { s, supplierId } = purchaseScenario();

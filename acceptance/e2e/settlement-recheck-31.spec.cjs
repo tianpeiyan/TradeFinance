@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-test.use({ trace: 'on', viewport: { width: 1366, height: 768 } });
+test.use({ viewport: { width: 1366, height: 768 } });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const nav = (page, name) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
 const main = (page) => page.getByRole('main');

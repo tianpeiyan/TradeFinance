@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const field = (scope, name) => scope.getByLabel(name, { exact: true });
 const main = (page) => page.getByRole('main');

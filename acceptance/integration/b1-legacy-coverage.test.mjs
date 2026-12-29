@@ -1,4 +1,4 @@
-import { assertV2FactsPreserved } from '../fixtures/r2-migration-contract.mjs';
+import { assertV2FactsPreserved, expectedV2 } from '../fixtures/r2-migration-contract.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -83,16 +83,4 @@ for (const [entry, reopen] of Object.entries(restore)) {
       assert.equal(session.getFinancials().actualReceipts, 600);
     }
   });
-}
-
-function expectedV2(state) {
-  const copy = structuredClone(state);
-  for (const row of copy.tables.customers) Object.assign(row, { accountName: '', accountNumber: '', bankName: '' });
-  for (const row of copy.tables.applications) Object.assign(row, {
-    payeeName: '', nameMissingInV1: true, payeeAccountName: '', paymentMethod: '',
-  });
-  for (const row of copy.tables.payments) Object.assign(row, {
-    payeeAccountName: '', payeeBank: '', payeeAccount: '', paymentMethod: '', methodMissingInV1: true,
-  });
-  return copy;
 }

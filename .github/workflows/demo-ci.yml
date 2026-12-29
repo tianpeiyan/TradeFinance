@@ -4,78 +4,179 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: demo-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  gate:
-    name: demo-gate
+  tests:
+    name: Demo tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      TF_FULL_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Baseline and public repository checks
-        run: python3 scripts/check_repo.py
+      - name: Determine browser scope from the base policy
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          echo "Candidate $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$BASE" HEAD
+            policy=$(git ls-tree "$BASE" -- scripts/ci_scope.py)
+            if [[ -n "$policy" ]]; then
+              git show "$BASE:scripts/ci_scope.py" > "$RUNNER_TEMP/scope.py"
+              mode=$(python3 -I "$RUNNER_TEMP/scope.py" "$BASE" HEAD 2> "$RUNNER_TEMP/reason")
+              tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/reason"
+            else
+              echo "First adoption on base $BASE. Force full and compare candidate policy." >> "$GITHUB_STEP_SUMMARY"
+              python3 -I scripts/ci_scope.py "$BASE" HEAD
+            fi
+          fi
+          [[ "$mode" == full || "$mode" == quick ]]
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Browser scope = $mode" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Baseline, candidate policy and scope tests
+        run: |
+          python3 -I scripts/check_repo.py
+          python3 -I scripts/check_delivery31_contract.py --self-test
+          python3 -I scripts/test_ci_scope.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Lint and type check
+        run: |
+          npm run lint
+          if git ls-files '*.ts' '*.tsx' | grep -q .; then npm run typecheck; else npm run typecheck --if-present; fi
+      - run: npm run build
+      - name: Independent integration acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap acceptance/integration/*.test.mjs | tee "$RUNNER_TEMP/integration.tap"
+          grep -E '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/integration.tap"
+          for metric in fail cancelled skipped todo; do
+            grep -x "# $metric 0" "$RUNNER_TEMP/integration.tap"
+          done
+          tail -8 "$RUNNER_TEMP/integration.tap" | sed 's/^# /    /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Install browser
+        if: steps.scope.outputs.mode == 'full'
+        run: |
+          node -e "require.resolve('@playwright/test')"
+          npm exec -- playwright install --with-deps chromium
+      - name: Independent browser acceptance
+        id: browser
+        if: steps.scope.outputs.mode == 'full'
+        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
+      - name: Check browser result and record counts
+        if: success() || steps.browser.outcome == 'failure'
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+          RESULT: ${{ steps.browser.outcome }}
+        run: |
+          if [[ "$MODE" == quick ]]; then
+            test "$RESULT" = skipped
+            echo "No legacy browser run required by the base policy." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test "$MODE" = full
+          node <<'JS'
+          const {stats} = require('./test-results/summary.json');
+          const line = 'Chromium ' + JSON.stringify(stats);
+          require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
+          console.log(line);
+          if (!(stats.expected > 0 && stats.unexpected === 0 && stats.flaky === 0 && stats.skipped === 0)) process.exit(1);
+          JS
+          test "$RESULT" = success
+      - name: Select one evidence copy
+        if: "!cancelled() && steps.scope.outputs.mode == 'full' && (failure() || env.TF_FULL_EVIDENCE == '1')"
+        id: evidence
+        run: |
+          if [[ -f playwright-report/index.html ]]; then
+            echo 'path=playwright-report/' >> "$GITHUB_OUTPUT"
+          elif [[ -d test-results ]]; then
+            echo 'path=test-results/' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Browser evidence
+        if: "!cancelled() && steps.evidence.outputs.path != ''"
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence
+          path: ${{ steps.evidence.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  regressions:
+    name: Isolated regressions (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [existing, new]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Self-test discovery and failure handling
+        if: matrix.group == 'existing'
+        run: node scripts/test-regressions.mjs
+      - name: Run each regression in its own process
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'HEAD' }}
+          GROUP: ${{ matrix.group }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner=scripts/run-regressions.mjs
+          prior=$(git ls-tree "$BASE" -- "$runner")
+          if [[ -n "$prior" ]]; then
+            git show "$BASE:$runner" > "$RUNNER_TEMP/runner.mjs"
+            runner="$RUNNER_TEMP/runner.mjs"
+          fi
+          node "$runner" "$BASE" "$GROUP" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    name: demo-gate
+    needs: [tests, regressions]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Verify reviewed acceptance changes against trusted base
-        if: ${{ github.event_name == 'pull_request' }}
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           git show "$BASE:scripts/check_delivery31_contract.py" > "$RUNNER_TEMP/verify-contract.py"
           python3 -I "$RUNNER_TEMP/verify-contract.py" "$BASE" HEAD
-      - name: Determine application gate
-        id: mode
-        shell: bash
+      - name: Require all applicable results
+        if: always()
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          TESTS: ${{ needs.tests.result }}
+          REGRESSIONS: ${{ needs.regressions.result }}
         run: |
-          if [[ -f package.json && -f package-lock.json ]]; then
-            echo 'app=true' >> "$GITHUB_OUTPUT"
-          elif [[ "$EVENT_NAME" == 'push' && ! -e package.json && ! -d src ]]; then
-            echo 'Bootstrap only: no application exists yet.'
-            echo 'app=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'Application PR requires package.json and package-lock.json.'
-            exit 1
-          fi
-      - uses: actions/setup-node@v4
-        if: steps.mode.outputs.app == 'true'
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Install locked dependencies
-        if: steps.mode.outputs.app == 'true'
-        run: npm ci
-      - name: Lint and type check
-        if: steps.mode.outputs.app == 'true'
-        run: |
-          npm run lint
-          if git ls-files '*.ts' '*.tsx' | grep -q .; then npm run typecheck; else npm run typecheck --if-present; fi
-      - name: Build
-        if: steps.mode.outputs.app == 'true'
-        run: npm run build
-      - name: Independent integration acceptance
-        if: steps.mode.outputs.app == 'true'
-        run: node --test acceptance/integration/*.test.mjs
-      - name: Install browser
-        if: steps.mode.outputs.app == 'true'
-        run: |
-          node -e "require.resolve('@playwright/test')"
-          npm exec -- playwright install --with-deps chromium
-      - name: Independent browser acceptance
-        if: steps.mode.outputs.app == 'true'
-        run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
-      - name: Browser evidence
-        if: always() && steps.mode.outputs.app == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-evidence
-          path: |
-            playwright-report/
-            acceptance/test-results/
-            test-results/
-          if-no-files-found: warn
-          retention-days: 7
+          echo "Demo tests = $TESTS, isolated regressions = $REGRESSIONS" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$TESTS" == success && "$REGRESSIONS" == success ]]

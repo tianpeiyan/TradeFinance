@@ -23,7 +23,6 @@ const modal = (page) => page.getByRole('dialog');
 const row = (scope, name) => scope.getByRole('row').filter({ hasText: name });
 
 test.setTimeout(120_000);
-test.use({ trace: 'on' });
 
 async function seed(page, prepare) {
   const { createSession } = await import('../../src/demo-acceptance-adapter.mjs');

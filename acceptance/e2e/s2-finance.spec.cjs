@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const { readFile, writeFile } = require('node:fs/promises');
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+test.use({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
 test.setTimeout(90000);
 const main = page => page.getByRole('main');
 const modal = page => page.getByRole('dialog');

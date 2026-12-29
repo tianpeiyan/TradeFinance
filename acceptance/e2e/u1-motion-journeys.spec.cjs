@@ -20,7 +20,7 @@ async function amount(scope, id, expected) {
   await expect.poll(async () => Number((await value.innerText()).replace(/[¥￥,\s]/g, ''))).toBe(expected);
 }
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 for (const reducedMotion of ['no-preference', 'reduce']) {
   test.describe(reducedMotion, () => {
     test.use({ reducedMotion });

@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 test('L01 L06 L11 | 代付资料随草稿恢复，核销保留实际到账，间接费用不要求关联订单', async ({ page }, info) => {
   const { order, date } = await import('../fixtures/s2-orders.mjs');
