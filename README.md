@@ -1,10 +1,16 @@
 # TradeFinance · 外贸财务工作台
 
-按销售订单查账的单机 Web 应用。先看[现行需求](docs/requirements.md)和[试用进度](docs/roadmap.md)。Windows 交付与现场验证见 [#50](https://github.com/tianpeiyan/TradeFinance/issues/50)。
+外贸团队用销售订单查账。经办人录入合同、付款申请和凭证，老板审批、核对实际收支并保存出口结算。客户可能先付定金，采购也可能在销售订单确定前就付款。每笔钱都要能追溯到原始凭证。
 
-[老板单机版 · 一页运行、保存、备份及办理指引](docs/delivery-31/guide.md) · [业务词典](docs/delivery-37/business-language.md) · [L01—L12](docs/delivery-37/acceptance.md) · [#32 验收契约迁移登记](docs/delivery-31/contract.md)
+## 第一次接手
 
-## 开发与验证
+1. 读[项目进度](docs/roadmap.md)，区分可以运行的单机版、已经验证的设计和待开发的功能。
+2. 读[业务需求](docs/requirements.md)和[金额口径](docs/business-model.md)。例如先付采购款 1,000 元，后来关联销售订单。订单已付增加 1,000 元，公司支出保持不变。
+3. 核对现有行为可从[回归用例](docs/demo-acceptance.md)找到场景，再查[业务源码](src/)。正式版从[数据库设计总览](docs/database/v1/README.md)进入，按需查具体表和测试。实施范围和验收条件看对应 Issue。
+
+## 单机试用版
+
+[运行和备份指引](docs/delivery-31/guide.md) · [业务词典](docs/delivery-37/business-language.md) · [页面取舍](docs/product-design.md) · [界面验收](docs/delivery-37/acceptance.md) · [验收契约](docs/delivery-31/contract.md)
 
 在本机使用 Node.js 22.12+ 和 npm。下列命令启动开发演示。Windows 试用账本使用便携包的独立入口。
 
@@ -23,8 +29,6 @@ node --test acceptance/integration/*.test.mjs
 npm exec -- playwright install chromium
 npm exec -- playwright test --config=acceptance/playwright.config.cjs
 ```
-
-[金额与单据关系](docs/business-model.md) · [界面设计取舍](docs/product-design.md) · [按改动选择回归测试](docs/demo-acceptance.md)
 
 ## 提交前
 
