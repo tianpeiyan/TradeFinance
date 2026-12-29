@@ -12,7 +12,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parent
 # Append a version, never rewrite a released one. Names and bytes are both hashed.
 VERSIONS = [
-    ("0001", "9f077e3b342c3c97045e7abf587af6bc3987579c5ccea884842320731258398b",
+    ("0001", "7090bd5dd3b5b8787dbff49819aa4c4d381ac4c7790b1f91dc0366b38a099288",
      ("10_core.sql", "20_trade.sql", "30_shipping.sql", "40_cash.sql",
       "50_settlement.sql", "55_changes.sql", "60_integrity.sql")),
 ]

@@ -100,8 +100,10 @@ CREATE TABLE payment_match (
     reason text,
     reversed_by uuid REFERENCES app_user(id),
     reversed_at timestamptz,
+    reversed_xid xid8,
     reversal_reason text,
     CHECK ((reversed_by IS NULL) = (reversed_at IS NULL)),
+    CHECK ((reversed_xid IS NULL) = (reversed_at IS NULL)),
     CHECK (reversed_at IS NULL OR (reversed_at >= created_at AND nullif(btrim(reversal_reason),'') IS NOT NULL))
 );
 CREATE UNIQUE INDEX payment_share_match ON payment_match(share_id) WHERE reversed_at IS NULL;
@@ -199,6 +201,7 @@ DECLARE
     l payment_request_line%ROWTYPE;
     r payment_request%ROWTYPE;
     predecessor uuid;
+    account_disabled boolean;
 BEGIN
     SELECT * INTO STRICT s FROM cash_share WHERE id=NEW.share_id FOR UPDATE;
     SELECT * INTO STRICT l FROM payment_request_line WHERE id=NEW.line_id FOR UPDATE;
@@ -207,13 +210,21 @@ BEGIN
     SELECT id INTO predecessor FROM document WHERE kind='payment' AND replaced_by_id=e.id;
     IF r.closed_at IS NOT NULL AND NOT (current_user='tf_migrator' AND predecessor IS NOT NULL) THEN
         RAISE EXCEPTION '此申请已关闭余款，请核对新申请' USING ERRCODE='23514'; END IF;
-    -- 先补录后匹配的实付没有 request_id。不能撤掉重建的关系，再拿更正款占用另一行。
-    IF predecessor IS NOT NULL AND current_user<>'tf_migrator' AND (
-        EXISTS (SELECT FROM party_account WHERE id=e.account_id AND disabled_at IS NOT NULL)
-        OR EXISTS (SELECT FROM cash_share h JOIN payment_match m ON m.share_id=h.id
-                   JOIN payment_request_line a ON a.id=m.line_id JOIN payment_request p ON p.id=a.request_id
-                   WHERE h.entry_id IN (predecessor,e.id) AND p.closed_at IS NOT NULL)
-    ) THEN RAISE EXCEPTION '历史更正款不能另行匹配' USING ERRCODE='23514'; END IF;
+    IF current_user<>'tf_migrator' THEN
+        SELECT disabled_at IS NOT NULL INTO account_disabled FROM party_account
+          WHERE id=e.account_id FOR SHARE;
+        -- 原付款也须检查已解除的匹配。按原分位识别转挂，拆出新份额不改变其来源。
+        -- 保留同笔付款未曾匹配的余额，以及正常账户、开放申请上的独立调整。
+        IF (predecessor IS NOT NULL AND account_disabled) OR EXISTS (
+            SELECT FROM cash_share h JOIN payment_match m ON m.share_id=h.id
+            JOIN payment_request_line a ON a.id=m.line_id JOIN payment_request p ON p.id=a.request_id
+            WHERE h.entry_id IN (predecessor,e.id)
+              AND (predecessor IS NOT NULL OR (m.reversed_at IS NOT NULL AND h.cent_ranges && s.cent_ranges))
+              AND (account_disabled OR p.closed_at IS NOT NULL OR
+                   (h.entry_id=predecessor AND m.reversed_xid=pg_current_xact_id()
+                    AND m.reversed_at=transaction_timestamp()))
+        ) THEN RAISE EXCEPTION '历史付款不能另行匹配' USING ERRCODE='23514'; END IF;
+    END IF;
     IF NEW.matched_amount<>s.share_amount THEN
         RAISE EXCEPTION '请先把实付拆成对应份额，再逐份匹配' USING ERRCODE='23514'; END IF;
     IF NEW.reversed_at IS NOT NULL OR s.reversed_at IS NOT NULL OR e.voided_at IS NOT NULL
@@ -306,6 +317,11 @@ BEGIN
             EXISTS (SELECT FROM payment_match WHERE share_id=OLD.id AND reversed_at IS NULL)
             OR EXISTS (SELECT FROM receipt_writeoff WHERE share_id=OLD.id AND reversed_at IS NULL)
         ) THEN RAISE EXCEPTION '请先撤销付款匹配或结汇关系' USING ERRCODE='23514'; END IF;
+        IF TG_TABLE_NAME='payment_match' THEN
+            -- 事务号和时间均由数据库写入，子事务共享，恢复至另一集群后不单凭事务号判断。
+            NEW.reversed_xid:=pg_current_xact_id();
+            NEW.reversed_at:=transaction_timestamp();
+        END IF;
         RETURN NEW;
     END IF;
     SELECT status INTO STRICT st FROM document WHERE id=NEW.id FOR UPDATE;
@@ -513,6 +529,12 @@ BEGIN
         RAISE EXCEPTION '同笔更正不能增加已付额度或清零' USING ERRCODE='23514'; END IF;
     -- 锁定后只记住本次有效关系。更早撤销的匹配和追溯绝不能复活。
     PERFORM id FROM cash_share WHERE entry_id=original AND reversed_at IS NULL ORDER BY id FOR UPDATE;
+    -- 不能把本事务中已改挂的关系当作更正依据。检查全部历史份额，含刚刚撤掉的份额。
+    IF EXISTS (SELECT FROM cash_share s JOIN payment_match m ON m.share_id=s.id
+               WHERE s.entry_id=original AND m.reversed_xid=pg_current_xact_id()
+                 AND m.reversed_at=transaction_timestamp()) THEN
+        RAISE EXCEPTION '同笔更正不能另行匹配，请将归属调整单独办理' USING ERRCODE='23514';
+    END IF;
     SELECT array_agg(id),e.principal-coalesce(sum(share_amount),0) INTO prior_shares,unallocated
       FROM cash_share WHERE entry_id=original AND reversed_at IS NULL;
     WITH revoked AS (

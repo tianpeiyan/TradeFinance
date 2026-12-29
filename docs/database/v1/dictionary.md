@@ -661,7 +661,7 @@
 
 ## payment_match
 
-停用或关闭后的同笔更正从原有效匹配重建，不可挪用其他行。原付款以 `document.replaced_by_id` 指向后继，`payment.correct` 审计记录前后 ID 和本金。
+停用或关闭后的同笔更正从原有效匹配重建，不可挪用其他行。原付款以 `document.replaced_by_id` 指向后继，`payment.correct` 审计记录前后 ID 和本金。普通归属调整与同笔更正分事务办理。
 
 **已付份额与付款申请明细的匹配**　一份有效份额对应一条申请明细。一次付款可拆成多份，一条明细可分次付
 
@@ -675,7 +675,8 @@
 | `created_at` | 创建时间 | `timestamp with time zone` | 必填 | `now()` |
 | `reason` | 原因 | `text` | 可空 | — |
 | `reversed_by` | 撤销人 | `uuid` | 可空 | — |
-| `reversed_at` | 撤销时间 | `timestamp with time zone` | 可空 | — |
+| `reversed_at` | 撤销事务开始时间 | `timestamp with time zone` | 可空 | 撤销时由数据库写入 |
+| `reversed_xid` | 撤销事务号，与撤销时间共同识别同一事务 | `xid8` | 可空 | 撤销时由数据库写入 |
 | `reversal_reason` | 撤销原因 | `text` | 可空 | — |
 
 - `FOREIGN KEY (created_by) REFERENCES app_user(id)`
