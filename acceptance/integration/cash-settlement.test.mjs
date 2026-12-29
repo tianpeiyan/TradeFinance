@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSession } from '../../src/demo-acceptance-adapter.mjs';
 
-// D4-D5 independent business acceptance. See docs/acceptance/d4-d5.md.
+// D4-D5 independent business acceptance. See docs/demo-acceptance.md.
 // All operations use the UI's real session. Fixed expected amounts come from
 // the approved synthetic fixture or the explicit examples below, never from
 // product calculators. Existing acceptance files must remain unchanged.

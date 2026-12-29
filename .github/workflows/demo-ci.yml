@@ -1,4 +1,5 @@
 name: Demo CI
+run-name: "Demo CI · ${{ github.event_name }} #${{ github.event.number || github.run_number }} · ${{ github.sha }}"
 on:
   push:
     branches: [main]
@@ -12,46 +13,77 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-    name: Demo tests
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.push.outputs.mode || steps.scope.outputs.mode }}
+      groups: ${{ steps.scope.outputs.groups }}
     env:
       BASE: ${{ github.event.pull_request.base.sha }}
-      TF_FULL_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
-      - name: Determine browser scope from the base policy
+      - name: Check successful PR evidence on main
+        id: push
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/reuse_ci.py
+      - name: Select suites from the trusted base
         id: scope
+        if: steps.push.outputs.mode != 'reuse'
         shell: bash
         run: |
           set -euo pipefail
           mode=full
-          echo "Candidate $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          groups='["existing"]'
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
-            git merge-base --is-ancestor "$BASE" HEAD
-            policy=$(git ls-tree "$BASE" -- scripts/ci_scope.py)
-            if [[ -n "$policy" ]]; then
-              git show "$BASE:scripts/ci_scope.py" > "$RUNNER_TEMP/scope.py"
-              mode=$(python3 -I "$RUNNER_TEMP/scope.py" "$BASE" HEAD 2> "$RUNNER_TEMP/reason")
-              tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/reason"
-            else
-              echo "First adoption on base $BASE. Force full and compare candidate policy." >> "$GITHUB_STEP_SUMMARY"
-              python3 -I scripts/ci_scope.py "$BASE" HEAD
-            fi
+            test "$(git rev-parse HEAD^1)" = "$BASE"
+            git show "$BASE:scripts/ci_scope.py" > "$RUNNER_TEMP/scope.py"
+            mode=$(python3 -I "$RUNNER_TEMP/scope.py" "$BASE" HEAD 2> "$RUNNER_TEMP/reason")
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/reason"
+            added=$(git diff --no-renames --diff-filter=A --name-only "$BASE" HEAD -- acceptance/regressions)
+            if [[ -n "$added" ]]; then groups='["existing","new"]'; fi
           fi
           [[ "$mode" == full || "$mode" == quick ]]
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          echo "Browser scope = $mode" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+          echo "Browser scope = $mode, regression groups = $groups" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify reviewed acceptance changes against trusted base
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git show "$BASE:scripts/check_delivery31_contract.py" > "$RUNNER_TEMP/verify-contract.py"
+          python3 -I "$RUNNER_TEMP/verify-contract.py" "$BASE" HEAD
+
+  # Keep diagnostic results for maintenance PRs even when the base guard objects.
+  # The required gate below independently requires plan success.
+  tests:
+    name: Demo tests
+    needs: plan
+    if: "!cancelled() && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'quick')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TF_FULL_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Baseline, candidate policy and scope tests
         run: |
           python3 -I scripts/check_repo.py
           python3 -I scripts/check_delivery31_contract.py --self-test
           python3 -I scripts/test_ci_scope.py
+          python3 -I scripts/test_reuse_ci.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -73,18 +105,18 @@ jobs:
           done
           tail -8 "$RUNNER_TEMP/integration.tap" | sed 's/^# /    /' >> "$GITHUB_STEP_SUMMARY"
       - name: Install browser
-        if: steps.scope.outputs.mode == 'full'
+        if: needs.plan.outputs.mode == 'full'
         run: |
           node -e "require.resolve('@playwright/test')"
           npm exec -- playwright install --with-deps chromium
       - name: Independent browser acceptance
         id: browser
-        if: steps.scope.outputs.mode == 'full'
+        if: needs.plan.outputs.mode == 'full'
         run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
       - name: Check browser result and record counts
         if: success() || steps.browser.outcome == 'failure'
         env:
-          MODE: ${{ steps.scope.outputs.mode }}
+          MODE: ${{ needs.plan.outputs.mode }}
           RESULT: ${{ steps.browser.outcome }}
         run: |
           if [[ "$MODE" == quick ]]; then
@@ -102,7 +134,7 @@ jobs:
           JS
           test "$RESULT" = success
       - name: Select one evidence copy
-        if: "!cancelled() && steps.scope.outputs.mode == 'full' && (failure() || env.TF_FULL_EVIDENCE == '1')"
+        if: "!cancelled() && needs.plan.outputs.mode == 'full' && (failure() || env.TF_FULL_EVIDENCE == '1')"
         id: evidence
         run: |
           if [[ -f playwright-report/index.html ]]; then
@@ -120,17 +152,19 @@ jobs:
           retention-days: 7
 
   regressions:
+    needs: plan
+    if: "!cancelled() && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'quick')"
     name: Isolated regressions (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        group: [existing, new]
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -146,8 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           runner=scripts/run-regressions.mjs
-          prior=$(git ls-tree "$BASE" -- "$runner")
-          if [[ -n "$prior" ]]; then
+          if [[ "$BASE" != HEAD ]]; then
             git show "$BASE:$runner" > "$RUNNER_TEMP/runner.mjs"
             runner="$RUNNER_TEMP/runner.mjs"
           fi
@@ -155,28 +188,23 @@ jobs:
 
   gate:
     name: demo-gate
-    needs: [tests, regressions]
+    needs: [plan, tests, regressions]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify reviewed acceptance changes against trusted base
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          git show "$BASE:scripts/check_delivery31_contract.py" > "$RUNNER_TEMP/verify-contract.py"
-          python3 -I "$RUNNER_TEMP/verify-contract.py" "$BASE" HEAD
       - name: Require all applicable results
-        if: always()
         env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          PLAN: ${{ needs.plan.result }}
           TESTS: ${{ needs.tests.result }}
           REGRESSIONS: ${{ needs.regressions.result }}
         run: |
-          echo "Demo tests = $TESTS, isolated regressions = $REGRESSIONS" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$TESTS" == success && "$REGRESSIONS" == success ]]
+          echo "Mode=$MODE plan=$PLAN tests=$TESTS regressions=$REGRESSIONS" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$PLAN" == success ]]
+          if [[ "$MODE" == reuse ]]; then
+            [[ "$GITHUB_EVENT_NAME" == push && "$TESTS" == skipped && "$REGRESSIONS" == skipped ]]
+          else
+            [[ "$MODE" == full || "$MODE" == quick ]]
+            [[ "$TESTS" == success && "$REGRESSIONS" == success ]]
+          fi

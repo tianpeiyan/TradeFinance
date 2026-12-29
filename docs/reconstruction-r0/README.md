@@ -11,6 +11,6 @@
 | 业务审计、界面设计和早期验收 | [原文与截图](https://github.com/tianpeiyan/TradeFinance/tree/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs) · [审计脚本和阶段证据](https://github.com/tianpeiyan/TradeFinance/tree/6d1eb80d27867ddec4056cd077b892a08781d4c3/audit) |
 | 双订单、两版结算与隔离恢复 | [R5 核对表及原始记录](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/audit/r5/README.md) · [R6 试用交接](https://github.com/tianpeiyan/TradeFinance/blob/5f8c9a7016c53c1e9c50978b6375f385d134c7d4/docs/reconstruction-r0/r6-acceptance-handoff.md) |
 
-在仓库根目录运行 `node docs/reconstruction-r0/verify-scenarios.mjs` 可独立复算[原始算例](scenarios.json)。只校验数字自洽，实际应用覆盖见[验收入口](../demo-acceptance.md)。T19、T32 的最小分币算例在产品测试中采用可登记金额，T22 在中间款已分配且尚未核销时选择部分范围。
+需复算 T01–T32 时，将同一历史版本的[算例](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs/reconstruction-r0/scenarios.json)和[脚本](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs/reconstruction-r0/verify-scenarios.mjs)按原名放在同一临时目录，在该目录运行 `node verify-scenarios.mjs`。脚本只校验数字自洽，实际应用覆盖见[验收入口](../demo-acceptance.md)。T19、T32 的最小分币算例在产品测试中采用可登记金额，T22 在中间款已分配且尚未核销时选择部分范围。
 
 [冻结 V1 样本](../../audit/r1/synthetic-v1.json)用于旧账迁移。[双订单第二次导出](../../audit/r5/downloads/V2.json)是 R6 恢复检查的合成输入，文件名中的 V2 指结算时点，备份格式为 V5。

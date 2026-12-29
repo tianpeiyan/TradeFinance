@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSession } from '../../src/demo-acceptance-adapter.mjs';
 
 // D3.1 independent business contract. Expected amounts are fixed, not derived
-// from the product's calculators. See docs/acceptance/d3-1.md.
+// from the product's calculators. See docs/demo-acceptance.md.
 // New public boundary:
 // approvePurchase(id, { allowUnapprovedSale: true, reason })
 // getPurchase(id).saleStatus: current upstream status
