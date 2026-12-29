@@ -1,4 +1,4 @@
-import { assertV2FactsPreserved } from '../fixtures/r2-migration-contract.mjs';
+import { assertV2FactsPreserved, expectedV2 } from '../fixtures/r2-migration-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -224,15 +224,3 @@ test('31 guards: corrected wire cannot occupy another bank transaction; employee
   s.setRole('owner');
   assert.equal(s.getFinancials().netCash, 48500);
 });
-
-function expectedV2(state) {
-  const copy = structuredClone(state);
-  for (const row of copy.tables.customers) Object.assign(row, { accountName: '', accountNumber: '', bankName: '' });
-  for (const row of copy.tables.applications) Object.assign(row, {
-    payeeName: '', nameMissingInV1: true, payeeAccountName: '', paymentMethod: '',
-  });
-  for (const row of copy.tables.payments) Object.assign(row, {
-    payeeAccountName: '', payeeBank: '', payeeAccount: '', paymentMethod: '', methodMissingInV1: true,
-  });
-  return copy;
-}
