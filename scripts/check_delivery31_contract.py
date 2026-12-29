@@ -20,7 +20,7 @@ EXPECTED = {
         "database/requirements.txt": "627fec51b981e419a6d51dac1c93b8e36aba5f94",
         "docs/database/v1/tests/accept.py": "d81b3619b9d794ca3dbb68f5c1ddda7cdff1672c",
         "docs/database/v1/tests/concurrency.py": "6966907c68327784c3527f5c3315609c028b849d",
-        "docs/database/v1/tests/correction.sql": "854f5a973b9b4c4258d30deacfca21a0dae06f6c",
+        "docs/database/v1/tests/correction.sql": "cabfbdfc585720ae98f875252a2d5d1fda920b17",
         "docs/database/v1/tests/helpers.sql": "4ca18017f91204a090822492634361614f59f299",
         "docs/database/v1/tests/payments.sql": "95eb70de90e69518daf35051bac6d2bb9f829448",
         "docs/database/v1/tests/receipts.sql": "6fd46cd6cadf7c246a0e59deafd8ddf811fb2f68",
