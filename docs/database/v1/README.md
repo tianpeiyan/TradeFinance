@@ -164,7 +164,7 @@ diff -u "$work/before" "$work/after"
 <a id="verification"></a>
 ## 6. 隔离复验
 
-在仓库根目录使用非 root 账号，准备上述 Python 依赖，将 PostgreSQL 16 的 `bin` 放在 PATH 最前。本地与独立 CI 使用同一入口。GitHub Actions 自动触发需按[验收变更与审核](../../delivery-31/contract.md)单独预审，当前通过以下命令执行。
+在仓库根目录使用非 root 账号，准备上述 Python 依赖，将 PostgreSQL 16 的 `bin` 放在 PATH 最前。执行与[独立 CI](../../../.github/workflows/database.yml)相同的命令。
 
 ```bash
 python -u docs/database/v1/tests/accept.py
