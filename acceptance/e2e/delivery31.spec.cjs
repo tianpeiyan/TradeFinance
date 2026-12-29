@@ -6,7 +6,7 @@ const proof = {
   mimeType: 'text/plain',
   buffer: Buffer.from('Delivery 31 synthetic purchase contract'),
 };
-test.use({ trace: 'on', viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+test.use({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
 
 function steps(page, info) {
   const main = page.getByRole('main'),

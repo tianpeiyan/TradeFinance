@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test.use({ trace: 'on', viewport: { width: 1366, height: 768 }, locale: 'zh-CN' });
+test.use({ viewport: { width: 1366, height: 768 }, locale: 'zh-CN' });
 
 test('L02 L06 L09 | 采购与申请分付同一笔货款，已有到账核销后清除待办', async ({ page }, info) => {
   const { order } = await import('../fixtures/s2-orders.mjs');

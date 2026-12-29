@@ -2,7 +2,7 @@ const { CURRENT_BACKUP_VERSION } = require('../fixtures/archive-contract.cjs');
 const { test, expect } = require('@playwright/test');
 const { readFile, writeFile } = require('node:fs/promises');
 
-test.use({ trace: 'on', viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+test.use({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
 test.setTimeout(60_000);
 
 const main = page => page.getByRole('main');
