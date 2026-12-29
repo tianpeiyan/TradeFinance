@@ -6,9 +6,11 @@ module.exports = defineConfig({
   fullyParallel: false,
   forbidOnly: true,
   retries: 0,
-  workers: 1,
+  workers: 3,
+  outputDir: path.resolve(__dirname, '../test-results'),
   reporter: [
     ['list'],
+    ['json', { outputFile: path.resolve(__dirname, '../test-results/summary.json') }],
     ['html', { outputFolder: '../playwright-report', open: 'never' }],
   ],
   use: {
