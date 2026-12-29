@@ -1,142 +1,35 @@
-"""Trusted-base acceptance integrity verifier for the independently reviewed #40 migration.
-
-Compare the merge candidate with its base. No candidate files are executed here.
-Exact old/new blob identities, modes and statuses include additions.
-"""
-import json
+"""Compare the merge candidate with the trusted base. Never execute candidate files."""
 import re
 import subprocess
 import sys
 
-PROTECTED = ["acceptance/",".github/","scripts/","audit/u1/visual.mjs","package.json","package-lock.json",".npmrc",".gitmodules",":(glob)eslint.config.*",":(glob)vite.config.*"]
-EXPECTED = json.loads(r'''{
-  "acceptance/e2e/b2-receivable-adjustments.spec.cjs": [
-    "100644",
-    "100644",
-    "41159376c1a3b1feb0053af9932f03c25215113f",
-    "d0cae80f9157576f9a9d83c8804cf874452d8cd1",
-    "M"
-  ],
-  "acceptance/e2e/cash-settlement.spec.cjs": [
-    "100644",
-    "100644",
-    "cefb756469b8aa0f80b6360d3c052e34f6fc00b8",
-    "d8ae591a77b3aecab2f6c2ce8d8cf45bb5b0339e",
-    "M"
-  ],
-  "acceptance/e2e/delivery31.spec.cjs": [
-    "100644",
-    "100644",
-    "3a7831309a0204ef116945c22147cdc13a037243",
-    "a9d6a2742e08f5b621d70137ed0eb31196c8cfba",
-    "M"
-  ],
-  "acceptance/e2e/r4-reconstruction.spec.cjs": [
-    "000000",
-    "100644",
-    "0000000000000000000000000000000000000000",
-    "1f7aa66c0d6571b6ddb79c091377d851a3504283",
-    "A"
-  ],
-  "acceptance/e2e/s2-finance.spec.cjs": [
-    "100644",
-    "100644",
-    "c5ae1ccc1c4b0e9911138764982e33d6b9fd7fbf",
-    "f768250d500ad92eb3b2b8dbf51ee166adf4125d",
-    "M"
-  ],
-  "acceptance/e2e/s3-registration.spec.cjs": [
-    "100644",
-    "100644",
-    "e1a0ccaa270aaf8e82dae3ced67c01159598ad26",
-    "58fa6dbdb3d1515237b970f89737ee19c32f6fad",
-    "M"
-  ],
-  "acceptance/e2e/settlement-recheck-31.spec.cjs": [
-    "100644",
-    "100644",
-    "43b3ed065df743889af61fce74d6b9a356b3eee7",
-    "bd2212b46eba7762c8000ba13965bd25c61da4bd",
-    "M"
-  ],
-  "acceptance/e2e/ui-experience.spec.cjs": [
-    "100644",
-    "100644",
-    "4d61e5656ef50fb0126c8b0baa684989c6d6da95",
-    "62b599c8d01ef3b2abbad644bf9bed741b1e3850",
-    "M"
-  ],
-  "acceptance/fixtures/archive-contract.cjs": [
-    "100644",
-    "100644",
-    "337327bc8d493b29ba3137daf954e8b5f0de5e66",
-    "1b02a131479a6b1e32a48fc3bf3d53c1e557bce4",
-    "M"
-  ],
-  "acceptance/fixtures/r4-world.mjs": [
-    "000000",
-    "100644",
-    "0000000000000000000000000000000000000000",
-    "ec0169b86ed6d254493cd8d170e7e6651accddf4",
-    "A"
-  ],
-  "acceptance/fixtures/r4/legacy-v4-settlements.json": [
-    "000000",
-    "100644",
-    "0000000000000000000000000000000000000000",
-    "3302546615d3f60b117cd3056681f4259eb7403a",
-    "A"
-  ],
-  "acceptance/fixtures/r4/README.md": [
-    "000000",
-    "100644",
-    "0000000000000000000000000000000000000000",
-    "eb3f1f81989bc1273d8b0021b14f2f410ff840ac",
-    "A"
-  ],
-  "acceptance/integration/cash-settlement.test.mjs": [
-    "100644",
-    "100644",
-    "26cfc7b3c74b712ada7a2cdf9ffa3769f122981a",
-    "ea78f637ad855b45366c17b4643ad468e21da0c5",
-    "M"
-  ],
-  "acceptance/integration/delivery31.test.mjs": [
-    "100644",
-    "100644",
-    "c84298ea447f52758bcd93c0eaa6aa286476aebf",
-    "2c7dd0a9600859314203b084ed899ec421b84abf",
-    "M"
-  ],
-  "acceptance/integration/demo-recovery.test.mjs": [
-    "100644",
-    "100644",
-    "d54a96e49519d76a06cfb7432151128713ac2d69",
-    "2e8093264e104b26ed49542d56363bd0f0160eca",
-    "M"
-  ],
-  "acceptance/integration/r4-reconstruction.test.mjs": [
-    "000000",
-    "100644",
-    "0000000000000000000000000000000000000000",
-    "62f222c5c6a37f03ced439500bd0ca0da2d9aaf3",
-    "A"
-  ],
-  "acceptance/integration/s3-registration.test.mjs": [
-    "100644",
-    "100644",
-    "8eea12ae3fcd6a7494c925c33ef82129f8054b0d",
-    "e4898fad07bc777a7882397845cbe7a38c84355c",
-    "M"
-  ],
-  "acceptance/integration/settlement-scope-31.test.mjs": [
-    "100644",
-    "100644",
-    "24de70bcee7192469c80323d19feb0701d3ab42b",
-    "6a6d6abf8eabf7bc6e457e450c191e69b3f651f2",
-    "M"
-  ]
-}''')
+PROTECTED = [
+    "acceptance/", ".github/", "scripts/", "audit/u1/visual.mjs", "package.json",
+    "package-lock.json", ".npmrc", ".gitmodules", ":(glob)eslint.config.*",
+    ":(glob)vite.config.*", ".githooks/", "AGENTS.md", "docs/delivery-31/contract.md",
+    "docs/issue_template.md", "docs/pull_request_template.md",
+    ":(glob)docs/database/**/tests/**", "database/requirements.txt",
+]
+
+# #67 / PR #68. The first PostgreSQL gate is one indivisible set of new files.
+# No approval for a subtree, a later edit, or any other file mode.
+EXPECTED = {
+    path: ["000000", "100644", "0" * 40, blob, "A"]
+    for path, blob in {
+        ".github/workflows/database.yml": "bf36f775495cc5abf25f45af9721596668de7eea",
+        "database/requirements.txt": "627fec51b981e419a6d51dac1c93b8e36aba5f94",
+        "docs/database/v1/tests/accept.py": "d81b3619b9d794ca3dbb68f5c1ddda7cdff1672c",
+        "docs/database/v1/tests/concurrency.py": "6966907c68327784c3527f5c3315609c028b849d",
+        "docs/database/v1/tests/correction.sql": "854f5a973b9b4c4258d30deacfca21a0dae06f6c",
+        "docs/database/v1/tests/helpers.sql": "4ca18017f91204a090822492634361614f59f299",
+        "docs/database/v1/tests/payments.sql": "95eb70de90e69518daf35051bac6d2bb9f829448",
+        "docs/database/v1/tests/receipts.sql": "6fd46cd6cadf7c246a0e59deafd8ddf811fb2f68",
+        "docs/database/v1/tests/review.sql": "9de5322fcd0056b0f54fa9cba0119d13c86aae61",
+        "docs/database/v1/tests/settlement.sql": "ee7b6817cb46d92f2260abb5af8762d25fa7cdbb",
+        "docs/database/v1/tests/shipping.sql": "de6b258dc2722f7718cb86836d876821b859e0fd",
+    }.items()
+}
+
 
 def read_changes(raw):
     if not raw:
@@ -178,6 +71,20 @@ def candidate_sha(candidate, cwd=None):
         raise ValueError("Expected an exact full Git SHA or literal HEAD")
     return candidate
 
+def check_database_entry(candidate, cwd=None):
+    # Reject a first migration shipped without *any* protected files. An empty
+    # protected diff is otherwise valid for an ordinary product-only change.
+    entries = {".github/workflows/database.yml", "docs/database/v1/tests/accept.py",
+               "database/requirements.txt"}
+    names = subprocess.check_output([
+        "git", "ls-tree", "-r", "--name-only", "-z", candidate, "--", "database", *sorted(entries),
+    ], cwd=cwd).decode().split("\0")
+    if any(name.startswith("database/") for name in names):
+        missing = entries.difference(names)
+        if missing:
+            raise ValueError(f"Database delivery missing acceptance files: {sorted(missing)}")
+
+
 def verify(base, candidate):
     if not re.fullmatch(r"[0-9a-f]{40}", base):
         raise ValueError("Expected an exact full Git base SHA")
@@ -188,6 +95,7 @@ def verify(base, candidate):
     ])
     changes = read_changes(raw)
     approved(changes)
+    check_database_entry(candidate)
     print(f"Acceptance integrity passed: {len(changes)} protected changes; exact reviewed contract required.")
 
 def self_test():
@@ -220,6 +128,31 @@ def self_test():
         new = git("rev-parse", ":sample").decode().strip()
         real_raw = git("diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--cached")
         assert read_changes(real_raw) == {"sample": ["100644", "100644", old, new, "M"]}
+        # Prove the real Git path filter sees the new acceptance paths. Also
+        # prove that an ordinary product file is not treated as an approval.
+        protected = set(EXPECTED) | {
+            "AGENTS.md", "docs/delivery-31/contract.md", "docs/issue_template.md",
+            "docs/pull_request_template.md", ".githooks/pre-commit", "acceptance/a.test.mjs",
+            "scripts/check_delivery31_contract.py", "docs/database/v1/tests/extra.sql",
+        }
+        for name in protected | {"database/manage.py"}:
+            f = Path(tmp) / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("fixture")
+        git("add", "database/manage.py")
+        try:
+            check_database_entry(git("write-tree").decode().strip(), cwd=tmp)
+        except ValueError as error:
+            if "database.yml" not in str(error):
+                raise
+        else:
+            raise AssertionError("Accepted first database delivery without its gate")
+        git("add", ".")
+        check_database_entry(git("write-tree").decode().strip(), cwd=tmp)
+        filtered = git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+                       "--cached", "--", *PROTECTED)
+        if set(read_changes(filtered)) != protected:
+            raise AssertionError("Unexpected protected paths")
     approved({})
     approved(deepcopy(EXPECTED))
     key = next(iter(EXPECTED))
@@ -235,6 +168,10 @@ def self_test():
         candidate = deepcopy(EXPECTED)
         mutation(candidate)
         cases.append(candidate)
+    for path in EXPECTED:
+        changed = deepcopy(EXPECTED)
+        changed[path][3] = "0" * 40
+        cases.append(changed)
     for case in cases:
         try:
             approved(case)
@@ -244,7 +181,7 @@ def self_test():
     for path, fields in EXPECTED.items():
         raw = (":" + " ".join(fields)).encode() + b"\0" + path.encode() + b"\0"
         assert read_changes(raw) == {path: fields}
-    print("Verifier self-test: exact set and unchanged accepted; 6 tampering cases rejected.")
+    print(f"Verifier self-test: path filter, exact set and unchanged accepted; {len(cases)} tampering cases rejected.")
 
 if __name__ == "__main__":
     try:
