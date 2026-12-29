@@ -7,6 +7,7 @@ DECLARE
   so uuid; req uuid; next_req uuid; line1 uuid; line2 uuid; acct uuid; p uuid; s uuid; s2 uuid;
   corrected uuid; other uuid; file_id uuid; version_id uuid; ar uuid; due uuid; trace_id uuid;
   snap jsonb; allocations jsonb; closed boolean; disabled boolean; old_time timestamptz;
+  moving uuid; audit_count bigint; prior_close jsonb;
 BEGIN
   INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
     VALUES(u,'correction','验收','test','correction');
@@ -67,6 +68,24 @@ BEGIN
       SELECT version_id,share_id,nature,currency,share_amount,share_cny,share_amount,'全单',jsonb_build_object('proof',file_id)
       FROM v_order_cash WHERE sale_id=so;
     UPDATE settlement SET sealed_at=now() WHERE id=version_id;
+    IF i=6 THEN
+      -- 账户和申请都正常。单独解除、重配合法，但同一事务不能拿新归属作更正依据。
+      BEGIN
+        UPDATE payment_match SET reversed_at=clock_timestamp(),reversed_by=u,reversal_reason='普通归属调整'
+          WHERE share_id=s2 AND line_id=line2 AND reversed_at IS NULL;
+        IF NOT FOUND THEN RAISE EXCEPTION '普通撤销未生效'; END IF;
+        INSERT INTO payment_match(share_id,line_id,matched_amount,created_by) VALUES(s2,line1,400,u);
+        IF NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line1 AND paid_amount=1000)
+           OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line2 AND paid_amount=0)
+           OR NOT EXISTS (SELECT FROM v_company_cash WHERE entry_id=p AND expense_cny=1000)
+           THEN RAISE EXCEPTION '正常归属调整失败'; END IF;
+        PERFORM correct_payment(p,900,u,'混入本次更正',jsonb_build_object(s,500));
+        SET CONSTRAINTS ALL IMMEDIATE;
+        RAISE EXCEPTION '普通调整与更正混办扩大了原行';
+      EXCEPTION WHEN check_violation THEN
+        IF position('同笔更正不能另行匹配' IN SQLERRM)=0 THEN RAISE; END IF;
+      END;
+    END IF;
     IF disabled THEN UPDATE party_account SET disabled_at=now() WHERE id=acct; END IF;
     IF closed THEN
       UPDATE payment_request SET closed_by=u,closed_at=clock_timestamp(),close_reason='关闭余款'
@@ -107,6 +126,55 @@ BEGIN
       EXCEPTION WHEN check_violation THEN IF position('扩大原份额' IN SQLERRM)=0 THEN RAISE; END IF; END;
     END IF;
     allocations:=jsonb_build_object(s,CASE WHEN i>=4 THEN 500 ELSE 900 END);
+    IF i>=4 THEN
+      SELECT count(*) INTO audit_count FROM audit_event;
+      SELECT after_state INTO prior_close FROM audit_event WHERE document_id=req AND action='payment.close';
+      -- 1 先转挂再更正，2 先更正再转挂，3 撤销原份额、换份额 ID 转挂同一笔钱。
+      FOR step IN 1..3 LOOP
+        BEGIN
+          moving:=s2;
+          IF step=2 THEN
+            corrected:=correct_payment(p,900,u,'先更正后转挂',allocations);
+            SELECT h.id INTO STRICT moving FROM cash_share h JOIN payment_match m ON m.share_id=h.id
+              WHERE h.entry_id=corrected AND m.line_id=line2 AND m.reversed_at IS NULL;
+          END IF;
+          UPDATE payment_match SET reversed_at=clock_timestamp(),reversed_by=u,reversal_reason='转挂复核'
+            WHERE share_id=moving AND line_id=line2 AND reversed_at IS NULL;
+          IF NOT FOUND THEN RAISE EXCEPTION '缺少原匹配'; END IF;
+          IF step=3 THEN
+            UPDATE cash_share SET reversed_at=now(),reversed_by=u,reversal_reason='重新分配' WHERE id=s2;
+            INSERT INTO cash_share(entry_id,nature,sale_id,share_amount,created_by)
+              VALUES(p,'direct',so,400,u) RETURNING id INTO moving;
+          END IF;
+          INSERT INTO payment_match(share_id,line_id,matched_amount,created_by)
+            SELECT moving,id,400,u FROM payment_request_line
+            WHERE (closed AND request_id=next_req) OR (NOT closed AND id=line1);
+          IF NOT FOUND THEN RAISE EXCEPTION '缺少目标行'; END IF;
+          IF step=1 THEN PERFORM correct_payment(p,900,u,'先转挂后更正',allocations); END IF;
+          SET CONSTRAINTS ALL IMMEDIATE;
+          RAISE EXCEPTION '转挂和更正混办未被拦截 i=%, 顺序=%, 原第一行已付=%, 重申待付=%',i,step,
+            (SELECT paid_amount FROM v_payment_line_balance WHERE line_id=line1),
+            (SELECT sum(payable_amount) FROM v_payment_line_balance WHERE request_id=next_req);
+        EXCEPTION WHEN check_violation THEN
+          IF position('不能另行匹配' IN SQLERRM)=0 THEN RAISE; END IF;
+        END;
+        IF NOT EXISTS (SELECT FROM payment_match WHERE share_id=s AND line_id=line1 AND matched_amount=600 AND reversed_at IS NULL)
+          OR NOT EXISTS (SELECT FROM payment_match WHERE share_id=s2 AND line_id=line2 AND matched_amount=400 AND reversed_at IS NULL)
+          OR NOT EXISTS (SELECT FROM v_company_cash WHERE entry_id=p AND principal=1000)
+          OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line1 AND paid_amount=600)
+          OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line2 AND paid_amount=400)
+          OR NOT EXISTS (SELECT FROM document WHERE id=p AND status='posted' AND replaced_by_id IS NULL)
+          OR NOT EXISTS (SELECT FROM receipt_writeoff WHERE id=trace_id AND share_id=s AND applied_amount=500 AND reversed_at IS NULL)
+          OR NOT EXISTS (SELECT FROM v_order_totals WHERE sale_id=so AND latest_settlement_id=version_id
+                         AND result_cny=-1000 AND direct_cny=1000 AND NOT needs_review)
+          OR (SELECT count(*) FROM audit_event)<>audit_count
+          OR (SELECT after_state FROM audit_event WHERE document_id=req AND action='payment.close') IS DISTINCT FROM prior_close
+          OR (closed AND (prior_close IS NULL OR NOT EXISTS (SELECT FROM payment_request WHERE id=req AND closed_at=old_time)
+             OR (SELECT sum(closed_amount) FROM v_payment_line_balance WHERE request_id=req) IS DISTINCT FROM 2000
+             OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE request_id=next_req AND paid_amount=0 AND payable_amount=2000)))
+          THEN RAISE EXCEPTION '拒绝后原交易、匹配、关闭、重申、追溯、结算或审计变化 i=%, 顺序=%',i,step; END IF;
+      END LOOP;
+    END IF;
     BEGIN
       PERFORM correct_payment(p,900,u,'夹带其他申请行',allocations||jsonb_build_object(other,1));
       RAISE EXCEPTION '允许跨单或跨行';
@@ -125,6 +193,7 @@ BEGIN
         AND sum(closed_amount)=CASE WHEN closed THEN 2100 ELSE 0 END
         FROM v_payment_line_balance WHERE request_id=req) IS DISTINCT FROM true
        OR (i>=4 AND NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line2 AND paid_amount=400))
+       OR (i>=4 AND NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=line1 AND paid_amount=500))
        OR (SELECT sum(expense_cny) FROM v_company_cash) IS DISTINCT FROM i*900
        OR NOT EXISTS(SELECT FROM v_order_totals WHERE sale_id=so AND direct_cny=900 AND result_cny=-1000 AND needs_review)
        OR NOT EXISTS(SELECT FROM settlement_source WHERE settlement_id=version_id AND share_id=s
