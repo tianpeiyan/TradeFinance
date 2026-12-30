@@ -438,3 +438,110 @@ scenario('岗位、个人和单笔授权改变实际范围，旧编辑页被拒�
   await signOut(staff);
   await expect(staff.locator('body')).not.toContainText('员工草稿');
 });
+
+scenario('部分撤权后详情仍为 200，列表、合计、弹窗和导航同步更新，迟到的查询不能恢复金额', async manager => {
+  const temporary = await create(manager, '采购丁', 'partial', 'finance');
+  const staff = await manager.context().browser().newPage();
+  await staff.goto(origin);
+  await activate(staff, 'partial', temporary);
+  const employee = (await (await staff.request.get(origin + '/api/me')).json()).id;
+
+  // The manager uses their own browser session to prepare real records and change access.
+  async function post(path, data, status = 200) {
+    const response = await manager.request.post(origin + '/api/' + path, {
+      data, headers: { Origin: origin, 'X-TradeFinance': '1' },
+    });
+    assert.equal(response.status(), status);
+    return response.json();
+  }
+  async function grant(action, scope) {
+    const { revision } = await (await manager.request.get(origin + '/api/permissions')).json();
+    await post('permissions', { revision, kind: 'person', target: employee, action, scope, objects: [] });
+  }
+  for (const action of ['sale.read', 'sale.amount', 'sale.edit', 'sale.delete', 'customer.read', 'sale.create']) {
+    await grant(action, 'own');
+  }
+  const customer = await post('customers', {
+    key: crypto.randomUUID(), name: '青洲机械', code: 'QZ', contact: '', owner: employee,
+  }, 201);
+  async function draft(description, amount) {
+    return post('sales', {
+      key: crypto.randomUUID(), customer: customer.id, owner: employee, description, amount,
+      date: '2026-10-07', currency: 'CNY', rate: '1',
+    }, 201);
+  }
+  const sale = await draft('联轴器甲', '976.53');
+  await draft('联轴器乙', '220.47');
+  await draft('其他产品', '51.00');
+  await staff.reload();
+  await button(staff, '销售订单').click();
+  const query = staff.getByRole('searchbox');
+  const status = staff.locator('select[name=status]');
+  const list = staff.locator('[data-list]');
+  const dialog = staff.getByRole('dialog');
+  const edit = button(staff.getByRole('row').filter({ hasText: '联轴器甲' }), '编辑');
+  await query.fill('联轴器');
+  await status.selectOption('draft');
+  await button(staff, '查询').click();
+  for (const text of ['976.53', '220.47', '1197.00', '青洲机械']) await expect(list).toContainText(text);
+  await expect(button(staff, '客户管理')).toBeVisible();
+  await expect(button(staff, '新增销售草稿')).toBeVisible();
+  await expect(button(staff, '删除草稿')).toHaveCount(2);
+
+  // Hold only delivery. The original response was authorized and includes both prices.
+  const search = '**/api/sales/search';
+  const held = Promise.withResolvers();
+  await staff.route(search, route => held.resolve(route), { times: 1 });
+  await button(staff, '查询').click();
+  const route = await held.promise;
+  const old = await route.fetch();
+  assert.equal((await old.json()).total_cny, '1197.00');
+  await grant('sale.amount', 'deny');
+  const url = origin + '/api/sales/' + sale.id;
+  const detail = staff.waitForResponse(url);
+  await edit.click();
+  const response = await detail;
+  assert.equal(response.status(), 200);
+  const row = await response.json();
+  assert.equal(row.operations.edit, '');
+  for (const key of ['amount', 'contract_cny', 'currency', 'rate']) assert.ok(!Object.hasOwn(row, key));
+  await expect(dialog).toBeVisible();
+  await expect(field(dialog, 'amount')).toHaveCount(0);
+  await staff.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  async function checkList() {
+    await expect(query).toHaveValue('联轴器');
+    await expect(status).toHaveValue('draft');
+    await expect(list.locator('tbody tr')).toHaveCount(2);
+    await expect(list).not.toContainText(/976\.53|220\.47|1197\.00|可见合同金额|其他产品/);
+  }
+  await checkList();
+  await expect(edit).toBeFocused();
+  const delivered = staff.waitForResponse(search);
+  await route.fulfill({ response: old });
+  await (await delivered).finished();
+  await checkList();
+
+  await grant('customer.read', 'deny');
+  await grant('sale.create', 'deny');
+  await grant('sale.delete', 'deny');
+  await button(staff, '查询').click();
+  await expect(list).not.toContainText('青洲机械');
+  await expect(button(staff, '删除草稿')).toHaveCount(0);
+  await expect(button(staff, '新增销售草稿')).toHaveCount(0);
+  await expect(button(staff, '客户管理')).toHaveCount(0);
+  await checkList();
+  await edit.click();
+  await expect(field(dialog, 'amount')).toHaveCount(0);
+  await field(dialog, 'description').fill('联轴器甲 · 已复核');
+  const saved = staff.waitForResponse(url + '/edit');
+  await button(dialog, '保存').click();
+  const result = await saved;
+  assert.equal(result.status(), 200);
+  assert.ok(!Object.hasOwn(result.request().postDataJSON(), 'amount'));
+  await expect(list).toContainText('联轴器甲 · 已复核');
+  await checkList();
+  const verified = await (await manager.request.get(url)).json();
+  assert.equal(verified.description, '联轴器甲 · 已复核');
+  assert.equal(verified.amount, '976.53');
+});
