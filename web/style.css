@@ -187,3 +187,14 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
   :is([data-rules], [data-list]) tbody tr > :is(th, td) { grid-column: auto; grid-row: auto; }
   :is([data-rules], [data-list]) tbody tr > :is(th, td:last-child) { grid-column: 1 / -1; }
 }
+
+.bank-list { border-top: 1px solid var(--border); padding-top: 12px; }
+.bank-list header, .category-row, .bank-default {
+  display: flex; align-items: center; gap: 10px;
+}
+.bank-list header, .category-row, [data-list] .facts { justify-content: space-between; }
+.bank-default input { width: 17px; height: 17px; min-height: 0; accent-color: var(--blue); }
+.bank-row p { margin-bottom: 6px; }
+.bank-row b { font-variant-numeric: tabular-nums; }
+.bank-row .button, .category-row .button { min-height: 30px; padding: 4px 10px; }
+[data-list] .facts .row-actions { align-items: center; }

@@ -9,7 +9,7 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts, permissions, trade
+from . import accounts, parties, permissions, trade
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 
@@ -21,6 +21,12 @@ def fields(*names):
     for key, value in data.items():
         if key == "revision":
             if type(value) is not int or not 0 < value < 2**31:
+                abort(400)
+        elif key == "categories":
+            if not isinstance(value, list):
+                abort(400)
+        elif key == "is_default":
+            if type(value) is not bool:
                 abort(400)
         elif not isinstance(value, str) or len(value) > 128 or "\0" in value:
             abort(400)
@@ -79,13 +85,17 @@ def application():
             return jsonify(error=str(error)), 400
         if isinstance(error, HTTPException):
             return jsonify(error={401: "请重新登录", 403: "无权执行此操作", 404: "未找到记录",
-                                      409: error.description}
+                                      409: error.description, 503: "银行账号暂不可用，请联系管理员核对密钥配置"}
                            .get(error.code, "请核对请求内容")), error.code
         if isinstance(error, psycopg.IntegrityError):
             if request.endpoint == "save_rule":
                 return jsonify(error="请核对授权方式、数据范围和所选对象"), 409
-            if request.endpoint == "new_customer":
-                return jsonify(error="客户编码不可用，请核对后再保存"), 409
+            if error.diag.constraint_name == "party_code_key":
+                return jsonify(error="单位编码已使用，请更换编码"), 409
+            if error.diag.constraint_name == "category_key":
+                return jsonify(error="供货类别名称已使用"), 409
+            if request.endpoint in ("new_party", "change_party", "change_bank", "new_category", "disable_category"):
+                return jsonify(error="档案或账户已变更，请重新打开后核对"), 409
             if request.endpoint in ("new_sale", "change_sale"):
                 return jsonify(error="请核对订单状态及合同金额"), 409
         if isinstance(error, psycopg.errors.UniqueViolation):
@@ -229,5 +239,6 @@ def application():
         """, (target,)).fetchall())
 
     permissions.register(app, signed_in)
+    parties.register(app, signed_in, fields)
     trade.register(app, signed_in, fields)
     return app

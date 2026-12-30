@@ -40,11 +40,18 @@ def register(app, signed_in):
     @app.get("/api/permissions/objects/<kind>")
     @signed_in(manager=True)
     def objects(db, key, person, kind):
-        if kind == "customer":
+        if kind in ("customer", "partner", "party"):
             rows = db.execute("""
                 SELECT p.id,p.code||' · '||p.name AS label,u.display_name AS owner
                 FROM party p JOIN app_user u ON u.id=p.owner_id
-                WHERE p.kind='customer' AND p.disabled_at IS NULL ORDER BY p.code
+                WHERE p.disabled_at IS NULL AND (%s='party' OR (%s='customer')=(p.kind='customer'))
+                ORDER BY p.code
+            """, (kind, kind))
+        elif kind == "purchase":
+            rows = db.execute("""
+                SELECT d.id,d.number AS label,p.supplier_name AS owner
+                FROM purchase_contract p JOIN document d ON p.id=d.id
+                WHERE d.status<>'void' ORDER BY d.biz_date DESC,d.number
             """)
         elif kind == "sale":
             rows = db.execute("""

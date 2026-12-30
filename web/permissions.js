@@ -8,7 +8,7 @@ const personName = p => escape(p.display_name) + ' · ' + escape(p.login);
 const specific = value => ['granted', 'own_granted'].includes(value);
 const options = entries => entries.map(([key, text]) => `<option value="${key}">${text}</option>`).join('');
 const pending = `<div class="unavailable muted"><strong>未开放</strong>
-  <span>提交、审批、导出、作废、更正、查看完整银行账号、查看成本、查看利润、下载凭证</span></div>`;
+  <span>提交、审批、导出、作废、更正、查看成本、查看利润、下载凭证</span></div>`;
 
 export function permissions({ api, app, dialog, showPage, modal, refresh }) {
   let config, subjects, kind, target, current;
@@ -86,19 +86,34 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
     const key = control.dataset.id;
     const { section, label, extent } = action(key);
     const personal = kind === 'person';
-    const records = ['sale', 'customer'].includes(extent);
+    const records = !['own', 'all'].includes(extent);
     const objects = personal && records ? await api('permissions/objects/' + extent) : [];
     if (!control.isConnected || dialog.open) return;
     const { direct, who, value, source } = describe(key);
+    // Only active parties are candidates. Show retired grants solely on their existing rule.
+    if (direct?.objects.length && ['customer', 'partner', 'party'].includes(extent)) {
+      const active = new Set(objects.map(item => item.id));
+      direct.objects.forEach((id, index) => {
+        if (!active.has(id)) objects.push({ id, label: direct.labels[index], disabled: true });
+      });
+    }
     current = key;
     const selected = direct?.scope || (personal ? 'follow' : 'deny');
-    const available = records ? personal ? ['own', 'granted', 'own_granted', 'all'] : ['own', 'all'] : [extent];
+    const available = extent === 'purchase' ? (personal ? ['granted', 'all'] : ['all']) :
+      records ? personal ? ['own', 'granted', 'own_granted', 'all'] : ['own', 'all'] : [extent];
     const affected = who.length ? who.map(personName).join('、') : '当前没有跟随该设置的员工';
     const modeOptions = personal ? [['follow', '跟随岗位'], ['allow', '单独允许'], ['deny', '单独禁止']] :
       [['deny', '禁止'], ['allow', '允许']];
     const checks = objects.map(item => `<label><input type="checkbox" name="object" value="${item.id}"
-      ${direct?.objects.includes(item.id) ? 'checked' : ''}>${escape(item.label)} · ${escape(item.owner)}</label>`).join('');
+      ${direct?.objects.includes(item.id) ? 'checked' : ''}>${escape(item.label)} ·
+      ${item.disabled ? '已停用，取消后不可重新授权' : escape(item.owner)}</label>`).join('');
     const note = {
+      'party.edit': '需能查看该单位。只有老板可更改负责人。',
+      'party.disable': '需能查看该单位。停用后保留历史，退出新单候选。',
+      'payee.select': '仅对可查看的单位生效。可核对户名、开户行和尾号。',
+      'bank.manage': '需能查看该单位。可新增、更换、停用账户或设为默认。查看完整账号需另行授权。',
+      'bank.read': '仅可按笔查看有权访问的在用单位及其有效账户。',
+      'purchase.reference': '仅限推荐有权选择的供应商。合同按单笔或全公司授权。',
       'sale.create': '新建时须能查看所选客户。',
       'sale.edit': '仅对可查看的草稿生效。修改合同金额还需金额查看权。',
       'sale.delete': '仅可删除能查看、无引用且从未提交的草稿。',

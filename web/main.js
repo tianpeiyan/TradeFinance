@@ -5,6 +5,7 @@ import { refreshFieldError, showFieldError, validateForm } from '../src/form-val
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { playMotion } from '../src/ui-motion.mjs';
+import { parties } from './parties.js';
 import { permissions } from './permissions.js';
 import { trade } from './trade.js';
 import { brand, button, escape, panel, required, workspace } from './ui.js';
@@ -203,7 +204,7 @@ async function load(note = '', { profile, previous, page, state } = {}) {
         return result;
       };
       const refresh = (note, next) => load(note, { page, state: { ...next, user: account.id } });
-      const module = page === 'permissions' ? permissions : trade;
+      const module = { permissions, customers: parties, sales: trade }[page];
       area = module({ me, api: current, app, dialog, showPage, modal, refresh, message, page });
       await area.show(state?.user === account.id ? state : {});
       if (version === generation) message(note);
@@ -243,7 +244,7 @@ function modal(title, content, action = '', target, submit = actions[action]) {
       <div class="form-grid">${subject}${content}</div>${formError}
       <div class="dialog-actions">
         ${button(action ? '取消' : '关闭', 'close', 'quiet')}
-        ${action ? `<button type="submit" class="button ${['disable', 'delete-sale'].includes(action) ? 'danger solid' : 'primary'}">
+        ${action ? `<button type="submit" class="button ${['disable', 'delete-sale', 'disable-party', 'disable-account', 'disable-category'].includes(action) ? 'danger solid' : 'primary'}">
           ${action === 'password' ? '保存并重新登录' : submit}</button>` : ''}
       </div>
     </form></div>`;
