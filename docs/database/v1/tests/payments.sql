@@ -9,8 +9,7 @@ DECLARE
  extra_payment uuid:=gen_random_uuid(); extra_share uuid:=gen_random_uuid();
  snap jsonb:='{"last_four":"0011"}'; js uuid:=gen_random_uuid(); k uuid:=gen_random_uuid();
 BEGIN
- INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
- VALUES(u,'pay-test','经办','test',u::text);
+ PERFORM tf_test.actor(u,'pay-test','经办',u::text);
  INSERT INTO party(id,kind,code,name,owner_id,created_by)
  VALUES(buyer,'customer','PAY-C','客户',u,u),(vendor,'supplier','PAY-V','工厂',u,u);
  INSERT INTO party_account(id,party_id,account_type,holder,number_encrypted,key_ref,last_four,is_default,created_by)

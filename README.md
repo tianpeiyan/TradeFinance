@@ -8,9 +8,54 @@
 2. 读[业务需求](docs/requirements.md)和[金额口径](docs/business-model.md)。例如先付采购款 1,000 元，后来关联销售订单。订单已付增加 1,000 元，公司支出保持不变。
 3. 核对现有行为可从[回归用例](docs/demo-acceptance.md)找到场景，再查[业务源码](src/)。正式版从[数据库设计总览](docs/database/v1/README.md)进入，按需查具体表和测试。实施范围和验收条件看对应 Issue。
 
-## 正式版数据库
+## 正式版登录与人员管理
 
-[安装、检查和恢复](docs/database/v1/README.md#operations) · [独立 PostgreSQL 16 验收](docs/database/v1/README.md#verification) · [迁移入口](database/manage.py)。F1 只交付数据库基础。[登录与人员管理](https://github.com/tianpeiyan/TradeFinance/issues/73)将接入正式版构建和真实账户验收。当前没有正式版网页发布包。
+[#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 开放个人登录、改密和老板的人员管理。业务单据、资金操作和权限配置页尚未开放。正式发布只取 `dist/`、[server/](server/) 和 [database/](database/)，不携带旧应用、测试、虚拟环境或凭据。
+
+### 准备与启动
+
+1. 按[数据库安装与升级](docs/database/v1/README.md#operations)准备 PostgreSQL 16、数据库名、环境和分角色的凭据文件，迁移至 `0002`。只有四个预置岗位，没有预置人员。旧经办人不会自动得到登录权限。
+2. 在仓库根目录用 Node 24 和独立的 Python 3.12 虚拟环境执行以下命令。默认构建以 [web/](web/) 为入口，服务只提供正式构建。使用 Flask 和 Waitress 提供同源页面与接口，复用 psycopg 和数据库启动检查。密码交给 [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) 的 Argon2id 实现处理。
+
+```sh
+npm ci
+npm run build
+python -m pip install -r server/requirements.txt
+```
+
+3. 仅首次启用时，由获授权的运维人员在受控终端提供 `tf_migrator` 凭据，运行 `python -B -m server init-owner <账号> <姓名>`。由老板本人交互输入密码。无公开注册接口，已开通后不能重复初始化。非交互调用只接受安全管道输入，密码不得写入命令行、日志或配置。
+4. 单独启动服务，进程只持有 `tf_runtime` 的 `PGPASSFILE`。沿用 `TF_DB_HOST`、`TF_DB_PORT`、`TF_DB_ENV`、`TF_DB_NAME`。以下地址仅限本机预发布库，浏览器按相同地址访问。
+
+```sh
+export TF_ORIGIN=http://127.0.0.1:8080
+python -B -m server serve --port 8080
+```
+
+服务只监听本机。生产配置要求 `TF_ORIGIN` 为 HTTPS 站点源，含必要端口，不带路径和尾斜线。前置代理须保留 Host 与 Origin，关闭请求体、Cookie 和敏感参数日志。站点未配置、环境不符、连接验收库、版本不符或正式构建缺失时拒绝启动。本阶段不含线上部署。
+
+### 开通、退出和恢复
+
+- 老板在「人员管理」中开通账号、选择一个岗位并设置临时密码，通过安全渠道单独交给本人。账号用 3 至 40 位字母、数字或 `._-`，以字母或数字开头，不区分大小写。密码 15 至 128 个字符。临时密码 24 小时有效，登录后只能修改本人密码或退出，改密后重新登录。
+- 「改岗」在下一次请求生效。「停用」立即撤销所有设备的会话，重新启用后须重新登录。「记录」可核对经办人、时间及变更前后状态。系统至少保留一位已设置本人密码的在用老板。
+- 忘记密码的员工请老板核实身份并重置临时密码。老板本人失去访问权限时，运维核验本人后在受控终端使用迁移角色运行 `python -B -m server recover-owner <账号>`，由本人输入新密码。只恢复在用老板，不改人员 ID 或岗位。主动改密、重置和恢复都使既有会话失效。
+- 同一账号 10 分钟内连续失败 5 次后限制尝试。普通会话最长 8 小时，临时会话最多 15 分钟。浏览器只用 HttpOnly、SameSite=Strict 的会话 Cookie，HTTPS 下强制 Secure。数据库只保存绑定站点和库名的会话摘要。退出删除当前会话，页面后退或切换账号时重新取身份。参见 [OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
+
+### 正式版隔离验收
+
+准备以上依赖及 PostgreSQL 16 命令行工具，使用非 root 账号。将受信基线导出至仓库外的空临时目录。两套验收分别启动私有临时集群，只使用合成数据。[数据库验收](docs/database/v1/README.md#verification)核对升级、历史、并发和恢复。[服务和浏览器验收](acceptance/accounts/test_accounts.py)使用本机构建和真实账号流程。PR 在 [database](.github/workflows/database.yml) 中运行两套验收，前端 Lint 沿用 [demo-gate](.github/workflows/demo-ci.yml)。
+
+```sh
+npm run lint
+npm run build
+python -m pip install ruff==0.17.8
+ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance/accounts docs/database/v1/tests
+npm exec -- playwright install chromium
+prior=$(mktemp -d)
+git archive origin/main database | tar -x -C "$prior"
+export TF_BASE_DATABASE="$prior/database"
+python -u docs/database/v1/tests/accept.py
+python -B -u acceptance/accounts/test_accounts.py
+```
 
 ## 单机版历史参考
 

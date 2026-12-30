@@ -1,13 +1,14 @@
 """Database acceptance. Always create a private, disposable PostgreSQL cluster."""
-from decimal import Decimal
 import os
-from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from decimal import Decimal
+from pathlib import Path
 
 import psycopg
 from psycopg import sql
@@ -45,7 +46,7 @@ def provision(name, environment="ci", release=DB):
 
 
 def refuse(action, expected, program=MANAGE):
-    result = subprocess.run([*program, action], text=True, capture_output=True)
+    result = subprocess.run([*program, action], check=False, text=True, capture_output=True)
     require(result.returncode != 0 and expected in result.stderr,
             f"expected {expected}: {result.stderr}")
 
@@ -138,7 +139,16 @@ def migration_tests(temp, expected):
             require(not admin.execute(sql.SQL("SELECT EXISTS (SELECT FROM tf.{})").format(
                 sql.Identifier(table))).fetchone()[0], f"unexpected initialization: {table}")
         require([row[:2] for row in history(admin)] == expected, "migration history differs from release")
+        require(admin.execute("SELECT code,name FROM tf.app_role ORDER BY code").fetchall() ==
+                [('finance', '财务'), ('owner', '老板'), ('purchase', '采购'), ('sales', '业务员')],
+                "unexpected role definitions")
+        for table in ("login_credential", "login_session", "login_limit", "user_role", "role_permission"):
+            require(not admin.execute(sql.SQL("SELECT FROM tf.{}").format(sql.Identifier(table))).fetchall(),
+                    f"unexpected identity data: {table}")
         fresh = schema(admin)
+        admin.execute("GRANT INSERT ON tf.user_role TO tf_runtime")
+        refuse("check", "unexpected identity roles")
+        admin.execute("REVOKE INSERT ON tf.user_role FROM tf_runtime")
         admin.execute("ALTER TABLE tf.payment_match DISABLE TRIGGER cash_match")
         refuse("check", "missing critical business structure")
         admin.execute("ALTER TABLE tf.payment_match ENABLE TRIGGER cash_match")
@@ -162,10 +172,10 @@ def upgrade_test(base, expected, fresh):
     name = "tf_ci_upgrade"
     provision(name, release=base)
     run(sys.executable, str(base / "manage.py"), "migrate")
+    psql(name, ADMIN, "-f", TESTS / "helpers.sql")
     with connect(name, APP) as db, db.transaction():
         actor = db.execute("""
-            INSERT INTO tf.app_user(login,display_name,identity_provider,identity_subject)
-            VALUES ('upgrade','验收','test','upgrade') RETURNING id
+            SELECT tf_test.actor(gen_random_uuid(),'upgrade','验收','upgrade')
         """).fetchone()[0]
         receipt = db.execute("""
             INSERT INTO tf.document(kind,number,biz_date,status,created_by)
@@ -178,6 +188,31 @@ def upgrade_test(base, expected, fresh):
     with connect(name) as admin:
         old = history(admin)
         require(old and [row[:2] for row in old] == expected[:len(old)], "published migration rewritten")
+        if old[-1][0] == "0001":
+            with connect(name, APP) as db, db.transaction():
+                role = db.execute("""
+                    INSERT INTO tf.app_role(code,name) VALUES ('legacy','原岗位') RETURNING id
+                """).fetchone()[0]
+                db.execute("INSERT INTO tf.user_role(user_id,role_id,assigned_by) VALUES (%s,%s,%s)",
+                           (actor, role, actor))
+                db.execute("INSERT INTO tf.role_permission VALUES(%s,'sale.read','own')", (role,))
+                event = db.execute("""
+                    INSERT INTO tf.audit_event(actor_id,operation_id,action,entity_type,entity_id,after_state)
+                    VALUES (%s,gen_random_uuid(),'legacy','app_user',%s,'{}') RETURNING *
+                """, (actor, actor)).fetchone()
+            admin.execute("""
+                CREATE FUNCTION tf_control.stop_upgrade() RETURNS event_trigger
+                LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt upgrade'; END$$;
+                CREATE EVENT TRIGGER stop_upgrade ON ddl_command_end
+                  WHEN TAG IN ('CREATE VIEW') EXECUTE FUNCTION tf_control.stop_upgrade()
+            """)
+            refuse("migrate", "P0001")
+            require(history(admin) == old and admin.execute("""
+                SELECT to_regclass('tf.login_credential') IS NULL
+                  AND has_table_privilege('tf_runtime','tf.app_user','INSERT')
+                  AND (SELECT count(*) FROM tf.app_role)=1
+            """).fetchone()[0], "interrupted account upgrade left schema, roles or grants")
+            admin.execute("DROP EVENT TRIGGER stop_upgrade")
         run(*MANAGE, "migrate")
         run(*MANAGE, "verify")
         rerun(admin)
@@ -190,6 +225,18 @@ def upgrade_test(base, expected, fresh):
             SELECT c.entry_id,d.created_by,c.income_cny FROM tf.v_company_cash c
             JOIN tf.document d ON d.id=c.entry_id
         """).fetchall() == [(receipt, actor, Decimal("1250.50"))], "historical receipt changed")
+        require(db.execute("""
+            SELECT id,login,identity_provider,identity_subject FROM tf.app_user
+        """).fetchall() == [(actor, 'upgrade', 'test', 'upgrade')], "operator changed")
+        require(not db.execute("SELECT FROM tf.account_directory").fetchall(), "legacy identity can log in")
+        if old[-1][0] == "0001":
+            require(db.execute("""
+                SELECT r.id,r.code,ur.user_id,ur.assigned_by,p.action_key,p.scope
+                FROM tf.app_role r JOIN tf.user_role ur ON ur.role_id=r.id
+                JOIN tf.role_permission p ON p.role_id=r.id
+            """).fetchall() == [(role, 'legacy', actor, actor, 'sale.read', 'own')], "legacy assignment changed")
+            require(db.execute("SELECT * FROM tf.audit_event").fetchall() == [event], "old audit changed")
+    restricted(name)
     print(f"Verified upgrade {old[-1][0]} -> {expected[-1][0]}, preserving receipt and operator.")
 
 
@@ -264,6 +311,10 @@ def restricted(name):
             "UPDATE settlement SET result_cny=0", "DELETE FROM settlement",
             "UPDATE settlement_source SET included_cny=0", "DELETE FROM settlement_adjustment",
             "UPDATE number_counter SET last_value=1", "DELETE FROM tf_release.history",
+            "INSERT INTO app_user DEFAULT VALUES", "UPDATE app_user SET disabled_at=now()",
+            "INSERT INTO app_role DEFAULT VALUES", "INSERT INTO user_role DEFAULT VALUES",
+            "DELETE FROM user_role", "INSERT INTO role_permission DEFAULT VALUES",
+            "UPDATE login_credential SET revision=1", "INSERT INTO login_credential DEFAULT VALUES",
             "UPDATE tf_control.target SET environment='production'",
         ):
             try:
@@ -282,7 +333,8 @@ def recovery_test(temp):
     restricted(source)
     before = snapshot(source)
     archive = temp / "db.dump"
-    run("pg_dump", "-U", OWNER, "-d", source, "-Fc", "-n", "tf", "-n", "tf_release", "-f", archive)
+    run("pg_dump", "-U", OWNER, "-d", source, "-Fc", "-n", "tf", "-n", "tf_release",
+        "--exclude-table-data=tf.login_session", "-f", archive)
     provision(target)
     run("pg_restore", "-U", OWNER, "-d", target, "--no-owner", "--single-transaction",
         "--exit-on-error", archive)
@@ -292,7 +344,8 @@ def recovery_test(temp):
     print("Restricted DML, amount selection, privileges and isolated restore passed.")
 
 
-def main():
+@contextmanager
+def isolated_cluster():
     require(subprocess.check_output(["initdb", "--version"], text=True).split()[2].startswith("16."),
             "use PostgreSQL 16 tools")
     for key in list(os.environ):
@@ -309,16 +362,21 @@ def main():
         try:
             with connect("postgres") as db:
                 db.execute("CREATE ROLE tf_migrator LOGIN; CREATE ROLE tf_runtime LOGIN")
-            expected = [(v, digest) for v, digest, _ in runpy.run_path(MANAGE[1])["VERSIONS"]]
-            fresh = migration_tests(temp, expected)
-            if "TF_BASE_DATABASE" in os.environ:
-                upgrade_test(Path(os.environ["TF_BASE_DATABASE"]), expected, fresh)
-            else:
-                print("No TF_BASE_DATABASE supplied. Published-base upgrade not tested.")
-            business_tests()
-            recovery_test(temp)
+            yield temp
         finally:
             run("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
+
+
+def main():
+    with isolated_cluster() as temp:
+        expected = [(v, digest) for v, digest, _ in runpy.run_path(MANAGE[1])["VERSIONS"]]
+        fresh = migration_tests(temp, expected)
+        if "TF_BASE_DATABASE" in os.environ:
+            upgrade_test(Path(os.environ["TF_BASE_DATABASE"]), expected, fresh)
+        else:
+            print("No TF_BASE_DATABASE supplied. Published-base upgrade not tested.")
+        business_tests()
+        recovery_test(temp)
 
 
 if __name__ == "__main__":

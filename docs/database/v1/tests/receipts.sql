@@ -18,8 +18,7 @@ DECLARE
     other_buyer uuid:=gen_random_uuid();
     violated text;
 BEGIN
-    INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
-    VALUES (actor,'receipt-test','收款经办','test',actor::text);
+    PERFORM tf_test.actor(actor,'receipt-test','收款经办',actor::text);
     INSERT INTO party(id,kind,code,name,owner_id,created_by)
     VALUES (buyer,'customer','RC-BUYER','收款客户',actor,actor);
 

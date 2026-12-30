@@ -15,8 +15,7 @@ def require(ok, message):
 def seed(db):
     with db.transaction():
         db.execute("""
-          INSERT INTO app_user(login,display_name,identity_provider,identity_subject)
-          VALUES ('race','并发验收','test','race')
+          SELECT tf_test.actor(gen_random_uuid(),'race','并发验收','race')
         """)
         actor = db.execute("SELECT id FROM app_user").fetchone()[0]
         req, line = uuid4(), uuid4()

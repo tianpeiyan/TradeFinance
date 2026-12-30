@@ -11,8 +11,7 @@ DECLARE
   deposit uuid:=gen_random_uuid(); replacement uuid:=gen_random_uuid();
   acct1 jsonb:='{"last_four":"1001"}'; acct2 jsonb:='{"last_four":"1002"}';
 BEGIN
-  INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
-    VALUES(u,'review','验收','test',u::text);
+  PERFORM tf_test.actor(u,'review','验收',u::text);
   INSERT INTO party(id,kind,code,name,owner_id,created_by)
     VALUES(buyer,'customer','C','客户',u,u),(vendor,'supplier','V','供货方',u,u);
   INSERT INTO party_account(id,party_id,account_type,holder,number_encrypted,key_ref,last_four,created_by)

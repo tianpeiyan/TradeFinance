@@ -11,8 +11,7 @@ DECLARE
     merged uuid := gen_random_uuid(); whole uuid := gen_random_uuid();
     ar_a uuid := gen_random_uuid(); ar_b uuid := gen_random_uuid();
 BEGIN
-    INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
-    VALUES (actor,'shipping','出运验收','test','shipping');
+    PERFORM tf_test.actor(actor,'shipping','出运验收','shipping');
     INSERT INTO party(id,kind,code,name,owner_id,created_by)
     VALUES (customer,'customer','SHIP-C','出运客户',actor,actor);
     INSERT INTO document(id,kind,number,biz_date,status,created_by) VALUES

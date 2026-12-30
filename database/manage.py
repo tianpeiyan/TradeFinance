@@ -2,12 +2,11 @@
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 import psycopg
-
 
 ROOT = Path(__file__).resolve().parent
 # Append a version, never rewrite a released one. Names and bytes are both hashed.
@@ -15,6 +14,7 @@ VERSIONS = [
     ("0001", "7090bd5dd3b5b8787dbff49819aa4c4d381ac4c7790b1f91dc0366b38a099288",
      ("10_core.sql", "20_trade.sql", "30_shipping.sql", "40_cash.sql",
       "50_settlement.sql", "55_changes.sql", "60_integrity.sql")),
+    ("0002", "7b93516a4613d381a040bd57a7398afe97c5da82b859bc806d5dd965c74d9ae3", ("accounts.sql",)),
 ]
 LOCK = 670016
 
@@ -126,14 +126,15 @@ def apply(db, scripts, migrate):
           WHERE NOT EXISTS (SELECT FROM pg_index WHERE indrelid=to_regclass(tbl)
                             AND indexrelid=to_regclass(idx) AND indisvalid AND indisunique)
         ) AND NOT EXISTS (
-          SELECT FROM (VALUES ('tf.document','document_body'), ('tf.payment_match','cash_match'),
+          SELECT FROM (VALUES ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
+                             ('tf.payment_match','cash_match'),
                              ('tf.audit_event','audit_immutable'), ('tf.approval_event','approval_immutable'),
                              ('tf.settlement','settlement_save'), ('tf.settlement_source','source_frozen'),
                              ('tf.settlement_adjustment','adjustment_frozen')) AS required(tbl,guard)
           WHERE NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(tbl)
                             AND tgname=guard AND tgenabled IN ('O','A'))
         ) AND NOT EXISTS (
-          SELECT FROM (VALUES ('tf.v_order_totals'), ('tf.v_company_cash'),
+          SELECT FROM (VALUES ('tf.account_directory'), ('tf.v_order_totals'), ('tf.v_company_cash'),
                              ('tf.v_payment_line_balance'), ('tf.v_receivable_balance')) AS required(view_name)
           WHERE NOT EXISTS (SELECT FROM pg_class WHERE oid=to_regclass(view_name) AND relkind='v')
         )
@@ -155,6 +156,20 @@ def apply(db, scripts, migrate):
           AND NOT has_table_privilege('tf_runtime','tf_release.history','INSERT,UPDATE,DELETE')
     """).fetchone()[0]
     require(safe, "unsafe runtime grants")
+    accounts = db.execute("""
+        SELECT (SELECT count(*)=4 FROM tf.app_role WHERE disabled_at IS NULL AND (code,name) IN
+                (('owner','老板'),('finance','财务'),('purchase','采购'),('sales','业务员')))
+          AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='tf'::regnamespace
+            AND relname IN ('app_user','app_role','user_role','role_permission','login_credential')
+            AND (has_any_column_privilege('tf_runtime',oid,'INSERT,UPDATE')
+                 OR has_table_privilege('tf_runtime',oid,'DELETE')))
+          AND has_table_privilege('tf_runtime','tf.login_credential','SELECT')
+          AND has_table_privilege('tf_runtime','tf.login_session','INSERT')
+          AND has_table_privilege('tf_runtime','tf.login_limit','INSERT')
+          AND has_function_privilege('tf_runtime','tf.open_account(bytea,text,text,text,text)','EXECUTE')
+          AND has_function_privilege('tf_runtime','tf.change_account(bytea,uuid,integer,text,text)','EXECUTE')
+    """).fetchone()[0]
+    require(accounts, "unexpected identity roles or runtime permissions")
     return len(expected) - len(actual)
 
 

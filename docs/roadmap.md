@@ -1,13 +1,14 @@
 # 项目进度
 
-**正式版 F1 数据库基础已合并，下一阶段为 F2。** 单机试用结束，业务流程和试用反馈作为正式版开发依据。正式版面向一家公司多人协作，尚无正式后端和生产部署。
+**正式版已进入 F2.1 登录与人员管理。** 单机试用结束，业务流程和试用反馈作为正式版开发依据。正式版面向一家公司多人协作，当前只开放账号相关功能，尚未生产部署。
 
 | 阶段 | 当前依据与交付边界 |
 | --- | --- |
 | 单机试用 | [已合并业务流程](https://github.com/tianpeiyan/TradeFinance/pull/64)用于核对现有行为。Windows 便携包已交付，见 [PR #65](https://github.com/tianpeiyan/TradeFinance/pull/65) 和[现场记录 #50](https://github.com/tianpeiyan/TradeFinance/issues/50)。单机专属功能和测试退出日常维护 |
 | F0 数据库设计 | [PostgreSQL 16 设计](database/v1/README.md)已在隔离库验证 |
 | F1 数据库基础 | [PR #68](https://github.com/tianpeiyan/TradeFinance/pull/68) 已交付 [#67](https://github.com/tianpeiyan/TradeFinance/issues/67) 的[版本化迁移、受限账号、隔离验收和恢复操作](database/v1/README.md#operations)。本阶段不改业务界面、不接生产库 |
-| 后续计划 | F2 [登录和人员](https://github.com/tianpeiyan/TradeFinance/issues/73)、[权限管理](https://github.com/tianpeiyan/TradeFinance/issues/74)、往来档案和附件。F3 销售、采购及付款。F4 出运、结汇及收款。F5 结算、看板与上线验收。各阶段另行确认范围 |
+| F2.1 登录与人员管理 | [#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 使用真实账号、岗位与受限服务，见[开通与恢复](../README.md#正式版登录与人员管理) |
+| 后续计划 | F2.2 [权限管理](https://github.com/tianpeiyan/TradeFinance/issues/74)、往来档案和附件。F3 销售、采购及付款。F4 出运、结汇及收款。F5 结算、看板与上线验收。各阶段另行确认范围 |
 
 功能合并后更新本页。每次只处理明确交办的 Issue，在独立分支实现，提交 PR 并附实际验证结果，由项目评审者审核合并。
 
