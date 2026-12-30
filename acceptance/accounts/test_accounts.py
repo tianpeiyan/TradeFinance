@@ -221,6 +221,9 @@ class Accounts(unittest.TestCase):
         run(*MANAGE, "migrate")
         refused("TF_ORIGIN", TF_ORIGIN="")
         refused("TF_ORIGIN", TF_ORIGIN="http://external.invalid")
+        for port in ("bad", "70000", "0", ""):
+            with self.subTest(port=port):
+                refused("TF_ORIGIN", TF_ORIGIN=f"https://example.invalid:{port}")
         self.db.execute("UPDATE tf_release.history SET checksum='unexpected' WHERE version='0002'")
         refused("unexpected version")
 
