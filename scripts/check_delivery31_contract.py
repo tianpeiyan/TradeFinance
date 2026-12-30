@@ -14,61 +14,17 @@ PROTECTED = [
 # Only an independent maintenance PR may register the exact *pending* raw diff.
 # Binding its old blobs to the trusted tree consumes the approval after merge.
 PENDING = {
-    ".github/workflows/database.yml": [
-        "100644", "100644", "5f6bfd920bfb45804348f33e458e37ea4381d8e7",
-        "82fab3ea03f8c1c7c0fa67443b36a78d85de2ac3", "M",
-    ],
     "acceptance/accounts/browser.mjs": [
-        "000000", "100644", "0000000000000000000000000000000000000000",
-        "b2718c5af7076d073693d0988bee7a87cb9371eb", "A",
+        "100644", "100644", "b2718c5af7076d073693d0988bee7a87cb9371eb",
+        "7fcdbb7e37c07399b16e1f138b661ce5d1659530", "M",
     ],
     "acceptance/accounts/test_accounts.py": [
-        "000000", "100644", "0000000000000000000000000000000000000000",
-        "8c4fa1356b8a3826652a7d012452fc9a4c75496a", "A",
+        "100644", "100644", "8c4fa1356b8a3826652a7d012452fc9a4c75496a",
+        "a87341704b264cae8efd53b5c9320a11b09e3062", "M",
     ],
     "docs/database/v1/tests/accept.py": [
-        "100644", "100644", "87dd9b5cec7ce488a5d01f741f2ea828d15339bd",
-        "3e137e028952959938d1ce182cbc44bfcd13c70e", "M",
-    ],
-    "docs/database/v1/tests/concurrency.py": [
-        "100644", "100644", "6966907c68327784c3527f5c3315609c028b849d",
-        "2c1814fa933a97e2746fd49521450a2fc29de1cc", "M",
-    ],
-    "docs/database/v1/tests/correction.sql": [
-        "100644", "100644", "cabfbdfc585720ae98f875252a2d5d1fda920b17",
-        "1cbb9c15fc94e36ccd42c38aedbcd14be58356e9", "M",
-    ],
-    "docs/database/v1/tests/helpers.sql": [
-        "100644", "100644", "4ca18017f91204a090822492634361614f59f299",
-        "3daca32688e1380beda256a164dd290d94d04d5a", "M",
-    ],
-    "docs/database/v1/tests/payments.sql": [
-        "100644", "100644", "cf0d188a230ce6a278547e5221341a0c6f3e40bd",
-        "90d322e71400c4457861d8c7077c0baef45e5535", "M",
-    ],
-    "docs/database/v1/tests/receipts.sql": [
-        "100644", "100644", "6fd46cd6cadf7c246a0e59deafd8ddf811fb2f68",
-        "b18402007ad3139362e729cd7506a7d838ba0fb3", "M",
-    ],
-    "docs/database/v1/tests/review.sql": [
-        "100644", "100644", "df9fecc807e929245ece2fc01388492c9c9000d7",
-        "18830f77ef5afe1196df986d117ca66136588d2c", "M",
-    ],
-    "docs/database/v1/tests/settlement.sql": [
-        "100644", "100644", "ee7b6817cb46d92f2260abb5af8762d25fa7cdbb",
-        "ac15b89cb236438988afba41473650310ad09fa0", "M",
-    ],
-    "docs/database/v1/tests/shipping.sql": [
-        "100644", "100644", "de6b258dc2722f7718cb86836d876821b859e0fd",
-        "bff0d5ef3984736c7f33433c9a72cb95117df494", "M",
-    ],
-    "eslint.config.mjs": [
-        "100644", "100644", "773f0ac6883f752784bd82c5114b3eaa05a148cb",
-        "b17e9bcc11a5a7aec3aec262b487d951d40fbfdf", "M",
-    ],
-    "package.json": [
-        "100644", "100644", "792cd7da6d6f3fdf38a90626b251d0ea70390bfa",
-        "f71a47cdeddddec71984d5e96e658c82f50777cf", "M",
+        "100644", "100644", "3e137e028952959938d1ce182cbc44bfcd13c70e",
+        "c6a3cc2f14dba5c03b66b69f9870cff153f5dd5c", "M",
     ],
 }
 
