@@ -1,12 +1,12 @@
 # 表和字段字典
 
-[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 39 张表，11 个视图
+[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 41 张表，14 个视图
 
-按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 39 张表。
+按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 41 张表。
 
 | 模块 | 对象 |
 | --- | --- |
-| 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) · [登录与会话](#登录与会话) |
+| 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) · [登录与会话](#登录与会话) · [权限设置](#权限设置) |
 | 往来档案 | [party](#party) · [supply_category](#supply_category) · [supplier_category](#supplier_category) · [party_account](#party_account) |
 | 单据和审计 | [document](#document) · [document_grant](#document_grant) · [party_grant](#party_grant) · [approval_event](#approval_event) · [request_dedup](#request_dedup) · [audit_event](#audit_event) |
 | 销售、采购与申请 | [sales_order](#sales_order) · [sales_item](#sales_item) · [margin_estimate](#margin_estimate) · [purchase_contract](#purchase_contract) · [payment_request](#payment_request) · [payment_request_line](#payment_request_line) · [number_counter](#number_counter) |
@@ -87,6 +87,18 @@
 
 - `FOREIGN KEY (role_id) REFERENCES app_role(id)`
 - `PRIMARY KEY (role_id, action_key)`
+
+## 权限设置
+
+[0003](../../../database/migrations/0003/permissions.sql) 只允许在用且已完成首次改密的老板通过 `save_permission` 调整一项操作。岗位或个人未配置时按现行岗位或默认禁止处理。
+
+| 对象 | 字段与约束 |
+| --- | --- |
+| `user_permission` | `user_id uuid` 引用 `login_credential`，与 `action_key required_text` 组成主键。必填 `scope text` 为禁止、本人负责、仅明确授权、本人负责及明确授权、全公司之一。恢复跟随时删除该例外及对应授权对象 |
+| `permission_version` | 唯一行，主键 `singleton boolean` 固定为真。`revision integer` 从 1 起，保存权限、开通账号、改岗及停启用时递增 |
+| `permission_action` 视图 | 操作键、模块、名称和可用范围。新增限本人，整笔到账核对限全公司。客户及订单的单笔范围在个人设置中指定 |
+| `permission_rule` 视图 | 授权对象类型和 ID、操作、范围、具体记录的 ID 及名称或单号。审计保留变更前后快照 |
+| `effective_permission` 视图 | 在用且完成改密的人员按动作取最终范围。老板有全部权限，其他人按个人、岗位、禁止的顺序取值。具体对象另由 `permits` 校验 |
 
 ## party
 
@@ -197,13 +209,14 @@
 | --- | --- | --- | --- | --- |
 | `document_id` | 单据 | `uuid` | 必填 | — |
 | `user_id` | 人员 | `uuid` | 必填 | — |
+| `action_key` | 允许的操作，旧记录不生效 | `required_text` | 必填 | `legacy` |
 | `granted_by` | 授权人 | `uuid` | 必填 | — |
 | `granted_at` | 授权时间 | `timestamp with time zone` | 必填 | `now()` |
 
 - `FOREIGN KEY (document_id) REFERENCES document(id)`
 - `FOREIGN KEY (granted_by) REFERENCES app_user(id)`
 - `FOREIGN KEY (user_id) REFERENCES app_user(id)`
-- `PRIMARY KEY (document_id, user_id)`
+- `PRIMARY KEY (document_id, user_id, action_key)`
 
 ## party_grant
 
@@ -213,13 +226,14 @@
 | --- | --- | --- | --- | --- |
 | `party_id` | 往来单位 | `uuid` | 必填 | — |
 | `user_id` | 人员 | `uuid` | 必填 | — |
+| `action_key` | 允许的操作，旧记录不生效 | `required_text` | 必填 | `legacy` |
 | `granted_by` | 授权人 | `uuid` | 必填 | — |
 | `granted_at` | 授权时间 | `timestamp with time zone` | 必填 | `now()` |
 
 - `FOREIGN KEY (granted_by) REFERENCES app_user(id)`
 - `FOREIGN KEY (party_id) REFERENCES party(id)`
 - `FOREIGN KEY (user_id) REFERENCES app_user(id)`
-- `PRIMARY KEY (party_id, user_id)`
+- `PRIMARY KEY (party_id, user_id, action_key)`
 
 ## approval_event
 

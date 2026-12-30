@@ -113,8 +113,9 @@ def issue_session(db, login, previous):
 
 def current(db, session):
     return db.execute("""
-        SELECT a.* FROM login_session s JOIN account_directory a ON a.id=s.user_id
-        JOIN login_credential c ON c.user_id=a.id
+        SELECT a.*,v.revision AS access_revision
+        FROM login_session s JOIN account_directory a ON a.id=s.user_id
+        JOIN login_credential c ON c.user_id=a.id CROSS JOIN permission_version v
         WHERE s.digest=%s AND s.expires_at>clock_timestamp() AND a.disabled_at IS NULL
           AND (c.temporary_until IS NULL OR c.temporary_until>clock_timestamp())
     """, (session,)).fetchone()

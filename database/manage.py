@@ -15,6 +15,7 @@ VERSIONS = [
      ("10_core.sql", "20_trade.sql", "30_shipping.sql", "40_cash.sql",
       "50_settlement.sql", "55_changes.sql", "60_integrity.sql")),
     ("0002", "7b93516a4613d381a040bd57a7398afe97c5da82b859bc806d5dd965c74d9ae3", ("accounts.sql",)),
+    ("0003", "a317fd92d2ceaff18d18b3a1c77e4bbff914900490bb3de2298af9b61d4350dd", ("permissions.sql",)),
 ]
 LOCK = 670016
 
@@ -126,7 +127,8 @@ def apply(db, scripts, migrate):
           WHERE NOT EXISTS (SELECT FROM pg_index WHERE indrelid=to_regclass(tbl)
                             AND indexrelid=to_regclass(idx) AND indisvalid AND indisunique)
         ) AND NOT EXISTS (
-          SELECT FROM (VALUES ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
+          SELECT FROM (VALUES ('tf.audit_event','permission_audit'),
+                             ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
                              ('tf.payment_match','cash_match'),
                              ('tf.audit_event','audit_immutable'), ('tf.approval_event','approval_immutable'),
                              ('tf.settlement','settlement_save'), ('tf.settlement_source','source_frozen'),
@@ -134,7 +136,8 @@ def apply(db, scripts, migrate):
           WHERE NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(tbl)
                             AND tgname=guard AND tgenabled IN ('O','A'))
         ) AND NOT EXISTS (
-          SELECT FROM (VALUES ('tf.account_directory'), ('tf.v_order_totals'), ('tf.v_company_cash'),
+          SELECT FROM (VALUES ('tf.permission_rule'), ('tf.effective_permission'),
+                             ('tf.account_directory'), ('tf.v_order_totals'), ('tf.v_company_cash'),
                              ('tf.v_payment_line_balance'), ('tf.v_receivable_balance')) AS required(view_name)
           WHERE NOT EXISTS (SELECT FROM pg_class WHERE oid=to_regclass(view_name) AND relkind='v')
         )
@@ -170,6 +173,17 @@ def apply(db, scripts, migrate):
           AND has_function_privilege('tf_runtime','tf.change_account(bytea,uuid,integer,text,text)','EXECUTE')
     """).fetchone()[0]
     require(accounts, "unexpected identity roles or runtime permissions")
+    permissions = db.execute("""
+        SELECT (SELECT count(*)=1 FROM tf.permission_version)
+          AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='tf'::regnamespace
+            AND relname IN ('permission_version','user_permission','document_grant','party_grant')
+            AND (has_any_column_privilege('tf_runtime',oid,'INSERT,UPDATE')
+                 OR has_table_privilege('tf_runtime',oid,'DELETE')))
+          AND has_function_privilege('tf_runtime','tf.permits(uuid,text,uuid,uuid)','EXECUTE')
+          AND has_function_privilege('tf_runtime',
+              'tf.save_permission(bytea,integer,text,uuid,text,text,uuid[])','EXECUTE')
+    """).fetchone()[0]
+    require(permissions, "unsafe permission configuration")
     return len(expected) - len(actual)
 
 

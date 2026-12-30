@@ -12,7 +12,9 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
+from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import psycopg
 
@@ -172,6 +174,341 @@ class Accounts(unittest.TestCase):
             self.service = self.enterContext(ExitStack())
             self.service.enter_context(serving())
             self.owner = login(OWNER, self.owner_password)
+
+    def test_owner_alone(self):
+        boss, = request("people", cookie=self.owner)[0]
+        customer = request("customers", {"code": "C01", "name": "海湾", "contact": "林",
+                                         "owner": boss["id"], "key": str(uuid4())}, self.owner, 201)[0]
+        sale = request("sales", {"customer": customer["id"], "date": "2026-10-01", "currency": "CNY",
+                                 "rate": "1", "amount": "1234.56", "description": "配件",
+                                 "owner": boss["id"], "key": str(uuid4())}, self.owner, 201)[0]
+        self.assertEqual(request("customers", cookie=self.owner)[0]["rows"][0]["contact"], "林")
+        draft = request("sales/" + sale["id"], cookie=self.owner)[0]
+        self.assertEqual((draft["owner_id"], draft["customer_name"], draft["amount"], draft["status"]),
+                         (boss["id"], "海湾", "1234.56", "draft"))
+        settings = request("permissions", cookie=self.owner)[0]
+        self.assertEqual((settings["people"], settings["rules"]), ([], []))
+
+    def test_restricted_grants(self):
+        actor = request("me", cookie=self.owner)[0]["id"]
+        with connect(self.db.info.dbname, APP) as db, db.transaction():
+            party = db.execute("""
+                INSERT INTO tf.party(kind,code,name,owner_id,created_by)
+                VALUES('customer','C01','客户',%s,%s) RETURNING id
+            """, (actor, actor)).fetchone()[0]
+            doc = db.execute("""
+                INSERT INTO tf.document(kind,number,biz_date,status,created_by)
+                VALUES('sale','S01',current_date,'draft',%s) RETURNING id
+            """, (actor,)).fetchone()[0]
+            db.execute("""
+                INSERT INTO tf.sales_order(id,customer_id,customer_name,currency,rate,contract_amount,owner_id)
+                VALUES(%s,%s,'客户','CNY',1,100,%s)
+            """, (doc, party, actor))
+            for relation, target in [("party", party), ("document", doc)]:
+                with self.subTest(relation=relation), self.assertRaises(psycopg.errors.InsufficientPrivilege), db.transaction():
+                    db.execute(f"INSERT INTO tf.{relation}_grant({relation}_id,user_id,granted_by) VALUES(%s,%s,%s)",
+                               (target, actor, actor))
+
+    def rule(self, subject, action, scope, *objects, status=200, settings=None, actor=None):
+        settings = settings or request("permissions", cookie=self.owner)[0]
+        if isinstance(subject, str):
+            kind, target = "role", next(row["id"] for row in settings["roles"] if row["code"] == subject)
+        else:
+            kind, target = "person", subject["id"]
+        return request("permissions", {
+            "kind": kind, "target": target, "action": action, "scope": scope, "objects": list(objects),
+            "revision": settings["revision"],
+        }, actor or self.owner, status)[0]
+
+    def client(self, person, code):
+        return request("customers", {"code": code, "name": "客户" + code, "contact": "联系人" + code,
+                                     "key": str(uuid4()), "owner": person["id"]}, self.owner, 201)[0]["id"]
+
+    def draft(self, customer, person, amount="100", **kwargs):
+        return request("sales", {"customer": customer, "date": "2026-11-01", "currency": "CNY", "rate": "1",
+                                 "amount": amount, "description": "备货", "owner": person["id"],
+                                 "key": str(uuid4()), **kwargs}, self.owner, 201)[0]["id"]
+
+    def test_permission_guards(self):
+        identity, initial = create(self.owner, "temporary", "owner")
+        cookie = login("temporary", initial)
+        for path in ("permissions", "permissions/history", "permissions/objects/customer", "sales", "customers", "receipts"):
+            request(path, cookie=cookie, expected=403)
+        request("customers", {}, cookie, 403)
+        request("sales", {}, cookie, 403)
+        actor = request("me", cookie=self.owner)[0]
+        self.rule(actor, "sale.edit", "deny", status=409)
+        self.rule("purchase", "sale.read", "all", actor=cookie, status=403)
+        self.rule("finance", "receipt.reconcile", "own", status=409)
+        self.rule("purchase", "customer.create", "all", status=409)
+        with connect(self.db.info.dbname, APP) as db:
+            for statement in [
+                "UPDATE tf.permission_version SET revision=1",
+                "INSERT INTO tf.user_permission DEFAULT VALUES",
+                "DELETE FROM tf.document_grant",
+                "SELECT tf.save_permission(NULL,1,'role',gen_random_uuid(),'sale.read','all','{}')",
+                "INSERT INTO tf.audit_event(actor_id,operation_id,entity_type,entity_id,action,after_state) "
+                f"VALUES ('{identity}',gen_random_uuid(),'permission_role',gen_random_uuid(),'permission.sale.read','{{}}')",
+            ]:
+                with self.subTest(sql=statement), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    db.execute(statement)
+        self.assertEqual(request("permissions/history", cookie=self.owner)[0], [])
+        self.assertEqual(request("permissions", cookie=self.owner)[0]["rules"], [])
+
+    def test_rules_and_revocation(self):
+        a, _, first = employee(self.owner, "staff-a", "purchase")
+        b, _, second = employee(self.owner, "staff-b", "purchase")
+        one = self.draft(self.client(a, "A"), a)
+        two = self.draft(self.client(b, "B"), b)
+        edit = {"revision": 1, "description": "更新"}
+        for path in ("permissions", "permissions/history", "permissions/objects/sale", "sales", "customers"):
+            request(path, cookie=first, expected=403)
+        self.rule(a, "sale.edit", "all", actor=first, status=403)
+        self.rule("purchase", "system.configure", "all", status=409)
+        self.rule("purchase", "sale.read", "own")
+        self.rule("purchase", "sale.edit", "own")
+        self.rule(a, "sale.edit", "deny")
+        self.rule(a, "sale.delete", "own")
+        self.assertEqual(request("sales/" + one, cookie=first)[0]["operations"], {"delete": ""})
+        self.assertEqual(request("sales/" + two, cookie=second)[0]["operations"], {"edit": ""})
+        for ident, cookie in [(one, second), (two, first)]:
+            request(f"sales/{ident}/edit", edit, cookie, 403)
+            request(f"sales/{ident}/delete", {"revision": 1}, cookie, 403)
+        request(f"sales/{one}/edit", edit, first, 403)
+        request(f"sales/{two}/delete", {"revision": 1}, second, 403)
+        request(f"sales/{two}/edit", {**edit, "amount": "10"}, second, 403)
+        request(f"sales/{two}/edit", edit, second)
+        request(f"sales/{two}/edit", edit, second, 409)
+        self.rule("purchase", "sale.edit", "all")
+        request(f"sales/{one}/edit", edit, first, 403)
+        self.rule(a, "sale.edit", "follow")
+        self.assertIn("edit", request(f"sales/{one}", cookie=first)[0]["operations"])
+        before = request(f"sales/{one}", cookie=self.owner)[0]
+        self.rule("purchase", "sale.edit", "deny")
+        request(f"sales/{one}/edit", edit, first, 403)
+        self.assertEqual(request(f"sales/{one}", cookie=self.owner)[0], before)
+        self.assertNotIn("edit", request(f"sales/{one}", cookie=first)[0]["operations"])
+        self.assertEqual(self.db.execute("SELECT action FROM tf.audit_event WHERE entity_id=%s", (one,)).fetchall(),
+                         [("sale.create",)])
+        request(f"sales/{one}/delete", {"revision": 1}, first)
+        self.assertEqual(request("sales", cookie=first)[0]["count"], 0)
+        self.assertEqual(self.db.execute("""
+            SELECT d.status,a.actor_id::text,a.before_state->>'status',a.after_state->>'status'
+            FROM tf.document d JOIN tf.audit_event a ON a.document_id=d.id
+            WHERE d.id=%s AND a.action='sale.delete'
+        """, (one,)).fetchone(), ("void", a["id"], "draft", "void"))
+        event = request("permissions/history", cookie=self.owner)[0][0]
+        self.assertEqual((event["action"], event["login"], event["before_state"]["scope"], event["after_state"]),
+                         ("permission.sale.edit", OWNER, "all", None))
+        self.assertTrue(event["occurred_at"])
+
+    def test_object_scope(self):
+        a, _, first = employee(self.owner, "first", "finance")
+        b, _, second = employee(self.owner, "second", "finance")
+        ca, cb = self.client(a, "HIDDEN"), self.client(b, "VISIBLE")
+        one, two, other = self.draft(ca, a, "777"), self.draft(cb, b, "321"), self.draft(ca, a)
+        for operation in ("customer.read", "sale.read", "sale.edit", "sale.amount", "sale.create"):
+            self.rule("finance", operation, "own")
+        self.rule(b, "sale.read", "granted", ca, status=409)
+        self.rule(b, "sale.read", "granted", status=409)
+        self.rule(b, "sale.read", "own_granted", one)
+        result = request("sales", cookie=second)[0]
+        self.assertEqual(({r["id"] for r in result["rows"]}, result["count"], result["total_cny"], result["priced_count"]),
+                         ({one, two}, 2, "321.00", 1))
+        self.assertNotIn("HIDDEN", str(result))
+        shared = request("sales/" + one, cookie=second)[0]
+        self.assertFalse(shared.keys() & {"customer_name", "customer_id", "amount", "contract_cny", "rate", "currency"})
+        self.assertEqual(shared["operations"], {})
+        self.rule(b, "sale.read", "own_granted", other)
+        change = request("permissions/history", cookie=self.owner)[0][0]
+        self.assertEqual(change["before_state"]["objects"], [one])
+        self.assertEqual(change["before_state"]["labels"], [shared["number"]])
+        self.assertEqual(change["after_state"]["objects"], [other])
+        request("sales/" + one, cookie=second, expected=403)
+        self.rule(b, "sale.read", "own_granted", one)
+        request("sales/" + other, cookie=second, expected=403)
+        request(f"sales/{one}/edit", {"revision": 1, "description": "改写"}, second, 403)
+        request(f"sales/{two}/edit", {"revision": 1, "description": "自有", "amount": "101"}, second)
+        for path, data in [("sales", {"status": ""}), ("customers", {})]:
+            found = request(path + "/search", {"query": "HIDDEN", **data}, second)[0]
+            self.assertEqual((found["rows"], found["count"]), ([], 0))
+        payload = {"owner": b["id"], "customer": ca, "date": "2026-08-01", "currency": "CNY",
+                   "rate": "1", "amount": "100.01", "description": "备货", "key": str(uuid4())}
+        request("sales", payload, second, 403)
+        self.rule(b, "customer.read", "granted", ca)
+        self.assertEqual([r["contact"] for r in request("customers", cookie=second)[0]["rows"]], ["联系人HIDDEN"])
+        request("sales", {**payload, "owner": a["id"]}, second, 403)
+        created = request("sales", payload, second, 201)[0]
+        self.assertEqual(request("sales", payload, second, 201)[0], created)
+        request("sales", {**payload, "amount": "200"}, second, 409)
+        self.rule(b, "customer.read", "follow")
+        self.rule(b, "sale.read", "follow")
+        request("sales/" + one, cookie=second, expected=403)
+        request("sales", payload, second, 403)
+        self.assertNotIn("HIDDEN", str(request("customers", cookie=second)[0]))
+        request(f"sales/{one}/transfer", {"revision": 1, "owner": b["id"]}, first, 403)
+        request(f"sales/{one}/transfer", {"revision": 1, "owner": b["id"]}, self.owner)
+        request("sales/" + one, cookie=first, expected=403)
+        self.assertEqual(request("sales/" + one, cookie=second)[0]["owner_id"], b["id"])
+        self.assertEqual([r["id"] for r in request("sales", cookie=first)[0]["rows"]], [other])
+        self.assertNotIn("HIDDEN", str(request("sales", cookie=second)[0]))
+        self.assertEqual(self.db.execute("""
+            SELECT u.login,p.owner_id::text FROM tf.document d JOIN tf.app_user u ON u.id=d.created_by
+            JOIN tf.sales_order s ON s.id=d.id JOIN tf.party p ON p.id=s.customer_id WHERE d.id=%s
+        """, (one,)).fetchone(), (OWNER, a["id"]))
+
+    def test_role_change_and_grant_conflicts(self):
+        a, _, session = employee(self.owner, "member", "purchase")
+        _, _, partner = employee(self.owner, "partner", "owner")
+        customer = self.client(a, "A")
+        one = self.draft(customer, a)
+        self.rule(a, "sale.edit", "all")
+        self.rule(a, "sale.read", "granted", one)
+        self.rule(a, "customer.read", "granted", customer)
+        self.rule(a, "sale.delete", "deny")
+        snapshot = request("permissions", cookie=self.owner)[0]
+        request("sales/" + one, cookie=session)
+        update(self.owner, a, "role", role="finance")
+        update(self.owner, request("me", cookie=session)[0], "role", role="purchase")
+        request("sales/" + one, cookie=session, expected=403)
+        request("customers", cookie=session, expected=403)
+        self.rule(a, "sale.read", "all", settings=snapshot, status=409)
+        self.assertEqual(request("me", cookie=session)[0]["access"], [])
+        audit = request("permissions/history", cookie=self.owner)[0]
+        self.assertEqual({r["before_state"]["action_key"] for r in audit if r["reason"]},
+                         {"sale.read", "sale.edit", "customer.read"})
+        snapshot = request("permissions", cookie=self.owner)[0]
+        self.assertEqual([r["scope"] for r in snapshot["rules"]], ["deny"])
+
+        def submit(actor, scope):
+            try:
+                self.rule("purchase", "sale.read", scope, settings=snapshot, actor=actor)
+                return 200
+            except UnexpectedStatus as error:
+                return error.status
+
+        results = concurrent(self.db, [lambda: submit(self.owner, "all"), lambda: submit(partner, "own")])
+        self.assertEqual(sorted(results), [200, 409])
+        events = request("permissions/history", cookie=self.owner)[0]
+        self.assertEqual(len(events), len(audit)+1)
+        self.assertEqual(events[0]["after_state"]["scope"], "all" if results[0] == 200 else "own")
+        before = request("permissions", cookie=self.owner)[0]
+        self.db.execute("""
+            CREATE FUNCTION tf_control.stop_rule() RETURNS trigger
+            LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt'; END$$;
+            CREATE TRIGGER stop_rule AFTER INSERT ON tf.audit_event
+              FOR EACH ROW EXECUTE FUNCTION tf_control.stop_rule()
+        """)
+        self.rule(a, "sale.read", "granted", one, status=503)
+        self.assertEqual(request("permissions", cookie=self.owner)[0], before)
+        self.assertEqual(request("permissions/history", cookie=self.owner)[0], events)
+
+    def test_limited_projections_and_history(self):
+        boss = request("me", cookie=self.owner)[0]
+        a, _, first = employee(self.owner, "one", "sales")
+        b, _, second = employee(self.owner, "two", "sales")
+        _, _, finance = employee(self.owner, "cashier", "finance")
+        buyer, _, purchase = employee(self.owner, "buyer", "purchase")
+        customer = self.client(boss, "EXPORT")
+        one, two = self.draft(customer, a, "1700"), self.draft(customer, b, "2500")
+        attached, withdrawn = self.draft(customer, a), self.draft(customer, a)
+        transfer = self.draft(customer, a)
+        actor = boss["id"]
+        with connect(self.db.info.dbname, APP) as db, db.transaction():
+            db.execute("SET LOCAL search_path=tf,pg_catalog")
+
+            def approval(doc, outcome="approve"):
+                for action in ("submit", outcome):
+                    db.execute("""
+                        INSERT INTO approval_event(document_id,round_no,revision,action,actor_id,opinion,basis)
+                        SELECT id,1,revision,%s,%s,'复核',jsonb_build_object('number',number) FROM document WHERE id=%s
+                    """, (action, actor, doc))
+
+            def attach(doc):
+                db.execute("""
+                    WITH file AS (
+                        INSERT INTO attachment(storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
+                        VALUES(gen_random_uuid()::text,'proof.pdf','application/pdf',10,repeat('a',64),%s,'ready')
+                        RETURNING id)
+                    INSERT INTO attachment_link(attachment_id,document_id,purpose,created_by)
+                    SELECT id,%s,'contract',%s FROM file
+                """, (actor, doc, actor))
+
+            attach(attached)
+            approval(withdrawn, "withdraw")
+            supplier = db.execute("""
+                INSERT INTO party(kind,code,name,owner_id,created_by) VALUES('supplier','V','同厂',%s,%s) RETURNING id
+            """, (actor, actor)).fetchone()[0]
+            for i, sale in enumerate((one, two), 1):
+                db.execute("""
+                    INSERT INTO sales_item(sale_id,sort_no,name,quantity,line_amount)
+                    VALUES(%s,1,%s,10,1230)
+                """, (sale, "产品"+str(i)))
+                approval(sale)
+                po = db.execute("""
+                    INSERT INTO document(kind,number,biz_date,status,created_by)
+                    VALUES('purchase',next_doc_number('purchase'),current_date,'draft',%s) RETURNING id
+                """, (actor,)).fetchone()[0]
+                db.execute("""
+                    INSERT INTO purchase_contract(id,sale_id,supplier_id,supplier_name,currency,rate,contract_amount,delivery_date)
+                    VALUES(%s,%s,%s,'同厂','CNY',1,711,'2027-02-10')
+                """, (po, sale, supplier))
+                attach(po)
+                approval(po)
+            receipt = db.execute("""
+                INSERT INTO document(kind,number,biz_date,status,created_by)
+                VALUES('receipt','REC-01',current_date,'posted',%s) RETURNING id
+            """, (actor,)).fetchone()[0]
+            db.execute("""
+                INSERT INTO cash_entry(id,kind,currency,rate,principal,party_id,party_name,bank_reference)
+                VALUES(%s,'receipt','CNY',1,1000,%s,'合成来款','保密回单')
+            """, (receipt, customer))
+            db.execute("""
+                INSERT INTO cash_share(entry_id,sale_id,nature,share_amount,created_by)
+                VALUES(%s,%s,'receipt',600,%s),(%s,%s,'receipt',400,%s)
+            """, (receipt, one, actor, receipt, two, actor))
+        self.rule(a, "sale.receipts", "granted", one)
+        self.rule(b, "sale.receipts", "granted", two)
+        self.rule("finance", "receipt.reconcile", "all")
+        self.rule(buyer, "purchase.delivery", "granted", one)
+        self.rule("sales", "sale.read", "own")
+        self.rule("sales", "sale.delete", "own")
+        request(f"sales/{transfer}/transfer", {"revision": 1, "owner": b["id"]}, self.owner)
+        request(f"sales/{transfer}", cookie=first, expected=403)
+        request(f"sales/{transfer}", cookie=second)
+        for own, other, cookie, amount in [(one, two, first, 600), (two, one, second, 400)]:
+            result = request(f"sales/{own}/receipts", cookie=cookie)[0]
+            self.assertEqual(result.keys(), {"received_cny"})
+            self.assertEqual(Decimal(result["received_cny"]), amount)
+            request(f"sales/{other}/receipts", cookie=cookie, expected=403)
+            request(f"sales/{other}", cookie=cookie, expected=403)
+            request("receipts", cookie=cookie, expected=403)
+            request(f"sales/{own}/delivery", cookie=cookie, expected=403)
+        self.assertEqual(request(f"sales/{one}/delivery", cookie=purchase)[0], {
+            "products": [{"name": "产品1", "quantity": "10"}], "deliveries": [{"delivery_date": "2027-02-10"}],
+        })
+        for path in ("receipts", "sales", f"sales/{one}", f"sales/{one}/receipts", f"sales/{two}/delivery"):
+            request(path, cookie=purchase, expected=403)
+        entry, = request("receipts", cookie=finance)[0]
+        self.assertEqual((entry["entry_id"], Decimal(entry["income_cny"])), (str(receipt), 1000))
+        self.assertFalse(entry.keys() & {"bank_reference", "party_name", "notes"})
+        self.rule(a, "sale.receipts", "follow")
+        request(f"sales/{one}/receipts", cookie=first, expected=403)
+        for doc in (one, attached, withdrawn):
+            state = request(f"sales/{doc}", cookie=self.owner)[0]
+            self.assertTrue(state["operations"]["delete"])
+            for cookie in (self.owner, first):
+                request(f"sales/{doc}/delete", {"revision": state["revision"]}, cookie, 409)
+            self.assertEqual(request(f"sales/{doc}", cookie=self.owner)[0], state)
+        request(f"sales/{one}/transfer", {"revision": 3, "owner": b["id"]}, self.owner, 409)
+        for cookie in (self.owner, first):
+            request(f"sales/{receipt}/delete", {"revision": 1}, cookie, 403)
+        self.assertEqual(request("receipts", cookie=finance)[0], [entry])
+        self.assertEqual(self.db.execute("""
+            SELECT (SELECT count(*) FROM tf.attachment_link), (SELECT count(*) FROM tf.approval_event),
+                   (SELECT count(*) FROM tf.audit_event WHERE action='sale.delete'),
+                   (SELECT sum(income_cny) FROM tf.v_company_cash)
+        """).fetchone(), (3, 10, 0, 1000))
 
     def test_upgrade(self):
         restricted(self.db.info.dbname)
