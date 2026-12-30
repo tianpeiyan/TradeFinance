@@ -48,14 +48,25 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
   const title = sales ? '销售订单' : '客户管理';
   const add = sales ? '新增销售草稿' : '新增客户';
   let filters, searchVersion = 0;
+  let listedOwners = new Map();
+
+  function context(control) {
+    return { filters: filters && Object.fromEntries(new FormData(filters)), focus: captureContext(control) };
+  }
 
   async function search(values) {
     const version = ++searchVersion;
     const result = await api(page + '/search', values);
+    if (result.accessVersion !== me.accessVersion) {
+      await refresh('权限已变更', context());
+      return;
+    }
     if (version !== searchVersion) return;
+    if (sales) listedOwners = new Map(result.rows.map(row => [row.id, row.owner_id]));
     const container = app.querySelector('[data-list]');
     container.innerHTML = sales ? saleList(result) : customerList(result);
     markScrollableTables(container);
+    return result.rows;
   }
 
   async function show(state) {
@@ -71,8 +82,14 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
     if (!canRead) return;
     filters = app.querySelector('.filters');
     for (const [key, value] of Object.entries(state.filters || {})) filters.elements.namedItem(key).value = value;
-    await search(Object.fromEntries(new FormData(filters)));
-    if (state.focus) restoreContext(state.focus);
+    const rows = await search(Object.fromEntries(new FormData(filters)));
+    if (!rows || !state.focus) return;
+    const opener = restoreContext(state.focus);
+    // Only resume an operation that still has a button in the newly authorized list.
+    if (state.resume && opener instanceof HTMLButtonElement) {
+      const row = rows.find(item => item.id === opener.dataset.id);
+      if (row) await openSale(opener, row);
+    }
   }
 
   async function owners(current) {
@@ -89,7 +106,8 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
       <label>${required('客户编码')}<input name="code" maxlength="128" required></label>
       <label>联系人<input name="contact" maxlength="128"></label>${owner}`;
     if (sales) {
-      const { rows } = await api('customers');
+      const { rows, accessVersion } = await api('customers');
+      if (accessVersion !== me.accessVersion) return refresh('权限已变更', context());
       if (!rows.length) return message('没有可选客户，请先建档或核对客户查看范围。', true);
       fields = `<label>${required('客户')}<select name="customer" required autofocus>
         <option value="">请选择客户</option>${rows.map(p =>
@@ -125,9 +143,20 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
     if (action === 'add') return addRecord();
     const key = action.split('-')[0];
     const row = await api('sales/' + id);
-    if (!Object.hasOwn(row.operations, key) || row.operations[key]) {
-      return refresh(row.operations[key] || '操作权限已变更');
+    const blocked = !Object.hasOwn(row.operations, key) || row.operations[key];
+    // A 200 response can hide fields while still allowing edits. Drop the entire
+    // old view (and its in-flight requests) before showing any part of the new one.
+    if (blocked || row.accessVersion !== me.accessVersion || listedOwners.get(id) !== row.owner_id) {
+      return refresh(row.operations[key] || '权限或订单已变更', {
+        ...context(control), resume: !blocked && control.isConnected && !dialog.open,
+      });
     }
+    return openSale(control, row);
+  }
+
+  async function openSale(control, row) {
+    const { action, id } = control.dataset;
+    const key = action.split('-')[0];
     const subject = `<p class="full-width"><strong>${escape(row.number)}</strong>&emsp;${escape(row.customer_name || '')}</p>`;
     let fields;
     if (key === 'edit') fields = (row.amount ? amountField + `<div class="read-field">币种 / 汇率
@@ -149,7 +178,7 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
   async function save(form, data, trigger) {
     const { form: action, id, revision, key } = form.dataset;
     if (action === 'search') return search(data);
-    const state = { filters: filters && Object.fromEntries(new FormData(filters)), focus: captureContext(trigger) };
+    const state = context(trigger);
     if (action === 'add') {
       await api(page, { ...data, key, owner: data.owner || me.id });
     } else {

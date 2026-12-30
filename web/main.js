@@ -30,6 +30,8 @@ async function api(path, data) {
   });
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  const accessVersion = response.headers.get('X-TradeFinance-Access');
+  if (accessVersion && !Array.isArray(result)) result.accessVersion = accessVersion;
   return result;
 }
 
@@ -232,6 +234,8 @@ function rolePicker(current) {
 }
 
 function modal(title, content, action = '', target, submit = actions[action]) {
+  // A permission refresh can replace the opener with a newly focused button.
+  if (!trigger?.isConnected) trigger = document.activeElement;
   const subject = target ? `<div class="read-field">姓名 / 账号<strong>${escape(target.display_name)} · ${escape(target.login)}</strong></div>` : '';
   dialog.innerHTML = `<header class="dialog-heading"><h2 id="dialog-title">${title}</h2>
     <button type="button" class="icon-button" data-action="close" aria-label="关闭窗口">×</button></header>

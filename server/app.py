@@ -111,7 +111,8 @@ def application():
                 key = session_key()
                 if key is None:
                     abort(401)
-                with accounts.connection(write=request.method == "POST" and not read_only) as db:
+                reading = request.method != "POST" or read_only
+                with accounts.connection(write=not reading) as db:
                     person = accounts.current(db, key)
                     if not person:
                         abort(401)
@@ -119,7 +120,14 @@ def application():
                         abort(403)
                     if manager and (person["role"] != "owner" or person["must_change"]):
                         abort(403)
-                    return handler(db, key, person, **kwargs)
+                    revision = person.pop("access_revision")
+                    response = handler(db, key, person, **kwargs)
+                    if reading:
+                        # Same lock and transaction as the authorized read. This is
+                        # a view invalidation hint, never input to authorization.
+                        response = app.make_response(response)
+                        response.headers["X-TradeFinance-Access"] = accounts.digest(f"{person['id']}:{revision}").hex()
+                    return response
             return verified
         return decorate
 
