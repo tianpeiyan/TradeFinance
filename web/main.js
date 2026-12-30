@@ -23,15 +23,22 @@ let trigger;
 let area;
 let noticeTimer;
 
-async function api(path, data) {
+async function api(path, data, { headers, download } = {}) {
+  const upload = data instanceof File;
   const response = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET', cache: 'no-store',
-    headers: data ? { 'Content-Type': 'application/json', 'X-TradeFinance': '1' } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    headers: data ? { ...headers, 'X-TradeFinance': '1',
+      'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : headers,
+    body: upload ? data : data ? JSON.stringify(data) : undefined,
   });
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  if (!response.ok) {
+    const fallback = response.status === 413 ? '文件超过服务上限' : '请求失败，请重试';
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(error?.error || fallback), { status: response.status });
+  }
   const accessVersion = response.headers.get('X-TradeFinance-Access');
+  if (download) return { blob: await response.blob(), accessVersion };
+  const result = await response.json();
   if (accessVersion && !Array.isArray(result)) result.accessVersion = accessVersion;
   return result;
 }

@@ -1,5 +1,6 @@
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
+import { attachments } from './attachments.js';
 import { button, escape, ownerField, panel, required, table } from './ui.js';
 
 const states = { draft: '草稿', pending: '待审批', approved: '已批准', rejected: '已驳回' };
@@ -9,7 +10,7 @@ const amountField = `<label>${required('合同金额')}<input name="amount" requ
 const description = '<label class="full-width">订单说明<input name="description" maxlength="128"></label>';
 
 function actions(row) {
-  const buttons = [];
+  const buttons = row.contract_files ? [button('合同附件', 'contract-sale', 'secondary', row.id)] : [];
   const blocked = new Set();
   for (const [key, label] of Object.entries(controls)) {
     if (!Object.hasOwn(row.operations, key)) continue;
@@ -117,7 +118,7 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
     if (action === 'add') return addRecord();
     const key = action.split('-')[0];
     const row = await api('sales/' + id);
-    const blocked = !Object.hasOwn(row.operations, key) || row.operations[key];
+    const blocked = key === 'contract' ? !row.contract_files : !Object.hasOwn(row.operations, key) || row.operations[key];
     // A 200 response can hide fields while still allowing edits. Drop the entire
     // old view (and its in-flight requests) before showing any part of the new one.
     if (blocked || row.accessVersion !== me.accessVersion || listedOwners.get(id) !== row.owner_id) {
@@ -132,6 +133,19 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
     const { action, id } = control.dataset;
     const key = action.split('-')[0];
     const subject = `<p class="full-width"><strong>${escape(row.number)}</strong>&emsp;${escape(row.customer_name || '')}</p>`;
+    if (key === 'contract') {
+      if (!control.isConnected || dialog.open) return;
+      const state = context(control);
+      return attachments({ api, dialog, modal, me, subject, title: '合同附件',
+        path: `attachments/sale/${id}/contract`,
+        invalidate: () => refresh('登录状态或权限已变更', state),
+        // Any attachment, including an unlinked one, prevents draft deletion.
+        onChange: () => {
+          const remove = control.closest('tr')?.querySelector('[data-action="delete-sale"]');
+          if (remove) remove.replaceWith('已有引用，不能删除');
+        },
+      });
+    }
     let fields;
     if (key === 'edit') fields = (row.amount ? amountField + `<div class="read-field">币种 / 汇率
         <strong>${escape(row.currency + ' / ' + row.rate)}</strong></div>` : '') + description;

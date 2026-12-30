@@ -10,11 +10,11 @@
 
 ## 正式版登录与人员管理
 
-[#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 开放个人登录、改密和老板的人员管理。财务、采购等岗位可使用通用账号功能。业务员仅保留岗位定义和通用身份能力，无需开通业务员账号。[#74](https://github.com/tianpeiyan/TradeFinance/issues/74) 接入权限管理、客户建档和销售草稿。[#78](https://github.com/tianpeiyan/TradeFinance/issues/78) 在客户管理中维护各类往来单位和收款账户。审批、资金写入和附件尚未开放。正式发布只取 `dist/`、[server/](server/) 和 [database/](database/)，不携带旧应用、测试、虚拟环境或凭据。
+[#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 开放个人登录、改密和老板的人员管理。财务、采购等岗位可使用通用账号功能。业务员仅保留岗位定义和通用身份能力，无需开通业务员账号。[#74](https://github.com/tianpeiyan/TradeFinance/issues/74) 接入权限管理、客户建档和销售草稿。[#78](https://github.com/tianpeiyan/TradeFinance/issues/78) 在客户管理中维护各类往来单位和收款账户。[#79](https://github.com/tianpeiyan/TradeFinance/issues/79) 接入单位、账户和销售草稿的[私有附件](#私有附件)。审批与资金写入尚未开放。正式发布只取 `dist/`、[server/](server/) 和 [database/](database/)，不携带旧应用、测试、虚拟环境或凭据。
 
 ### 准备与启动
 
-1. 按[数据库安装与升级](docs/database/v1/README.md#operations)准备 PostgreSQL 16、数据库名、环境和分角色的凭据文件，迁移至 `0004`。只有四个预置岗位，没有预置人员。旧经办人不会自动得到登录权限。
+1. 按[数据库安装与升级](docs/database/v1/README.md#operations)准备 PostgreSQL 16、数据库名、环境和分角色的凭据文件，迁移至 `0005`。只有四个预置岗位，没有预置人员。旧经办人不会自动得到登录权限。
 2. 在仓库根目录用 Node 24 和独立的 Python 3.12 虚拟环境执行以下命令。默认构建以 [web/](web/) 为入口，服务只提供正式构建。使用 Flask 和 Waitress 提供同源页面与接口，复用 psycopg 和数据库启动检查。密码交给 [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) 的 Argon2id 实现处理。
 
 ```sh
@@ -24,7 +24,7 @@ python -m pip install -r server/requirements.txt
 ```
 
 3. 仅首次启用时，由获授权的运维人员在受控终端提供 `tf_migrator` 凭据，运行 `python -B -m server init-owner <账号> <姓名>`。由老板本人交互输入密码。无公开注册接口，已开通后不能重复初始化。非交互调用只接受安全管道输入，密码不得写入命令行、日志或配置。
-4. 单独启动服务，数据库凭据只提供 `tf_runtime` 的 `PGPASSFILE`。配置[独立的银行账号密钥](#往来档案与收款账户)。沿用 `TF_DB_HOST`、`TF_DB_PORT`、`TF_DB_ENV`、`TF_DB_NAME`。以下地址仅限本机预发布库，浏览器按相同地址访问。
+4. 单独启动服务，数据库凭据只提供 `tf_runtime` 的 `PGPASSFILE`。配置[独立的银行账号密钥](#往来档案与收款账户)和[附件私有目录](#私有附件)。沿用 `TF_DB_HOST`、`TF_DB_PORT`、`TF_DB_ENV`、`TF_DB_NAME`。以下地址仅限本机预发布库，浏览器按相同地址访问。
 
 ```sh
 export TF_ORIGIN=http://127.0.0.1:8080
@@ -60,6 +60,27 @@ python -B -m server serve --port 8080
 export TF_BANK_KEY_FILE=/path/to/private/bank.key
 (umask 077 && python -c 'import os, secrets; open(os.environ["TF_BANK_KEY_FILE"], "xb").write(secrets.token_bytes(32))')
 ```
+
+### 私有附件
+
+- 保存单位后在「查看」里打开「单位证照」「单位银行资料」或「单位授权书」。要归到具体账户，在该账户下点「银行资料」或「授权书」，先核对户名、银行和尾号。换号后旧资料仍在原账户下。停用的单位和账户保留授权查阅，停止新增和修改。
+- 保存销售草稿后，在该行点「合同附件」。在附件区拖入文件、粘贴截图或点「选择文件」多选。每个文件单独自动保存，失败时核对提示，只重试失败项。粘贴普通文字不会上传。微信未提供可读文件时请先保存，再选择文件。目标电脑上的微信拖入和截图粘贴待实测。
+- 同名文件分别保存。替换或解除关联须填写原因，原件及办理人、时间和原因保留在历史记录中。旧的当前件下载路径随关联解除而失效。原件按需下载，无公开地址或在线预览。已有附件历史的草稿不可删除。
+- 在「权限管理」分别授予单位证照、银行资料及授权书、销售合同的下载和维护权限。下载包含清单、当前及历史原件，维护还须有对应下载权。证照要求能查看该单位。银行资料和授权书还要求能查看该单位的完整银行账号。销售合同要求能查看草稿、金额和相应客户。岗位和个人规则按单位或订单限定范围，上传人不保留额外权限。撤权后下一次请求重新校验，已下载到设备的副本须另行管理。
+
+#### 配置与文件限制
+
+在服务账号下为每个环境单独建立空的私有目录，须在仓库、发布目录和静态目录外，使用支持硬链接和目录同步的本地 POSIX 文件系统。目录由服务账号持有，权限 `0700`。原件按随机键存放，权限 `0600`，由部署方提供磁盘及备份加密。路径示例需替换。下列建目录命令只在首次启用时运行，**不要覆盖现有目录**。
+
+```sh
+export TF_ATTACHMENT_DIR=/path/to/private/originals
+mkdir -m 700 "$TF_ATTACHMENT_DIR"
+export TF_ATTACHMENT_MAX_BYTES=67108864
+```
+
+- 单文件默认 64 MiB，可按扫描件样本和容量调整字节上限，重启后生效。支持 DOCX、XLSX、PDF、静态 PNG 和 JPEG。文件名不超过 255 个 UTF-8 字节。图片不超过 5000 万像素。使用未加密、有页面的 PDF 和未加密、无宏的 Office 文件。Office 最多 4096 项，目录最多 2 MiB，展开总计最多 256 MiB，单个受检主文档或关系 XML 最多 8 MiB。格式检查不代替恶意内容扫描，未检查 PDF 内嵌媒体。
+- 仅 `POST /api/attachments/…/upload` 使用 `application/octet-stream` 原始文件体。Waitress 在缓冲前按该路由设置上限，Flask 对同一路由再次检查。原 JSON 接口仍使用 Flask 8 KiB 和 Waitress 16 KiB 限制。仓库没有部署反向代理。上线时仅对此上传路由同步代理的请求体限制、超时、临时盘空间和访问控制，其余路径保留原限制。不得把附件目录映射为静态资源，不记录文件体、文件名、原因、Cookie 或请求头。
+- [备份与异库恢复](docs/database/v1/README.md#operations)须一起核对数据库和原件，另行保管银行密钥。使用 `python -B -m server verify-files` 检查当前及历史原件与银行密钥。
 
 ### 正式版隔离验收
 

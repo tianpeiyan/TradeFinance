@@ -8,7 +8,7 @@ const personName = p => escape(p.display_name) + ' · ' + escape(p.login);
 const specific = value => ['granted', 'own_granted'].includes(value);
 const options = entries => entries.map(([key, text]) => `<option value="${key}">${text}</option>`).join('');
 const pending = `<div class="unavailable muted"><strong>未开放</strong>
-  <span>提交、审批、导出、作废、更正、查看成本、查看利润、下载凭证</span></div>`;
+  <span>提交、审批、导出、作废、更正、查看成本、查看利润、下载付款凭证</span></div>`;
 
 export function permissions({ api, app, dialog, showPage, modal, refresh }) {
   let config, subjects, kind, target, current;
@@ -113,6 +113,12 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
       'payee.select': '仅对可查看的单位生效。可核对户名、开户行和尾号。',
       'bank.manage': '需能查看该单位。可新增、更换、停用账户或设为默认。查看完整账号需另行授权。',
       'bank.read': '仅可按笔查看有权访问的在用单位及其有效账户。',
+      'license.download': '需能查看该单位。可查阅和下载当前及历史证照。',
+      'license.manage': '需能下载该单位证照。可上传、替换和解除关联。',
+      'bank_file.download': '需能查看该单位及完整银行账号。包括单位与各账户的银行资料、授权书和历史原件。',
+      'bank_file.manage': '需能下载银行资料和授权书。可上传、替换和解除关联。',
+      'contract.download': '需能查看该草稿、合同金额及对应客户。包括历史合同。',
+      'contract.manage': '需能下载该草稿合同。可上传、替换和解除关联。',
       'purchase.reference': '仅限推荐有权选择的供应商。合同按单笔或全公司授权。',
       'sale.create': '新建时须能查看所选客户。',
       'sale.edit': '仅对可查看的草稿生效。修改合同金额还需金额查看权。',

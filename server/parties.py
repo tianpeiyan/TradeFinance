@@ -15,6 +15,9 @@ def find(db, person, target, *, lock=False):
     row = db.execute(f"""
         SELECT p.id,p.kind,p.code,p.name,p.short_name,p.contact,p.owner_id,u.display_name AS owner,
                p.disabled_at IS NOT NULL AS disabled,p.revision,
+               permits(%(actor)s,'license.download',p.owner_id,p.id) AS license_files,
+               permits(%(actor)s,'bank_file.download',p.owner_id,p.id)
+                   AND permits(%(actor)s,'bank.read',p.owner_id,p.id) AS bank_files,
                permits(%(actor)s,'party.edit',p.owner_id,p.id) AS edit,
                permits(%(actor)s,'party.disable',p.owner_id,p.id) AS disable,
                permits(%(actor)s,'bank.manage',p.owner_id,p.id) AS manage,

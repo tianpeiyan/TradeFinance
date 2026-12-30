@@ -34,6 +34,7 @@ SALES = """
            s.owner_id,u.display_name AS owner,
            CASE WHEN permits(%(actor)s,'customer.read',p.owner_id,p.id)
                 THEN s.customer_name END AS customer_name,
+           permits(%(actor)s,'contract.download',s.owner_id,s.id) AS contract_files,
            permits(%(actor)s,'sale.amount',s.owner_id,s.id) AS priced,
            s.currency,s.rate,s.contract_amount AS amount,s.contract_cny,
            permits(%(actor)s,'sale.edit',s.owner_id,s.id) AS edit,
@@ -60,6 +61,8 @@ def sale_row(row, person):
     if row["customer_name"] is None:
         del row["customer_name"]
     submitted, referenced = row.pop("submitted"), row.pop("referenced")
+    row["contract_files"] = (row["contract_files"] and row["status"] == "draft"
+                             and "customer_name" in row and "amount" in row)
     blocked = "仅可操作从未提交的草稿" if row["status"] != "draft" or submitted else ""
     row["operations"] = {}
     for name, allowed in [("edit", row.pop("edit")), ("delete", row.pop("remove")),
