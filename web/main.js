@@ -5,6 +5,8 @@ import { refreshFieldError, showFieldError, validateForm } from '../src/form-val
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { playMotion } from '../src/ui-motion.mjs';
+import { permissions } from './permissions.js';
+import { trade } from './trade.js';
 import { brand, button, escape, panel, required, workspace } from './ui.js';
 
 const app = document.querySelector('#app');
@@ -17,6 +19,7 @@ let generation = 0;
 let me;
 let people = [];
 let trigger;
+let area;
 let noticeTimer;
 
 async function api(path, data) {
@@ -82,7 +85,7 @@ function credentials() {
 
 function showPage(title, content, primary) {
   app.innerHTML = workspace({ title, content, primary, name: me.display_name, role: roles[me.role],
-    manager: me.role === 'owner' && !me.must_change });
+    access: me.access, manager: me.role === 'owner' && !me.must_change });
 }
 
 function personal() {
@@ -176,17 +179,34 @@ function clear() {
   clearTimeout(noticeTimer);
   me = null;
   people = [];
+  area = undefined;
   trigger = undefined;
   close();
   app.replaceChildren();
   markScrollableTables(app);
 }
 
-async function load(note = '', { profile, previous } = {}) {
+async function load(note = '', { profile, previous, page, state } = {}) {
   clear();
   const version = generation;
   try {
     const account = await api('me');
+    if (version !== generation) return;
+    if (page) {
+      me = account;
+      // In-flight replies may outlive this page, including after a login in another tab.
+      const current = async (...args) => {
+        const result = await api(...args);
+        if (generation !== version) throw new Error('页面已关闭');
+        return result;
+      };
+      const refresh = (note, next) => load(note, { page, state: { ...next, user: account.id } });
+      const module = page === 'permissions' ? permissions : trade;
+      area = module({ me, api: current, app, dialog, showPage, modal, refresh, message, page });
+      await area.show(state?.user === account.id ? state : {});
+      if (version === generation) message(note);
+      return;
+    }
     const list = !profile && account.role === 'owner' && !account.must_change ? await api('people') : null;
     if (generation !== version) return;
     me = account;
@@ -197,6 +217,7 @@ async function load(note = '', { profile, previous } = {}) {
     message(note);
   } catch (err) {
     if (generation !== version) return;
+    if (page) return load(err.status === 403 ? '登录状态或权限已变更' : '读取失败，请重新打开后核对');
     login();
     if (err.status === 401) message(note);
     else message('暂时无法读取账号，请重新登录。', true);
@@ -207,10 +228,10 @@ function rolePicker(current) {
   return `<div class="field"><label for="position">${required('岗位')}</label>
     <select id="position" name="role" required ${current ? 'autofocus' : ''}>
       <option value="">请选择岗位</option>${roleOptions(current)}
-    </select></div><p class="full-width muted">老板可管理全部人员，请核实后授权。</p>`;
+    </select></div><p class="full-width muted">老板可管理全部人员，请核实后授权。${current ? '改岗将收回个人允许和单笔授权，单独禁止保留。' : ''}</p>`;
 }
 
-function modal(title, content, action = '', target) {
+function modal(title, content, action = '', target, submit = actions[action]) {
   const subject = target ? `<div class="read-field">姓名 / 账号<strong>${escape(target.display_name)} · ${escape(target.login)}</strong></div>` : '';
   dialog.innerHTML = `<header class="dialog-heading"><h2 id="dialog-title">${title}</h2>
     <button type="button" class="icon-button" data-action="close" aria-label="关闭窗口">×</button></header>
@@ -218,8 +239,8 @@ function modal(title, content, action = '', target) {
       <div class="form-grid">${subject}${content}</div>${formError}
       <div class="dialog-actions">
         ${button(action ? '取消' : '关闭', 'close', 'quiet')}
-        ${action ? `<button type="submit" class="button ${action === 'disable' ? 'danger solid' : 'primary'}">
-          ${action === 'password' ? '保存并重新登录' : actions[action]}</button>` : ''}
+        ${action ? `<button type="submit" class="button ${['disable', 'delete-sale'].includes(action) ? 'danger solid' : 'primary'}">
+          ${action === 'password' ? '保存并重新登录' : submit}</button>` : ''}
       </div>
     </form></div>`;
   dialog.showModal();
@@ -249,6 +270,10 @@ async function act(control) {
       control.form.reset();
       rows(control.form);
       control.form.elements.query.focus();
+      break;
+    case 'customers': case 'sales': case 'permissions':
+      await load('', { page: key });
+      app.querySelector('main')?.focus();
       break;
     case 'directory': case 'personal':
       if (!control.hasAttribute('aria-current')) {
@@ -283,7 +308,9 @@ async function act(control) {
         <p>${event.before_state ? state(event.before_state) + ' → ' : ''}${state(event.after_state)}</p>
         <span class="muted">${escape(event.actor)}（${escape(event.login)}） · ${new Date(event.occurred_at).toLocaleString('zh-CN')}</span>
         </article>`).join(''), '', target);
+      break;
     }
+    default: await area?.act(control);
   }
 }
 
@@ -292,6 +319,7 @@ async function save(form) {
   if (action === 'filters') return message(`找到 ${rows(form)} 条记录。`);
   if (!validateForm(form)) return;
   const data = Object.fromEntries(new FormData(form));
+  if (area) return area.save(form, data, trigger);
   if (Object.hasOwn(data, 'repeat')) {
     if (data.password !== data.repeat) return showFieldError(form.elements.repeat, '两次输入的密码不一致');
     delete data.repeat;

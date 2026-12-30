@@ -9,7 +9,7 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts
+from . import accounts, permissions, trade
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 
@@ -78,12 +78,20 @@ def application():
         if isinstance(error, accounts.Invalid):
             return jsonify(error=str(error)), 400
         if isinstance(error, HTTPException):
-            return jsonify(error={401: "请重新登录", 403: "无权执行此操作", 404: "未找到记录"}
+            return jsonify(error={401: "请重新登录", 403: "无权执行此操作", 404: "未找到记录",
+                                      409: error.description}
                            .get(error.code, "请核对请求内容")), error.code
+        if isinstance(error, psycopg.IntegrityError):
+            if request.endpoint == "save_rule":
+                return jsonify(error="请核对授权方式、数据范围和所选对象"), 409
+            if request.endpoint == "new_customer":
+                return jsonify(error="客户编码不可用，请核对后再保存"), 409
+            if request.endpoint in ("new_sale", "change_sale"):
+                return jsonify(error="请核对订单状态及合同金额"), 409
         if isinstance(error, psycopg.errors.UniqueViolation):
             return jsonify(error="该账号已使用，请更换账号"), 409
         if isinstance(error, psycopg.errors.SerializationFailure):
-            return jsonify(error="人员信息已变更，请刷新后再操作"), 409
+            return jsonify(error="人员或权限已变更，请刷新后再操作"), 409
         if isinstance(error, psycopg.errors.CheckViolation):
             return jsonify(error="操作与当前状态冲突，须保留至少一位已完成首次登录的老板"), 409
         if isinstance(error, psycopg.errors.InsufficientPrivilege):
@@ -96,17 +104,19 @@ def application():
         token = request.cookies.get(cookie, "")
         return accounts.session_digest(token) if re.fullmatch("[A-Za-z0-9_-]{43}", token) else None
 
-    def signed_in(*, manager=False):
+    def signed_in(*, manager=False, business=False, read_only=False):
         def decorate(handler):
             @wraps(handler)
             def verified(**kwargs):
                 key = session_key()
                 if key is None:
                     abort(401)
-                with accounts.connection(write=request.method == "POST") as db:
+                with accounts.connection(write=request.method == "POST" and not read_only) as db:
                     person = accounts.current(db, key)
                     if not person:
                         abort(401)
+                    if business and person["must_change"]:
+                        abort(403)
                     if manager and (person["role"] != "owner" or person["must_change"]):
                         abort(403)
                     return handler(db, key, person, **kwargs)
@@ -154,7 +164,7 @@ def application():
     @app.get("/api/me")
     @signed_in()
     def me(db, key, person):
-        return jsonify(person)
+        return jsonify({**person, "access": permissions.actions(db, person)})
 
     @app.post("/api/password")
     @signed_in()
@@ -210,4 +220,6 @@ def application():
             ORDER BY a.occurred_at DESC
         """, (target,)).fetchall())
 
+    permissions.register(app, signed_in)
+    trade.register(app, signed_in, fields)
     return app
