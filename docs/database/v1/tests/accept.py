@@ -191,6 +191,21 @@ def upgrade_test(base, expected, fresh):
     with connect(name) as admin:
         old = history(admin)
         require(old and [row[:2] for row in old] == expected[:len(old)], "published migration rewritten")
+        if old[-1][0] == "0004":
+            admin.execute("""
+                CREATE FUNCTION tf_control.stop_files() RETURNS event_trigger
+                LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt upgrade'; END$$;
+                CREATE EVENT TRIGGER stop_files ON ddl_command_end
+                  WHEN TAG IN ('CREATE INDEX') EXECUTE FUNCTION tf_control.stop_files()
+            """)
+            refuse("migrate", "P0001")
+            require(history(admin) == old and admin.execute("""
+                SELECT NOT EXISTS (SELECT FROM tf.permission_action WHERE action_key='license.download')
+                   AND NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='tf.attachment_link'::regclass
+                                   AND tgname='link_ready')
+            """).fetchone()[0], "interrupted attachment migration left grants or triggers")
+            admin.execute("DROP EVENT TRIGGER stop_files")
+            print("0004 → 0005 rolled back after attachment permissions and triggers, retrying.")
         if old[-1][0] == "0003":
             with connect(name, APP) as db, db.transaction():
                 supplier = db.execute("""

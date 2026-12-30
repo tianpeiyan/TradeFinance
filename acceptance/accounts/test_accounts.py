@@ -1,9 +1,12 @@
 """Run against the built site, real loopback service and a disposable PG16 cluster."""
+import hashlib
 import http.client
 import json
 import os
+import random
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -13,10 +16,14 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import psycopg
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "docs/database/v1/tests"))
@@ -42,6 +49,58 @@ def report(text):
     if SUMMARY:
         with open(SUMMARY, "a") as summary:
             print(text, file=summary)
+
+
+LIMIT = 16 * 1024 * 1024
+
+
+def image_sample(fmt, large=False):
+    out = BytesIO()
+    if large:
+        # A real JPEG-compressed synthetic scan. Fixed pixels for reproducibility.
+        pixels = random.Random(79).randbytes(3600 * 3200 * 3)
+        picture = Image.frombytes("RGB", (3600, 3200), pixels)
+    else:
+        picture = Image.new("RGB", (128, 96), "teal")
+    picture.save(out, fmt, quality=92)
+    return out.getvalue()
+
+
+def office_sample(extension):
+    """A minimal synthetic OOXML document or spreadsheet, including package relationships."""
+    doc = extension == "docx"
+    main = "word/document.xml" if doc else "xl/workbook.xml"
+    kind = "wordprocessingml.document" if doc else "spreadsheetml.sheet"
+    package = "http://schemas.openxmlformats.org/package/2006"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    mime = "application/vnd.openxmlformats-officedocument."
+
+    def rel(target, role):
+        return (f'<Relationships xmlns="{package}/relationships">'
+                f'<Relationship Id="r1" Type="{office}/{role}" Target="{target}"/></Relationships>')
+
+    buf = BytesIO()
+    with ZipFile(buf, "w", ZIP_DEFLATED) as archive:
+        types = (f'<Types xmlns="{package}/content-types">'
+                 '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                 '<Default Extension="xml" ContentType="application/xml"/>'
+                 f'<Override PartName="/{main}" ContentType="{mime}{kind}.main+xml"/>')
+        if not doc:
+            types += (f'<Override PartName="/xl/worksheets/sheet1.xml" '
+                      f'ContentType="{mime}spreadsheetml.worksheet+xml"/>')
+        archive.writestr("[Content_Types].xml", types + "</Types>")
+        archive.writestr("_rels/.rels", rel(main, "officeDocument"))
+        if doc:
+            archive.writestr(main, '<document xmlns="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<body><p><r><t>合成合同</t></r></p></body></document>')
+        else:
+            archive.writestr(main, f'<workbook xmlns="{sheet}" xmlns:r="{office}">'
+                             '<sheets><sheet name="合成明细" sheetId="1" r:id="r1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels", rel("worksheets/sheet1.xml", "worksheet"))
+            archive.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{sheet}">'
+                             '<sheetData><row r="1"><c r="A1"><v>123</v></c></row></sheetData></worksheet>')
+    return buf.getvalue()
 
 
 def secret():
@@ -83,6 +142,40 @@ def request(path, data=None, cookie="", expected=200, origin=None):
         client.close()
 
 
+def file_request(path, cookie, body=None, *, expected=200, **extra):
+    origin = os.environ["TF_ORIGIN"]
+    headers = {"Origin": origin, "Cookie": cookie, "X-TradeFinance": "1",
+               "Content-Type": "application/octet-stream", **extra}
+    client = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=20)
+    try:
+        client.request("GET" if body is None else "POST", "/api/" + path, body, headers)
+        response = client.getresponse()
+        data = response.read()
+        if response.status != expected:
+            raise UnexpectedStatus(response.status, f"{path} expected {expected}, got {response.status}")
+        if expected != 413 or response.getheader("Content-Type") == "application/json":
+            require(response.getheader("Cache-Control") == "no-store", "cacheable file response")
+        if body is None and expected == 200:
+            require(response.getheader("Content-Disposition", "").startswith("attachment;")
+                    and response.getheader("X-Content-Type-Options") == "nosniff"
+                    and response.getheader("X-TradeFinance-Access")
+                    and response.getheader("Content-Type") == "application/octet-stream", "unsafe original response")
+            return data
+        return json.loads(data) if expected != 413 else data
+    finally:
+        client.close()
+
+
+def upload(path, cookie, name, data, *, key=None, replace=None, reason="", expected=201, headers=None):
+    fields = {"X-Request-Id": key or str(uuid4()), "X-File-Name": quote(name, safe="")}
+    if replace:
+        fields.update({"X-Replace-Id": replace, "X-Reason": quote(reason, safe="")})
+    fields.update(headers or {})
+    result = file_request(path + "/upload", cookie, data, expected=expected, **fields)
+    if expected == 201:
+        return result["id"]
+
+
 def login(name, password, status=200):
     cookie = request("login", {"login": name, "password": password}, expected=status)[1]
     require(bool(cookie) == (status == 200), "unexpected session state")
@@ -115,13 +208,16 @@ def update(manager, person, action, status=200, **data):
 
 
 @contextmanager
-def serving():
+def serving(*, directory=None, bank_key=None):
     port = os.environ["TF_ORIGIN"].split(":")[-1]
     material = tempfile.NamedTemporaryFile()
-    material.write(secrets.token_bytes(32))
+    material.write(bank_key if bank_key is not None else secrets.token_bytes(32))
     material.flush()
+    storage = tempfile.TemporaryDirectory()
     process = subprocess.Popen([*SERVER, "serve", "--port", port], stdout=subprocess.PIPE,
-                               env={**os.environ, "TF_BANK_KEY_FILE": material.name},
+                               env={**os.environ, "TF_BANK_KEY_FILE": material.name,
+                                    "TF_ATTACHMENT_DIR": str(directory or storage.name),
+                                    "TF_ATTACHMENT_MAX_BYTES": str(LIMIT)},
                                stderr=subprocess.STDOUT, text=True)
     try:
         for _ in range(150):
@@ -138,6 +234,7 @@ def serving():
         material.close()
         process.terminate()
         logs = process.communicate(timeout=8)[0]
+        storage.cleanup()
         require(not re.search(r"(?i)session=|password|argon2|[0-9]{12,}|[A-Za-z0-9_-]{32,}", logs), "unsafe service log")
 
 
@@ -177,7 +274,8 @@ class Accounts(unittest.TestCase):
         if self._testMethodName != "test_initialization":
             self.assertEqual(operator(self.owner_password, "init-owner", OWNER, "负责人"), 0)
             self.service = self.enterContext(ExitStack())
-            self.bank_key = self.service.enter_context(serving())
+            self.files = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            self.bank_key = self.service.enter_context(serving(directory=self.files))
             self.owner = login(OWNER, self.owner_password)
 
     def test_owner_alone(self):
@@ -962,6 +1060,280 @@ class Accounts(unittest.TestCase):
                     request(endpoint, dict(params, query="A", cursor=pages[endpoint]["next"]), staff, 409)
             pages = first_pages()
 
+    def test_file_transport(self):
+        party = self.partner()[0]
+        path = f"attachments/party/{party}/party_license"
+        self.assertEqual(request(path, cookie=self.owner)[0], {"manage": True, "rows": [], "limit": LIMIT})
+        jpeg = image_sample("JPEG")
+        pdf = image_sample("PDF", large=True)
+        self.assertTrue(8 * 1024 * 1024 < len(pdf) <= LIMIT)
+        report(f"Synthetic scan PDF · {len(pdf)} bytes / configured {LIMIT} bytes")
+        for name, data in [("执照.docx", office_sample("docx")), ("明细.xlsx", office_sample("xlsx")),
+                           ("扫描.pdf", pdf), ("截图.png", image_sample("PNG")), ("照片.JPEG", jpeg)]:
+            with self.subTest(name=name):
+                key = str(uuid4())
+                link = upload(path, self.owner, name, data, key=key)
+                self.assertEqual(upload(path, self.owner, name, data, key=key), link)
+                self.assertEqual(file_request(f"{path}/current/{link}", self.owner), data)
+                row = next(r for r in request(path, cookie=self.owner)[0]["rows"] if r["id"] == link)
+                self.assertEqual((row["name"], row["size"], row["sha256"], row["actor"]),
+                                 (name, len(data), hashlib.sha256(data).hexdigest(), "负责人"))
+                self.assertFalse(row.keys() & {"storage_key", "attachment_id", "path"})
+        upload(path, self.owner, "不同.jpg", jpeg, key=key, expected=409)
+        for name, data in [("空.pdf", b""), ("伪装.docx", office_sample("xlsx")), ("伪装.xlsx", b"PK"),
+                           ("伪装.pdf", b"%PDF-1.4\n%%EOF"), ("伪装.jpg", image_sample("PNG")),
+                           ("损坏.png", image_sample("PNG")[:-2]), ("../路径.jpg", jpeg), ("不支持.exe", jpeg)]:
+            with self.subTest(invalid=name):
+                upload(path, self.owner, name, data, expected=400)
+        for field, value in [("Content-Type", "application/json"), ("Origin", "https://other.invalid"),
+                             ("X-TradeFinance", "0"), ("X-TradeFinance-Access", "stale")]:
+            upload(path, self.owner, "照片.jpg", jpeg, headers={field: value}, expected=403)
+        upload(path, "", "照片.jpg", jpeg, expected=401)
+        file_request("people", self.owner, jpeg, expected=403)
+        request("people", {"extra": "a" * 8192}, self.owner, 413)
+        # Send only headers at Waitress's cutoff, so no client-side broken pipe masks a wrong response.
+        origin = os.environ["TF_ORIGIN"]
+        for endpoint, size, mime in [(path + "/upload", LIMIT+1, "application/octet-stream"),
+                                     ("people", 16384, "application/json")]:
+            client = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=5)
+            try:
+                client.request("POST", "/api/" + endpoint, headers={"Content-Length": str(size), "Content-Type": mime})
+                self.assertEqual(client.getresponse().status, 413)
+            finally:
+                client.close()
+        token = str(uuid4())
+        client = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=5)
+        client.request("POST", "/api/" + path + "/upload", pdf[:32768], {
+            "Origin": origin, "Cookie": self.owner, "X-TradeFinance": "1", "Content-Type": "application/octet-stream",
+            "Content-Length": str(len(pdf)), "X-Request-Id": token, "X-File-Name": "retry.pdf"})
+        client.close()
+        self.assertEqual(len(list(self.files.iterdir())), 5)
+        self.assertEqual(len(request(path, cookie=self.owner)[0]["rows"]), 5)
+        retry = upload(path, self.owner, "retry.pdf", pdf, key=token)
+        self.assertEqual(file_request(f"{path}/current/{retry}", self.owner), pdf)
+        self.assertEqual(len(list(self.files.iterdir())), 6)
+
+    def test_file_scope(self):
+        staff, _, session = employee(self.owner, "files", "finance")
+        party, other = self.partner(owner=staff["id"])[0], self.partner()[0]
+        accounts = f"parties/{party}/accounts"
+        account = request(accounts, self.bank_data(1, "001122334455"), self.owner, 201)[0]["id"]
+        base = f"attachments/party/{party}"
+        license_path, bank = base + "/party_license", base + "/bank_record/" + account
+        proof = image_sample("PNG")
+        self.rule(staff, "party.read", "all")
+        request(license_path, cookie=session, expected=403)
+        self.rule(staff, "license.download", "own")
+        license_id = upload(license_path, self.owner, "证照.png", proof)
+        current = f"{license_path}/current/{license_id}"
+        self.assertEqual(file_request(current, session), proof)
+        upload(license_path, session, "副本.png", proof, expected=403)
+        request(f"{license_path}/{license_id}/remove", {"reason": "撤销", "key": str(uuid4())}, session, 403)
+        self.rule(staff, "bank_file.manage", "all")
+        self.rule(staff, "bank_file.download", "granted", party)
+        request(bank, cookie=session, expected=403)
+        self.rule(staff, "bank.read", "granted", party)
+        link = upload(bank, session, "敏感资料.png", proof)
+        secret_path = bank + "/current/" + link
+        self.assertEqual(file_request(secret_path, session), proof)
+        foreign = f"attachments/party/{other}/bank_record/{account}"
+        request(foreign, cookie=self.owner, expected=403)
+        upload(foreign, self.owner, "串户.png", proof, expected=403)
+        for wrong in (base + "/bank_record", base + "/mandate/" + account, license_path):
+            request(wrong + "/current/" + link, cookie=self.owner, expected=404)
+            upload(wrong, self.owner, "串户.png", proof, replace=link, reason="错误关联", expected=409)
+            request(wrong + "/" + link + "/remove", {"reason": "测试", "key": str(uuid4())}, self.owner, 409)
+        file_id = self.db.execute("SELECT attachment_id FROM tf.attachment_link WHERE id=%s", (link,)).fetchone()[0]
+        request(f"{bank}/current/{file_id}", cookie=self.owner, expected=404)
+        self.rule(staff, "bank_file.download", "deny")
+        for path in [bank, secret_path]:
+            response = request(path, cookie=session, expected=403)[0]
+            self.assertNotIn("敏感资料", str(response))
+        self.assertEqual(file_request(current, session), proof)
+        upload(bank, session, "重试.png", proof, expected=403)
+        self.rule(staff, "bank_file.download", "all")
+        self.rule(staff, "bank.read", "deny")
+        request(secret_path, cookie=session, expected=403)
+        self.rule(staff, "bank.read", "all")
+        new = request(accounts + "/" + account + "/replace", self.bank_data(2, "000011112233"), self.owner, 201)[0]
+        self.assertFalse(request(bank, cookie=session)[0]["manage"])
+        upload(bank, session, "旧户.png", proof, expected=409)
+        self.assertEqual(file_request(secret_path, session), proof)
+        request(secret_path.replace(account, new["id"]), cookie=session, expected=404)
+        self.rule(staff, "party.read", "deny")
+        request(secret_path, cookie=session, expected=403)
+        update(self.owner, staff, "disable")
+        request(current, cookie=session, expected=401)
+
+    def test_file_replacement(self):
+        actor = request("me", cookie=self.owner)[0]
+        customer = self.client(actor, "FILES")
+        sale = self.draft(customer, actor)
+        other = self.draft(customer, actor)
+        path = f"attachments/sale/{sale}/contract"
+        original, changed = image_sample("PNG"), image_sample("JPEG")
+        first = upload(path, self.owner, "合同.png", original)
+        duplicate = upload(path, self.owner, "合同.png", original)
+        self.assertNotEqual(first, duplicate)
+        staff, _, session = employee(self.owner, "files", "finance")
+        for action in ("sale.read", "contract.download", "contract.manage"):
+            self.rule(staff, action, "granted", sale)
+        request(path, cookie=session, expected=403)
+        self.rule(staff, "sale.amount", "all")
+        request(path, cookie=session, expected=403)
+        self.rule(staff, "customer.read", "granted", customer)
+        request(path.replace(sale, other), cookie=session, expected=403)
+        current, history = path + "/current/", path + "/history/"
+        request(current.replace(sale, other) + first, cookie=self.owner, expected=404)
+        request(history + first, cookie=session, expected=404)
+        options = dict(replace=first, key=str(uuid4()), reason="重新签章")
+        upload(path, session, "合同.png", changed, expected=400, **options)
+        new_bytes = BytesIO()
+        Image.new("RGB", (13, 14), "red").save(new_bytes, "PNG")
+        data = new_bytes.getvalue()
+        self.db.execute("""
+            CREATE FUNCTION tf_control.stop_attachment() RETURNS trigger
+            LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt'; END$$;
+            CREATE TRIGGER fail_save AFTER INSERT ON tf.audit_event
+            FOR EACH ROW WHEN (NEW.action='attachment.replace') EXECUTE FUNCTION tf_control.stop_attachment()
+        """)
+        before = set(self.files.iterdir())
+        upload(path, session, "合同.png", data, expected=503, **options)
+        self.assertEqual(set(self.files.iterdir()), before)
+        self.assertEqual(file_request(current + first, session), original)
+        self.db.execute("DROP TRIGGER fail_save ON tf.audit_event")
+        # The binding succeeded but completion of the idempotency record can still fail.
+        self.db.execute("""
+            CREATE TRIGGER fail_ack AFTER UPDATE ON tf.request_dedup
+            FOR EACH ROW WHEN (NEW.operation='attachment.upload') EXECUTE FUNCTION tf_control.stop_attachment()
+        """)
+        upload(path, session, "合同.png", data, expected=503, **options)
+        self.assertEqual(set(self.files.iterdir()), before)
+        self.assertEqual(file_request(current + first, session), original)
+        self.db.execute("DROP TRIGGER fail_ack ON tf.request_dedup")
+        new = upload(path, session, "合同.png", data, **options)
+        self.assertEqual(upload(path, session, "合同.png", data, **options), new)
+        self.assertEqual(file_request(current + duplicate, session), original)
+        self.assertEqual(file_request(current + new, session), data)
+        request(current + first, cookie=session, expected=404)
+        self.assertEqual(file_request(history + first, session), original)
+        remove = path + "/" + new + "/remove"
+        payload = {"key": str(uuid4()), "reason": "合同撤回"}
+        request(remove, dict(payload, reason=" "), session, 400)
+        self.assertEqual(request(remove, payload, session)[0], request(remove, payload, session)[0])
+        request(current + new, cookie=session, expected=404)
+        self.assertEqual(file_request(history + new, session), data)
+        rows = {r["id"]: r for r in request(path, cookie=session)[0]["rows"]}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual((rows[first]["reason"], rows[new]["reason"]), ("重新签章", "合同撤回"))
+        self.assertTrue(rows[first]["removed_at"] and rows[new]["removed_by"] == staff["display_name"])
+        self.assertEqual(self.db.execute("""
+            SELECT revision,finance_revision FROM tf.document JOIN tf.sales_order USING(id) WHERE id=%s
+        """, (sale,)).fetchone(), (5, 5))
+        request(f"sales/{sale}/delete", {"revision": 5}, self.owner, 409)
+        self.rule(staff, "sale.amount", "deny")
+        request(history + new, cookie=session, expected=403)
+        self.assertEqual(len(list(self.files.iterdir())), 3)
+
+    def test_file_recovery(self):
+        party, _ = self.partner()
+        bank = f"parties/{party}/accounts"
+        account = request(bank, self.bank_data(1, "000012349876"), self.owner, 201)[0]["id"]
+        path = f"attachments/party/{party}/mandate/{account}"
+        original, current = image_sample("PDF", large=True), office_sample("docx")
+        old = upload(path, self.owner, "授权书.pdf", original)
+        active = upload(path, self.owner, "更新.docx", current, replace=old, reason="更新授权范围")
+        history, latest = f"{path}/history/{old}", f"{path}/current/{active}"
+        before = request(path, cookie=self.owner)[0]
+        self.assertEqual(len(before["rows"]), 2)
+        key = self.bank_key.read_bytes()
+        self.service.close()
+        with serving(directory=self.files, bank_key=key):
+            session = login(OWNER, self.owner_password)
+            self.assertEqual(file_request(history, session), original)
+            self.assertEqual(file_request(latest, session), current)
+            staff, password, _ = employee(session, "auditor", "finance")
+            self.owner = session
+            self.rule(staff, "party.read", "all")
+            self.rule(staff, "bank.read", "all")
+            self.rule(staff, "bank_file.download", "deny")
+        source = self.db.info.dbname
+        target = "tf_stage_copy_files"
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        archive, backup, restored = folder / "saved.dump", folder / "backup", folder / "restored"
+        run("pg_dump", "-U", "tf_migrator", "-d", source, "-Fc", "-n", "tf", "-n", "tf_release",
+            "--exclude-table-data=tf.login_session", "-f", archive)
+        shutil.copytree(self.files, backup)
+        provision(target, "staging")
+        run("pg_restore", "-U", "tf_migrator", "-d", target, "--no-owner", "--single-transaction",
+            "--exit-on-error", archive)
+        shutil.copytree(backup, restored)
+        key_file = folder / "bank.key"
+        key_file.write_bytes(key)
+        key_file.chmod(0o600)
+
+        def verify(success):
+            result = subprocess.run([*SERVER, "verify-files"], capture_output=True, text=True, timeout=10,
+                                    env={**os.environ, "TF_BANK_KEY_FILE": str(key_file),
+                                         "TF_ATTACHMENT_DIR": str(restored)}, check=False)
+            self.assertEqual(result.returncode == 0, success)
+            self.assertNotIn("授权书.pdf", result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            if success:
+                self.assertIn("原件 2 份", result.stdout)
+
+        verify(True)
+        key_file.unlink()
+        verify(False)
+        key_file.touch(mode=0o600)
+        key_file.write_bytes(secrets.token_bytes(32))
+        verify(False)
+        key_file.write_bytes(key)
+        with serving(directory=restored, bank_key=key_file.read_bytes()):
+            request(history, cookie=session, expected=401)
+            boss = login(OWNER, self.owner_password)
+            limited = login("auditor", password)
+            request("parties/" + party, cookie=limited)
+            request(latest, cookie=limited, expected=403)
+            request(history, cookie=limited, expected=403)
+            self.assertEqual(request(path, cookie=boss)[0], before)
+            self.assertEqual(file_request(latest, boss), current)
+            self.assertEqual(file_request(history, boss), original)
+            self.assertEqual(request(f"{bank}/{account}/reveal", {}, boss)[0]["number"], "000012349876")
+            name = self.db.execute("""
+                SELECT f.storage_key FROM tf.attachment f JOIN tf.attachment_link l ON f.id=l.attachment_id WHERE l.id=%s
+            """, (old,)).fetchone()[0]
+            (restored / name).unlink()
+            verify(False)
+            request(history, cookie=boss, expected=503)
+            shutil.copy2(backup / name, restored / name)
+            with (restored / name).open("r+b") as changed:
+                changed.write(b"X")
+            verify(False)
+            request(history, cookie=boss, expected=503)
+            self.assertEqual(file_request(latest, boss), current)
+            self.assertEqual((self.files / name).read_bytes(), original)
+            shutil.copy2(backup / name, restored / name)
+            verify(True)
+            self.assertEqual(file_request(history, boss), original)
+        report("Restored database, private files and bank key into a separate environment. "
+               "Current + historical bytes and grants matched. Wrong key, missing and altered originals rejected.")
+
+    def test_unchecked_file_cannot_bind(self):
+        party = self.partner()[0]
+        actor = request("me", cookie=self.owner)[0]["id"]
+        with connect(self.db.info.dbname, APP) as db:
+            for state in ("pending", "quarantined", "expired"):
+                item = db.execute("""
+                    INSERT INTO tf.attachment(storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
+                    VALUES(gen_random_uuid()::text,'test.pdf','application/pdf',10,repeat('a',64),%s,%s) RETURNING id
+                """, (actor, state)).fetchone()[0]
+                with self.subTest(state=state), self.assertRaises(psycopg.errors.CheckViolation):
+                    db.execute("""
+                        INSERT INTO tf.attachment_link(attachment_id,party_id,purpose,created_by)
+                        VALUES(%s,%s,'party_license',%s)
+                    """, (item, party, actor))
+
     def test_upgrade(self):
         restricted(self.db.info.dbname)
         person, password, session = employee(self.owner, "buyer", "purchase")
@@ -1193,8 +1565,12 @@ def browser():
     run(*MANAGE, "migrate")
     password = secret()
     require(operator(password, "init-owner", OWNER, "负责人") == 0, "browser owner initialization")
-    with serving():
+    with serving(), tempfile.TemporaryDirectory() as folder:
+        for name, sample in (("doc.docx", office_sample("docx")), ("sheet.xlsx", office_sample("xlsx")),
+                             ("scan.pdf", image_sample("PDF"))):
+            (Path(folder) / name).write_bytes(sample)
         result = subprocess.run(["node", "--test-reporter=tap", "acceptance/accounts/browser.mjs"],
+                                env={**os.environ, "TF_BROWSER_FILES": folder},
                                 input=password, text=True, capture_output=True, timeout=100, check=False)
         require(password not in result.stdout + result.stderr, "credential exposed in browser output")
         # Never echo generated inputs from a failed locator call or an HTTP header.
