@@ -825,6 +825,143 @@ class Accounts(unittest.TestCase):
         self.rule(buyer, "payee.select", "deny")
         page(status=403)
 
+    def test_party_owner_change(self):
+        editor, _, session = employee(self.owner, "editor", "finance")
+        colleague, _, _ = employee(self.owner, "colleague", "purchase")
+        for action in ("party.read", "customer.read", "party.edit"):
+            self.rule(editor, action, "all")
+        for action in ("bank.read", "bank.manage", "party.create", "customer.create"):
+            self.rule(editor, action, "own")
+        for kind in ("customer", "supplier", "forwarder", "other"):
+            with self.subTest(kind=kind):
+                target, profile = self.partner(owner=colleague["id"], kind=kind, code=kind)
+                path = f"parties/{target}"
+                bank = self.bank_data(1, "0011777788889999")
+                account = request(path + "/accounts", bank, self.owner, 201)[0]["id"]
+                reveal = f"{path}/accounts/{account}/reveal"
+                before = request(path, cookie=session)[0]
+                self.assertEqual((before["owner_id"], before["revision"], before["manage"], before["reveal"]),
+                                 (colleague["id"], 2, False, False))
+                version = request("permissions", cookie=self.owner)[0]["revision"]
+                transfer = dict(profile, owner=editor["id"], revision=2, key=str(uuid4()))
+                request(path + "/edit", transfer, session, 403)
+                self.assertEqual(request(path, cookie=session)[0], before)
+                self.assertEqual(request("permissions", cookie=self.owner)[0]["revision"], version)
+                request(reveal, {}, session, 403)
+                request(path + "/accounts", self.bank_data(2, "998877665544"), session, 403)
+                self.assertEqual(self.db.execute("""
+                    SELECT count(*) FROM tf.audit_event WHERE entity_id=%s AND action='party.edit'
+                """, (target,)).fetchone(), (0,))
+
+                request(path + "/edit", dict(profile, revision=2, key=str(uuid4()), contact="陈先生"), session)
+                changed = request(path, cookie=session)[0]
+                self.assertEqual((changed["owner_id"], changed["contact"]), (colleague["id"], "陈先生"))
+                own = dict(profile, code="SELF-" + kind, owner=editor["id"], key=str(uuid4()))
+                created = request("parties", own, session, 201)[0]["id"]
+                self.assertEqual(request("parties/" + created, cookie=session)[0]["owner_id"], editor["id"])
+                request(path + "/edit", dict(transfer, revision=3), self.owner)
+                assigned = request(path, cookie=session)[0]
+                self.assertEqual((assigned["owner_id"], assigned["manage"], assigned["reveal"]),
+                                 (editor["id"], True, True))
+                self.assertEqual(request(reveal, {}, session)[0]["number"], bank["number"])
+
+    def test_retired_party_grants(self):
+        reader, _, staff = employee(self.owner, "reader", "finance")
+        other, _, _ = employee(self.owner, "peer", "purchase")
+        self.rule(reader, "sale.read", "all")
+        self.rule(reader, "payee.select", "all")
+
+        def grants(action, ids):
+            return self.db.execute("""
+                SELECT party_id,granted_by,granted_at FROM tf.party_grant
+                WHERE user_id=%s AND action_key=%s AND party_id=ANY(%s::uuid[]) ORDER BY party_id
+            """, (reader["id"], action, ids)).fetchall()
+
+        for kind in ("customer", "supplier", "forwarder", "other"):
+            with self.subTest(kind=kind):
+                action = "customer.read" if kind == "customer" else "party.read"
+                a, b, c = [self.partner(kind=kind, code=kind + suffix, name=kind + suffix)[0] for suffix in "ABC"]
+                self.rule(reader, action, "granted", a, b)
+                original = grants(action, [a, b])
+                self.assertEqual(len(original), 2)
+                old = request("permissions", cookie=self.owner)[0]
+                if kind == "customer":
+                    sale = "sales/" + self.draft(a, reader)
+                path = "parties/" + a
+                request(path + "/disable", {"revision": 1, "key": str(uuid4())}, self.owner)
+                self.assertTrue(request(path, cookie=staff)[0]["disabled"])
+                self.rule(reader, action, "granted", b, c, settings=old, status=409)
+                self.rule(other, action, "granted", a, status=409)
+                self.rule(reader, "party.edit", "granted", a, status=409)
+                self.rule(reader, action, "granted", a, b, c)
+                self.assertEqual(grants(action, [a, b]), original)
+                for target in (a, b, c):
+                    request("parties/" + target, cookie=staff)
+                result = request("payees/search", {"query": kind, "purchase": "", "scene": "", "cursor": ""}, staff)[0]
+                self.assertCountEqual([row["id"] for row in result["rows"]], [b, c])
+                request(f"payees/{a}/accounts", cookie=staff, expected=403)
+                if kind == "customer":
+                    self.assertEqual(request(sale, cookie=staff)[0]["customer_name"], "customerA")
+                    self.assertCountEqual([r["id"] for r in request("customers", cookie=staff)[0]["rows"]], [b, c])
+                self.rule(reader, action, "granted", b, c)
+                request(path, cookie=staff, expected=403)
+                self.rule(reader, action, "granted", a, b, c, status=409)
+                if kind == "customer":
+                    self.assertNotIn("customer_name", request(sale, cookie=staff)[0])
+
+    def test_changed_party_cursor(self):
+        reader, _, staff = employee(self.owner, "reader", "purchase")
+        self.rule(reader, "party.read", "all")
+        self.rule(reader, "payee.select", "all")
+        owner = request("me", cookie=self.owner)[0]["id"]
+        with connect(self.db.info.dbname, APP) as db:
+            db.execute("""
+                INSERT INTO tf.party(kind,name,code,owner_id,created_by)
+                SELECT 'supplier','A'||lpad((n*10)::text,4,'0'),'P'||n,%s,%s FROM generate_series(1,42) n
+            """, (owner, owner))
+        filters = {"parties/search": {"kind": "", "status": "active"}, "payees/search": {"scene": "goods", "purchase": ""}}
+
+        def first_pages():
+            return {path: request(path, dict(params, query="A", cursor=""), staff)[0]
+                    for path, params in filters.items()}
+
+        for moved in ("A0295", "A0015"):
+            pages = first_pages()
+            anchor = pages["parties/search"]["rows"][-1]
+            self.assertEqual(anchor["name"], "A0200")
+            self.assertEqual(pages["payees/search"]["rows"][-1]["id"], anchor["id"])
+            path = "parties/" + anchor["id"]
+            edit = dict(kind="supplier", owner=owner, code=anchor["code"], short_name="", contact="", categories=[])
+            version = request(path, cookie=self.owner)[0]["revision"]
+            request(path + "/edit", dict(edit, name=moved, revision=version, key=str(uuid4())), self.owner)
+            for endpoint, params in filters.items():
+                with self.subTest(endpoint=endpoint, moved=moved):
+                    request(endpoint, dict(params, query="A", cursor=pages[endpoint]["next"]), staff, 409)
+            request(path + "/edit", dict(edit, name="A0200", revision=version + 1, key=str(uuid4())), self.owner)
+        pages = first_pages()
+        for endpoint, result in pages.items():
+            query = dict(filters[endpoint], query="A", cursor=result["next"])
+            page = request(endpoint, query, staff)[0]
+            self.assertEqual(page["rows"][0]["name"], "A0210")
+            with self.subTest(endpoint=endpoint, changed="filters"):
+                request(endpoint, dict(query, query="A02"), staff, 409)
+            with self.subTest(endpoint=endpoint, changed="actor"):
+                request(endpoint, query, self.owner, 409)
+            if endpoint == "payees/search":
+                with self.subTest(endpoint=endpoint, changed="scene"):
+                    request(endpoint, dict(query, scene="freight"), staff, 409)
+
+        # Removing an earlier row shifts the boundary even if its own name did not change.
+        for index in (0, 19):
+            row = pages["parties/search"]["rows"][index]
+            path = "parties/" + row["id"]
+            revision = request(path, cookie=self.owner)[0]["revision"]
+            request(path + "/disable", dict(revision=revision, key=str(uuid4())), self.owner)
+            for endpoint, params in filters.items():
+                with self.subTest(endpoint=endpoint, disabled=index):
+                    request(endpoint, dict(params, query="A", cursor=pages[endpoint]["next"]), staff, 409)
+            pages = first_pages()
+
     def test_upgrade(self):
         restricted(self.db.info.dbname)
         person, password, session = employee(self.owner, "buyer", "purchase")

@@ -705,3 +705,159 @@ scenario('完整账号单独授权，撤权后单位详情仍返回 200，旧页
   await staff.keyboard.press('Escape');
   await expect(body).not.toContainText(number);
 });
+
+async function submitAs(page, path, data, status = 200) {
+  const response = await page.request.post(origin + '/api/' + path, {
+    data, headers: { Origin: origin, 'X-TradeFinance': '1' },
+  });
+  assert.equal(response.status(), status);
+  return response.json();
+}
+
+scenario('停用客户后原样保存不改授权，新增和明确撤回分别保留或移除历史查看权', async manager => {
+  const staff = await manager.context().browser().newPage();
+  await staff.goto(origin);
+  await activate(staff, 'reader83', await create(manager, '资料员', 'reader83', 'finance'));
+  const reader = (await (await staff.request.get(origin + '/api/me')).json()).id;
+  const owner = (await (await manager.request.get(origin + '/api/me')).json()).id;
+  const ids = [];
+  for (const code of ['HIST-A', 'HIST-B', 'HIST-C']) {
+    const customer = await submitAs(manager, 'customers', {
+      code, name: '客户' + code, owner, contact: '', key: crypto.randomUUID(),
+    }, 201);
+    ids.push(customer.id);
+  }
+  const [a, b, c] = ids;
+  const sale = await submitAs(manager, 'sales', {
+    customer: a, owner: reader, date: '2026-12-01', amount: '100', description: '原客户名称',
+    currency: 'CNY', rate: '1', key: crypto.randomUUID(),
+  }, 201);
+  const settings = async () => (await manager.request.get(origin + '/api/permissions')).json();
+  for (const action of ['sale.read', 'customer.read']) {
+    await submitAs(manager, 'permissions', {
+      revision: (await settings()).revision, kind: 'person', target: reader, action,
+      scope: action === 'sale.read' ? 'own' : 'granted', objects: action === 'sale.read' ? [] : [a, b],
+    });
+  }
+  await submitAs(manager, 'parties/' + a + '/disable', { revision: 1, key: crypto.randomUUID() });
+  const before = await settings();
+  const writes = [];
+  manager.on('request', req => {
+    if (req.url() === origin + '/api/permissions' && req.method() === 'POST') writes.push(req.postDataJSON().objects);
+  });
+  const customerName = async () => {
+    const response = await staff.request.get(origin + '/api/sales/' + sale.id);
+    assert.equal(response.status(), 200);
+    return (await response.json()).customer_name;
+  };
+  assert.equal(await customerName(), '客户HIST-A');
+  await button(manager, '权限管理').click();
+  await manager.locator('select[name=kind]').selectOption('person');
+  await manager.locator('select[name=subject]').selectOption(reader);
+  const edit = button(manager.getByRole('row').filter({ hasText: '查看客户和联系人' }), '设置');
+  const dialog = manager.getByRole('dialog');
+  const item = code => dialog.getByRole('checkbox', { name: new RegExp('HIST-' + code) });
+  const save = button(dialog, '保存权限');
+  await edit.click();
+  await save.click();
+  await expect.poll(async () => writes.length > 0 || await dialog.getByRole('alert').isVisible()).toBe(true);
+  assert.deepEqual(writes, []);
+  assert.equal((await settings()).revision, before.revision);
+  await expect(dialog.getByRole('alert')).toHaveText('权限没有变化');
+  await expect(item('A')).toBeChecked();
+  await expect(item('A')).toHaveAccessibleName(/已停用/);
+  await expect(item('B')).toBeChecked();
+  await item('C').check();
+  await save.click();
+  await expect(manager.getByRole('status')).toHaveText('权限已更新');
+  assert.deepEqual(writes[0].sort(), [...ids].sort());
+  assert.equal(await customerName(), '客户HIST-A');
+  await edit.click();
+  await item('A').uncheck();
+  await save.click();
+  await expect(manager.getByRole('status')).toHaveText('权限已更新');
+  assert.deepEqual(writes[1].sort(), [b, c].sort());
+  assert.equal(await customerName(), undefined);
+  await edit.click();
+  await expect(item('B')).toBeChecked();
+  await expect(item('A')).toHaveCount(0);
+});
+
+scenario('首屏迟到不能把旧游标带进新筛选，翻页时末行改名会回到首屏', async manager => {
+  const page = await manager.context().browser().newPage();
+  await page.goto(origin);
+  await activate(page, 'paging83', await create(manager, '档案员', 'paging83', 'purchase'));
+  const owner = (await (await page.request.get(origin + '/api/me')).json()).id;
+  const { revision } = await (await manager.request.get(origin + '/api/permissions')).json();
+  await submitAs(manager, 'permissions', {
+    revision, kind: 'person', target: owner, action: 'party.read', scope: 'own', objects: [],
+  });
+  const matching = [2, 3, 20, 25];
+  let anchor, second;
+  for (let n = 1; n <= 43; n++) {
+    const data = { kind: 'supplier', code: 'PAGE-' + n, name: 'A' + String(n * 10).padStart(4, '0'),
+      short_name: matching.includes(n) ? 'ABC' : '', contact: '', owner, key: crypto.randomUUID(), categories: [] };
+    const { id } = await submitAs(manager, 'parties', data, 201);
+    if (n === 20) anchor = { data, id };
+    if (n === 40) second = { data, id };
+  }
+  await page.reload();
+  const url = origin + '/api/parties/search';
+  const held = Promise.withResolvers();
+  await page.route(url, route => held.resolve(route), { times: 1 });
+  await button(page, '客户管理').click();
+  const route = await held.promise;
+  const old = await route.fetch();
+  const first = await old.json();
+  assert.equal(first.count, 43);
+  assert.equal(first.rows[19].id, anchor.id);
+  const filter = page.getByRole('searchbox');
+  const next = button(page, '下一页');
+  await filter.fill('ABC');
+  const delivered = page.waitForResponse(url);
+  await route.fulfill({ response: old });
+  await (await delivered).finished();
+  await page.evaluate(() => new Promise(resolve => globalThis.requestAnimationFrame(() =>
+    globalThis.requestAnimationFrame(resolve))));
+  await expect(next).toHaveCount(0);
+  const fresh = page.waitForRequest(url);
+  await button(page, '查询').click();
+  assert.equal((await fresh).postDataJSON().cursor, '');
+  await expect(page.locator('tbody tr')).toHaveCount(4);
+  assert.deepEqual(await page.locator('tbody td:first-of-type').allTextContents(), matching.map(n => 'PAGE-' + n));
+  await button(page, '清除筛选').click();
+  await expect(next).toBeVisible();
+  await submitAs(manager, 'parties/' + anchor.id + '/edit', {
+    ...anchor.data, name: 'A0295', key: crypto.randomUUID(), revision: 1,
+  });
+  const stale = page.waitForResponse(url);
+  await next.click();
+  assert.equal((await stale).status(), 409);
+  await expect(page.getByRole('status')).toContainText('已从第一页重新查询');
+  await expect(page.locator('[data-list]')).toContainText('第 1 页');
+  await expect(page.locator('tbody tr').last()).toContainText('A0210');
+  await next.click();
+  await expect(page.locator('[data-list]')).toContainText('第 2 页');
+  await expect(page.locator('tbody tr').first()).toContainText('A0220');
+
+  // A delayed conflict from the previous criteria must not start a new search.
+  const conflict = Promise.withResolvers();
+  await page.route(url, route => conflict.resolve(route), { times: 1 });
+  await next.click();
+  const pending = await conflict.promise;
+  await submitAs(manager, 'parties/' + second.id + '/edit', {
+    ...second.data, name: 'A0500', key: crypto.randomUUID(), revision: 1,
+  });
+  const response = await pending.fetch();
+  assert.equal(response.status(), 409);
+  await filter.fill('ABC');
+  const requests = [];
+  page.on('request', req => { if (req.url() === url) requests.push(req.postDataJSON()); });
+  const late = page.waitForResponse(url);
+  await pending.fulfill({ response });
+  await (await late).finished();
+  await expect(next).toHaveCount(0);
+  await button(page, '查询').click();
+  await expect(page.locator('tbody tr')).toHaveCount(4);
+  assert.deepEqual(requests.map(r => [r.query, r.cursor]), [['ABC', '']]);
+});
