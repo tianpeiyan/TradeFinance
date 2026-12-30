@@ -3,6 +3,13 @@ dist/
 .env
 .env.*
 !.env.example
+.pgpass
+pgpass.conf
+*.dump
+*.backup
+*.sql.gz
+*.dump.gz
+*.backup.gz
 playwright-report/
 test-results/
 acceptance/test-results/

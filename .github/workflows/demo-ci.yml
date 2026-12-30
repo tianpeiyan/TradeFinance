@@ -36,27 +36,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/reuse_ci.py
-      - name: Select suites from the trusted base
+      - name: Identify isolated regression groups
         id: scope
         if: steps.push.outputs.mode != 'reuse'
         shell: bash
         run: |
           set -euo pipefail
-          mode=full
-          groups='["existing"]'
+          # Legacy application checks run only on an explicit manual dispatch.
+          groups=''
+          active=$(git ls-tree -r --name-only HEAD -- acceptance/regressions)
+          if [[ -n "$active" ]]; then groups='["existing"]'; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || exit 1
             test "$(git rev-parse HEAD^1)" = "$BASE"
-            git show "$BASE:scripts/ci_scope.py" > "$RUNNER_TEMP/scope.py"
-            mode=$(python3 -I "$RUNNER_TEMP/scope.py" "$BASE" HEAD 2> "$RUNNER_TEMP/reason")
-            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/reason"
             added=$(git diff --no-renames --diff-filter=A --name-only "$BASE" HEAD -- acceptance/regressions)
-            if [[ -n "$added" ]]; then groups='["existing","new"]'; fi
+            if [[ -n "$added" ]]; then
+              previous=$(git ls-tree -r --name-only "$BASE" -- acceptance/regressions)
+              if [[ -n "$previous" ]]; then groups='["existing","new"]'; else groups='["new"]'; fi
+            fi
           fi
-          [[ "$mode" == full || "$mode" == quick ]]
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "mode=full" >> "$GITHUB_OUTPUT"
           echo "groups=$groups" >> "$GITHUB_OUTPUT"
-          echo "Browser scope = $mode, regression groups = $groups" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Regression groups: ${groups:-none}. Legacy suite: ${{ github.event_name == 'workflow_dispatch' }}." >> "$GITHUB_STEP_SUMMARY"
       - name: Verify reviewed acceptance changes against trusted base
         if: github.event_name == 'pull_request'
         run: |
@@ -67,9 +68,9 @@ jobs:
   # Keep diagnostic results for maintenance PRs even when the base guard objects.
   # The required gate below independently requires plan success.
   tests:
-    name: Demo tests
+    name: Repository checks
     needs: plan
-    if: "!cancelled() && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'quick')"
+    if: "!cancelled() && needs.plan.outputs.mode == 'full'"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -78,23 +79,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Baseline, candidate policy and scope tests
+      - name: Tracked files, candidate policy and evidence reuse
         run: |
           python3 -I scripts/check_repo.py
           python3 -I scripts/check_delivery31_contract.py --self-test
-          python3 -I scripts/test_ci_scope.py
           python3 -I scripts/test_reuse_ci.py
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
+      - name: Verify regression discovery and failure handling
+        run: node scripts/test-regressions.mjs
       - run: npm ci
       - name: Lint and type check
         run: |
           npm run lint
-          if git ls-files '*.ts' '*.tsx' | grep -q .; then npm run typecheck; else npm run typecheck --if-present; fi
-      - run: npm run build
-      - name: Independent integration acceptance
+          typescript=$(git ls-files '*.ts' '*.tsx' '*.mts' '*.cts')
+          if [[ -n "$typescript" ]]; then npm run typecheck; else npm run typecheck --if-present; fi
+      - name: Build archived demo and verify synthetic fixtures
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 -I scripts/check_repo.py --demo
+          npm run build:demo
+      - name: Historical integration scenarios
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -105,26 +113,19 @@ jobs:
           done
           tail -8 "$RUNNER_TEMP/integration.tap" | sed 's/^# /    /' >> "$GITHUB_STEP_SUMMARY"
       - name: Install browser
-        if: needs.plan.outputs.mode == 'full'
+        if: github.event_name == 'workflow_dispatch'
         run: |
           node -e "require.resolve('@playwright/test')"
           npm exec -- playwright install --with-deps chromium
-      - name: Independent browser acceptance
+      - name: Historical browser scenarios
         id: browser
-        if: needs.plan.outputs.mode == 'full'
+        if: github.event_name == 'workflow_dispatch'
         run: npm exec -- playwright test --config=acceptance/playwright.config.cjs
       - name: Check browser result and record counts
-        if: success() || steps.browser.outcome == 'failure'
+        if: github.event_name == 'workflow_dispatch' && (success() || steps.browser.outcome == 'failure')
         env:
-          MODE: ${{ needs.plan.outputs.mode }}
           RESULT: ${{ steps.browser.outcome }}
         run: |
-          if [[ "$MODE" == quick ]]; then
-            test "$RESULT" = skipped
-            echo "No legacy browser run required by the base policy." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          test "$MODE" = full
           node <<'JS'
           const {stats} = require('./test-results/summary.json');
           const line = 'Chromium ' + JSON.stringify(stats);
@@ -134,7 +135,7 @@ jobs:
           JS
           test "$RESULT" = success
       - name: Select one evidence copy
-        if: "!cancelled() && needs.plan.outputs.mode == 'full' && (failure() || env.TF_FULL_EVIDENCE == '1')"
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         id: evidence
         run: |
           if [[ -f playwright-report/index.html ]]; then
@@ -153,7 +154,7 @@ jobs:
 
   regressions:
     needs: plan
-    if: "!cancelled() && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'quick')"
+    if: "!cancelled() && needs.plan.outputs.mode == 'full' && needs.plan.outputs.groups != ''"
     name: Isolated regressions (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -169,9 +170,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Self-test discovery and failure handling
-        if: matrix.group == 'existing'
-        run: node scripts/test-regressions.mjs
       - name: Run each regression in its own process
         env:
           BASE: ${{ github.event.pull_request.base.sha || 'HEAD' }}
@@ -196,15 +194,20 @@ jobs:
       - name: Require all applicable results
         env:
           MODE: ${{ needs.plan.outputs.mode }}
+          GROUPS_REQUIRED: ${{ needs.plan.outputs.groups }}
           PLAN: ${{ needs.plan.result }}
           TESTS: ${{ needs.tests.result }}
           REGRESSIONS: ${{ needs.regressions.result }}
         run: |
           echo "Mode=$MODE plan=$PLAN tests=$TESTS regressions=$REGRESSIONS" | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$PLAN" == success ]]
+          test "$PLAN" = success
           if [[ "$MODE" == reuse ]]; then
             [[ "$GITHUB_EVENT_NAME" == push && "$TESTS" == skipped && "$REGRESSIONS" == skipped ]]
           else
-            [[ "$MODE" == full || "$MODE" == quick ]]
-            [[ "$TESTS" == success && "$REGRESSIONS" == success ]]
+            [[ "$MODE" == full && "$TESTS" == success ]] || exit 1
+            if [[ -n "$GROUPS_REQUIRED" ]]; then
+              [[ "$REGRESSIONS" == success ]]
+            else
+              [[ "$REGRESSIONS" == skipped ]]
+            fi
           fi

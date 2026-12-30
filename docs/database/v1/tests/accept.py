@@ -1,7 +1,8 @@
-"""F1 acceptance. Always create a private, disposable PostgreSQL cluster."""
+"""Database acceptance. Always create a private, disposable PostgreSQL cluster."""
 from decimal import Decimal
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -37,9 +38,9 @@ def psql(name, user, *args):
     run("psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", name, *args)
 
 
-def provision(name, environment="ci"):
+def provision(name, environment="ci", release=DB):
     run("createdb", "-U", ADMIN, "-T", "template0", name)
-    psql(name, ADMIN, "-v", f"environment={environment}", "-f", DB / "provision.sql")
+    psql(name, ADMIN, "-v", f"environment={environment}", "-f", release / "provision.sql")
     os.environ.update(TF_DB_NAME=name, TF_DB_ENV=environment)
 
 
@@ -58,7 +59,27 @@ def wait_for(query, db):
     raise AssertionError("expected lock wait was not observed")
 
 
-def migration_tests(temp):
+def history(db):
+    return db.execute("SELECT version, checksum, installed_at FROM tf_release.history ORDER BY version").fetchall()
+
+
+def schema(db):
+    return db.execute("""
+        SELECT c.relname, c.relkind, a.attname, format_type(a.atttypid,a.atttypmod), a.attnotnull
+        FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+        WHERE c.relnamespace='tf'::regnamespace AND c.relkind IN ('r','p','v')
+          AND a.attnum>0 AND NOT a.attisdropped
+        ORDER BY c.relname,a.attname
+    """).fetchall()
+
+
+def rerun(db):
+    installed = history(db)
+    output = subprocess.check_output([*MANAGE, "migrate"], text=True)
+    require("applied=0" in output.split() and history(db) == installed, "migration was not idempotent")
+
+
+def migration_tests(temp, expected):
     refuse("check", "missing TF_DB")
     rogue = temp / "release"
     shutil.copytree(DB, rogue)
@@ -105,17 +126,22 @@ def migration_tests(temp):
                       WHERE locktype='advisory' AND NOT granted AND objid=670016
                         AND cardinality(pg_blocking_pids(pid))>0)""", admin)
         admin.execute("SELECT pg_advisory_unlock(670017)")
-        for process, count in [(first, 1), (second, 0)]:
+        for process, count in [(first, len(expected)), (second, 0)]:
             output = process.communicate(timeout=40)[0]
-            require(process.returncode == 0 and f"applied={count}" in output, output)
+            require(process.returncode == 0 and f"applied={count}" in output.split(), output)
         admin.execute("DROP EVENT TRIGGER pause_ddl")
         print("Two migration processes serialized. Applied once, second skipped.")
-        run(*MANAGE, "migrate")
+        rerun(admin)
         run(*MANAGE, "check")
-        for table, in admin.execute("SELECT tablename FROM pg_tables WHERE schemaname='tf'"):
+        # Empty books exclude identities and business data, not system configuration.
+        for table in ("app_user", "party", "document", "cash_entry", "settlement", "attachment", "audit_event"):
             require(not admin.execute(sql.SQL("SELECT EXISTS (SELECT FROM tf.{})").format(
                 sql.Identifier(table))).fetchone()[0], f"unexpected initialization: {table}")
-        require(admin.execute("SELECT count(*) FROM tf_release.history").fetchone()[0] == 1, "version count")
+        require([row[:2] for row in history(admin)] == expected, "migration history differs from release")
+        fresh = schema(admin)
+        admin.execute("ALTER TABLE tf.payment_match DISABLE TRIGGER cash_match")
+        refuse("check", "missing critical business structure")
+        admin.execute("ALTER TABLE tf.payment_match ENABLE TRIGGER cash_match")
         admin.execute("GRANT UPDATE ON tf.audit_event TO tf_runtime")
         refuse("check", "unsafe runtime grants")
         admin.execute("REVOKE UPDATE ON tf.audit_event FROM tf_runtime")
@@ -128,6 +154,43 @@ def migration_tests(temp):
         admin.execute("UPDATE tf_control.target SET environment='ci'")
         refuse("check", "unexpected database")
     print("Release, startup, target, version, checksum and empty initialization checks passed.")
+    return fresh
+
+
+def upgrade_test(base, expected, fresh):
+    # Install the trusted base as shipped, including its own manifest and provisioning.
+    name = "tf_ci_upgrade"
+    provision(name, release=base)
+    run(sys.executable, str(base / "manage.py"), "migrate")
+    with connect(name, APP) as db, db.transaction():
+        actor = db.execute("""
+            INSERT INTO tf.app_user(login,display_name,identity_provider,identity_subject)
+            VALUES ('upgrade','验收','test','upgrade') RETURNING id
+        """).fetchone()[0]
+        receipt = db.execute("""
+            INSERT INTO tf.document(kind,number,biz_date,status,created_by)
+            VALUES ('receipt','UPGRADE',current_date,'posted',%s) RETURNING id
+        """, (actor,)).fetchone()[0]
+        db.execute("""
+            INSERT INTO tf.cash_entry(id,kind,currency,rate,principal,party_name,unknown_reason)
+            VALUES (%s,'receipt','CNY',1,1250.50,'合成来款','待认领')
+        """, (receipt,))
+    with connect(name) as admin:
+        old = history(admin)
+        require(old and [row[:2] for row in old] == expected[:len(old)], "published migration rewritten")
+        run(*MANAGE, "migrate")
+        run(*MANAGE, "verify")
+        rerun(admin)
+        installed = history(admin)
+        require(installed[:len(old)] == old and [row[:2] for row in installed] == expected,
+                "upgrade did not append to existing history")
+        require(schema(admin) == fresh, "upgrade and fresh install have different columns")
+    with connect(name, APP) as db:
+        require(db.execute("""
+            SELECT c.entry_id,d.created_by,c.income_cny FROM tf.v_company_cash c
+            JOIN tf.document d ON d.id=c.entry_id
+        """).fetchall() == [(receipt, actor, Decimal("1250.50"))], "historical receipt changed")
+    print(f"Verified upgrade {old[-1][0]} -> {expected[-1][0]}, preserving receipt and operator.")
 
 
 def business_tests():
@@ -148,16 +211,18 @@ def business_tests():
 
 
 def snapshot(name):
-    with connect(name, APP) as db:
-        db.execute("SET search_path=tf,pg_catalog")
+    # Full backup comparison must not require broadening application permissions.
+    with connect(name, OWNER) as db:
         counts = {}
         rows = {}
         for table, in db.execute("SELECT tablename FROM pg_tables WHERE schemaname='tf' ORDER BY tablename"):
             rows[table] = db.execute(sql.SQL(
                 "SELECT to_jsonb(t)::text FROM tf.{} t ORDER BY 1").format(sql.Identifier(table))).fetchall()
             counts[table] = len(rows[table])
-        require(len(counts) == 36 and counts["settlement"] == 4 and counts["settlement_source"] == 7
+        require(counts["settlement"] == 4 and counts["settlement_source"] == 7
                 and counts["settlement_adjustment"] == 1, "incomplete committed dataset")
+    with connect(name, APP) as db:
+        db.execute("SET search_path=tf,pg_catalog")
         summary = db.execute("""
             SELECT v.version_no,v.result_cny,v.adjustment_cny,count(*)
             FROM settlement v JOIN settlement_source x ON x.settlement_id=v.id
@@ -244,7 +309,12 @@ def main():
         try:
             with connect("postgres") as db:
                 db.execute("CREATE ROLE tf_migrator LOGIN; CREATE ROLE tf_runtime LOGIN")
-            migration_tests(temp)
+            expected = [(v, digest) for v, digest, _ in runpy.run_path(MANAGE[1])["VERSIONS"]]
+            fresh = migration_tests(temp, expected)
+            if "TF_BASE_DATABASE" in os.environ:
+                upgrade_test(Path(os.environ["TF_BASE_DATABASE"]), expected, fresh)
+            else:
+                print("No TF_BASE_DATABASE supplied. Published-base upgrade not tested.")
             business_tests()
             recovery_test(temp)
         finally:

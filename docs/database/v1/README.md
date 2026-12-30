@@ -91,7 +91,7 @@ flowchart TD
 <a id="operations"></a>
 ## 5. 安装、检查与回退
 
-[迁移入口](../../../database/manage.py)沿用验收已用的 Python 和 psycopg 3，直接发送 PostgreSQL SQL，保留函数体、延迟触发器和多语句事务。迁移文件只放在 [database/migrations](../../../database/migrations/)。版本目录按顺序追加。每版 SHA-256 依次包含各文件名、零字节、原始文件内容、零字节，顺序和摘要固定在 `VERSIONS`。发布过的版本不得修改。升级只追加新目录、清单项及对应验收，表或视图变化同步更新结构检查。
+[迁移入口](../../../database/manage.py)沿用验收已用的 Python 和 psycopg 3，直接发送 PostgreSQL SQL，保留函数体、延迟触发器和多语句事务。迁移文件只放在 [database/migrations](../../../database/migrations/)。版本目录按顺序追加。每版 SHA-256 依次包含各文件名、零字节、原始文件内容、零字节，顺序和摘要固定在 `VERSIONS`。发布过的版本不得修改。升级只追加新目录、清单项及对应验收，启动时核对关键唯一索引、触发器、视图及运行权限。数量仅描述相应版本。
 
 正式数据库发布物只取 `database/`，不得携带试用应用、测试、备份或虚拟环境。使用 PostgreSQL 16 UTF8 和 Python 3.9+。以下为 Bash 命令，示例使用隔离预发布库。设置 `PGHOST`、`PGPORT`、`PGPASSFILE`、`DBA`，分别指定单一服务器或私有套接字目录、端口、仓库外权限 0600 的凭据文件及建库管理员。远程连接使用可验证的服务器名称、可信根证书和 `PGSSLMODE=verify-full`。按步骤分开执行，运行环境只提供运行角色凭据。
 
@@ -169,10 +169,13 @@ diff -u "$work/before" "$work/after"
 <a id="verification"></a>
 ## 6. 隔离复验
 
-在仓库根目录使用非 root 账号，准备上述 Python 依赖，将 PostgreSQL 16 的 `bin` 放在 PATH 最前。执行与[独立 CI](../../../.github/workflows/database.yml)相同的命令。
+在仓库根目录使用非 root 账号，准备上述 Python 依赖，将 PostgreSQL 16 的 `bin` 放在 PATH 最前。[独立 CI](../../../.github/workflows/database.yml)在 PR 使用目标分支提交，主分支需要重验时使用推送前的提交。以下命令从已核实的本地基线导出数据库发布物，仅在临时集群内升级。省略 `TF_BASE_DATABASE` 会跳过基线升级，不算完整验证。
 
 ```bash
-python -u docs/database/v1/tests/accept.py
+base=$(git rev-parse origin/main)
+prior=$(mktemp -d)
+git archive "$base" database | tar -x -C "$prior"
+TF_BASE_DATABASE="$prior/database" python -u docs/database/v1/tests/accept.py
 ```
 
 [验收入口](tests/accept.py)清除外部连接配置，启动仅监听私有临时套接字的集群。结束后停止并回收集群和备份。建库账号只做准备、故障注入与核查，业务使用独立的受限连接。禁止对现有库单独加载测试脚本。
@@ -180,7 +183,8 @@ python -u docs/database/v1/tests/accept.py
 | 检查 | 实际断言 |
 | --- | --- |
 | 迁移和发布 | 首个视图处强制失败，结构和版本一起回滚。两个迁移进程真实争锁，只有一个应用。重复执行、空账、缺配置、错环境、版本或校验和错误、混入测试文件 |
+| 旧版升级 | 按基线建库，写入合成收款 1,250.50 元。升级后核对旧版本历史、收款、经办人、新装与升级的表和视图字段，再执行一次应无变更 |
 | 原四组事务 | [出运及确认](tests/shipping.sql)、[认领和核销](tests/receipts.sql)、[付款及结算](tests/payments.sql)、[业务复核](tests/review.sql)各自回滚 |
 | [历史付款](tests/correction.sql) | 按申请实付及先登记后匹配，分别覆盖仅停用、仅关闭及并存。核对原行、旧凭证、关闭快照、历史结算、重申与整笔回滚 |
 | [并发](tests/concurrency.py) | 两笔 70 匹配 100，已付 70、余额 30、公司支出 140。并行取号不重复。关闭先成功后匹配失败，关闭 30、待付 0 |
-| [结算与恢复](tests/settlement.sql) | 专用库提交 4 版结算、7 条来源和 1 条调整。逐版核对 2,500、2,000、2,200、1,869.84。另库恢复后比对 36 张表全部行、原币与人民币、关联及权限 |
+| [结算与恢复](tests/settlement.sql) | 专用库提交 4 版结算、7 条来源和 1 条调整。逐版核对 2,500、2,000、2,200、1,869.84。另库恢复后由迁移账号比对业务表全部行，运行账号复核金额、关联及权限 |

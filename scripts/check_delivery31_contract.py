@@ -11,24 +11,9 @@ PROTECTED = [
     ":(glob)docs/database/**/tests/**", "database/requirements.txt",
 ]
 
-# #67 / PR #68. The first PostgreSQL gate is one indivisible set of new files.
-# No approval for a subtree, a later edit, or any other file mode.
-EXPECTED = {
-    path: ["000000", "100644", "0" * 40, blob, "A"]
-    for path, blob in {
-        ".github/workflows/database.yml": "bf36f775495cc5abf25f45af9721596668de7eea",
-        "database/requirements.txt": "627fec51b981e419a6d51dac1c93b8e36aba5f94",
-        "docs/database/v1/tests/accept.py": "d81b3619b9d794ca3dbb68f5c1ddda7cdff1672c",
-        "docs/database/v1/tests/concurrency.py": "6966907c68327784c3527f5c3315609c028b849d",
-        "docs/database/v1/tests/correction.sql": "cabfbdfc585720ae98f875252a2d5d1fda920b17",
-        "docs/database/v1/tests/helpers.sql": "4ca18017f91204a090822492634361614f59f299",
-        "docs/database/v1/tests/payments.sql": "95eb70de90e69518daf35051bac6d2bb9f829448",
-        "docs/database/v1/tests/receipts.sql": "6fd46cd6cadf7c246a0e59deafd8ddf811fb2f68",
-        "docs/database/v1/tests/review.sql": "9de5322fcd0056b0f54fa9cba0119d13c86aae61",
-        "docs/database/v1/tests/settlement.sql": "ee7b6817cb46d92f2260abb5af8762d25fa7cdbb",
-        "docs/database/v1/tests/shipping.sql": "de6b258dc2722f7718cb86836d876821b859e0fd",
-    }.items()
-}
+# Only an independent maintenance PR may register the exact *pending* raw diff.
+# Binding its old blobs to the trusted tree consumes the approval after merge.
+PENDING = {}
 
 
 def read_changes(raw):
@@ -62,14 +47,29 @@ def standalone(path, fields):
             and re.fullmatch(r"[0-9a-f]{40}", blob))
 
 
-def approved(changes):
+def pending(base, reviewed=PENDING, cwd=None):
+    if not reviewed:
+        return {}
+    tree = subprocess.check_output([
+        "git", "ls-tree", "-r", "-z", base, "--", *reviewed,
+    ], cwd=cwd).decode().split("\0")
+    old = {}
+    for item in filter(None, tree):
+        meta, name = item.split("\t", 1)
+        mode, _, blob = meta.split()
+        old[name] = (mode, blob)
+    if any(old.get(name, ("000000", "0" * 40)) != (entry[0], entry[2])
+           for name, entry in reviewed.items()):
+        return {}
+    return reviewed
+
+
+def approved(changes, reviewed=None):
     if not changes or all(standalone(*item) for item in changes.items()):
         return
-    if changes != EXPECTED:
-        extra = sorted(set(changes) - set(EXPECTED))
-        missing = sorted(set(EXPECTED) - set(changes))
-        different = sorted(k for k in set(changes) & set(EXPECTED) if changes[k] != EXPECTED[k])
-        raise ValueError(f"Unreviewed protected change: extra={extra}; missing={missing}; different={different}")
+    if changes != reviewed:
+        raise ValueError(f"Unreviewed protected change: {sorted(changes)}")
+
 
 def candidate_sha(candidate, cwd=None):
     # CI passes the checked-out merge commit as literal HEAD. Resolve only
@@ -106,9 +106,10 @@ def verify(base, candidate):
         base, candidate, "--", *PROTECTED,
     ])
     changes = read_changes(raw)
-    approved(changes)
+    reviewed = pending(base)
+    approved(changes, reviewed)
     check_database_entry(candidate)
-    kind = "unchanged" if not changes else "reviewed set" if changes == EXPECTED else "new isolated regressions"
+    kind = "unchanged" if not changes else "reviewed set" if changes == reviewed else "new isolated regressions"
     print(f"Acceptance integrity passed: {len(changes)} protected changes ({kind}).")
 
 def self_test():
@@ -143,7 +144,9 @@ def self_test():
         assert read_changes(real_raw) == {"sample": ["100644", "100644", old, new, "M"]}
         # Prove the real Git path filter sees the new acceptance paths. Also
         # prove that an ordinary product file is not treated as an approval.
-        protected = set(EXPECTED) | {
+        protected = {
+            ".github/workflows/database.yml", "docs/database/v1/tests/accept.py",
+            "database/requirements.txt", "eslint.config.mjs", "package.json", "package-lock.json",
             "AGENTS.md", "docs/delivery-31/contract.md", "docs/issue_template.md",
             "docs/pull_request_template.md", ".githooks/pre-commit", "acceptance/a.test.mjs",
             "scripts/check_delivery31_contract.py", "docs/database/v1/tests/extra.sql",
@@ -164,8 +167,18 @@ def self_test():
         check_database_entry(git("write-tree").decode().strip(), cwd=tmp)
         filtered = git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
                        "--cached", "--", *PROTECTED)
-        if set(read_changes(filtered)) != protected:
+        reviewed = read_changes(filtered)
+        if set(reviewed) != protected:
             raise AssertionError("Unexpected protected paths")
+        # Exercise real Git objects without authorizing any past delivery.
+        assert pending(current, reviewed, tmp) == reviewed
+        assert not pending(git("write-tree").decode().strip(), reviewed, tmp)
+        try:
+            approved(reviewed)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Accepted a set without registration")
         # A real added file qualifies once. Editing, moving or deleting it does not.
         name = "acceptance/regressions/approval-42.test.mjs"
         f = Path(tmp) / name
@@ -183,11 +196,11 @@ def self_test():
         edited = read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
                                   "--cached", first, "--", *PROTECTED))
     approved({})
-    approved(deepcopy(EXPECTED))
-    key = next(iter(EXPECTED))
+    approved(deepcopy(reviewed), reviewed)
+    key = next(iter(reviewed))
     entry = added[name]
     approved({**added, "acceptance/regressions/other.test.mjs": entry})
-    cases = [edited, {**EXPECTED, **added}, {**added, "acceptance/fixtures/data.json": entry}]
+    cases = [edited, {**reviewed, **added}, {**added, "acceptance/fixtures/data.json": entry}]
     for path in ("acceptance/regressions/.test.mjs", "acceptance/regressions/nested/a.test.mjs",
                  "acceptance/regressions/a.test.mjs\n", "acceptance/regressions/package.json",
                  "acceptance/integration/new.test.mjs", "scripts/run-regressions.mjs"):
@@ -205,20 +218,20 @@ def self_test():
         lambda d: d[key].__setitem__(4, "D"),
         lambda d: d.__setitem__("scripts/check_delivery31_contract.py", ["100644", "100644", "a"*40, "b"*40, "M"]),
     ):
-        candidate = deepcopy(EXPECTED)
+        candidate = deepcopy(reviewed)
         mutation(candidate)
         cases.append(candidate)
-    for path in EXPECTED:
-        changed = deepcopy(EXPECTED)
+    for path in reviewed:
+        changed = deepcopy(reviewed)
         changed[path][3] = "0" * 40
         cases.append(changed)
     for case in cases:
         try:
-            approved(case)
+            approved(case, reviewed)
         except ValueError:
             continue
         raise AssertionError("Verifier accepted an unauthorized change")
-    for path, fields in EXPECTED.items():
+    for path, fields in reviewed.items():
         raw = (":" + " ".join(fields)).encode() + b"\0" + path.encode() + b"\0"
         assert read_changes(raw) == {path: fields}
     print(f"Verifier self-test: path filter, exact set and unchanged accepted; {len(cases)} tampering cases rejected.")

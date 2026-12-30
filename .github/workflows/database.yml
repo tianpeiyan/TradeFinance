@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Check successful PR evidence on main
         id: push
@@ -26,6 +27,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/reuse_ci.py
+      - name: Extract the previously accepted database release
+        if: steps.push.outputs.mode != 'reuse'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$(git rev-parse HEAD^1)" = "$BASE"
+          elif ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --depth=1 --no-tags origin "$BASE"
+          fi
+          previous=$(mktemp -d)
+          git archive "$BASE" database | tar -x -C "$previous"
+          test -f "$previous/database/manage.py"
+          echo "TF_BASE_DATABASE=$previous/database" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         if: steps.push.outputs.mode != 'reuse'
         with:

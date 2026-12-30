@@ -31,7 +31,10 @@ def require(condition, message):
 def release():
     allowed = {"manage.py", "requirements.txt", "provision.sql", "migrations"}
     scripts = []
-    for version, checksum, files in VERSIONS:
+    require(VERSIONS, "empty migration manifest")
+    for position, (version, checksum, files) in enumerate(VERSIONS, start=1):
+        require(version == f"{position:04d}" and files and len(files) == len(set(files)),
+                "missing, duplicate or unordered migration")
         directory = f"migrations/{version}"
         allowed.add(directory)
         digest = hashlib.sha256()
@@ -115,11 +118,27 @@ def apply(db, scripts, migrate):
             db.execute(statement)
         db.execute("SET LOCAL search_path=pg_catalog")
         db.execute("INSERT INTO tf_release.history(version,checksum) VALUES(%s,%s)", (version, checksum))
-    counts = db.execute("""
-        SELECT count(*) FILTER (WHERE relkind='r'), count(*) FILTER (WHERE relkind='v')
-        FROM pg_class WHERE relnamespace='tf'::regnamespace
-    """).fetchone()
-    require(counts == (36, 10), "unexpected business schema")
+    # A matching table count cannot detect a disabled guard or a lost unique index.
+    protected = db.execute("""
+        SELECT NOT EXISTS (
+          SELECT FROM (VALUES ('tf.app_user','tf.login_key'), ('tf.cash_entry','tf.cash_bank_identity'),
+                             ('tf.approval_event','tf.one_decision')) AS required(tbl,idx)
+          WHERE NOT EXISTS (SELECT FROM pg_index WHERE indrelid=to_regclass(tbl)
+                            AND indexrelid=to_regclass(idx) AND indisvalid AND indisunique)
+        ) AND NOT EXISTS (
+          SELECT FROM (VALUES ('tf.document','document_body'), ('tf.payment_match','cash_match'),
+                             ('tf.audit_event','audit_immutable'), ('tf.approval_event','approval_immutable'),
+                             ('tf.settlement','settlement_save'), ('tf.settlement_source','source_frozen'),
+                             ('tf.settlement_adjustment','adjustment_frozen')) AS required(tbl,guard)
+          WHERE NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass(tbl)
+                            AND tgname=guard AND tgenabled IN ('O','A'))
+        ) AND NOT EXISTS (
+          SELECT FROM (VALUES ('tf.v_order_totals'), ('tf.v_company_cash'),
+                             ('tf.v_payment_line_balance'), ('tf.v_receivable_balance')) AS required(view_name)
+          WHERE NOT EXISTS (SELECT FROM pg_class WHERE oid=to_regclass(view_name) AND relkind='v')
+        )
+    """).fetchone()[0]
+    require(protected, "missing critical business structure")
     safe = db.execute("""
         SELECT NOT EXISTS (
           SELECT FROM pg_namespace WHERE has_schema_privilege('tf_runtime',oid,'CREATE')
@@ -154,7 +173,7 @@ def main():
             db.execute("SET TRANSACTION READ ONLY")
         verify_target(db, env, role)
         applied = apply(db, scripts, migrate)
-    print(f"{env} {role} version={scripts[-1][0]} applied={applied} tables=36 views=10")
+    print(f"{env} {role} version={scripts[-1][0]} applied={applied}")
 
 
 if __name__ == "__main__":
