@@ -146,6 +146,9 @@ def migration_tests(temp, expected):
             require(not admin.execute(sql.SQL("SELECT FROM tf.{}").format(sql.Identifier(table))).fetchall(),
                     f"unexpected identity data: {table}")
         fresh = schema(admin)
+        admin.execute("GRANT INSERT ON tf.document_grant TO tf_runtime")
+        refuse("check", "unsafe permission configuration")
+        admin.execute("REVOKE INSERT ON tf.document_grant FROM tf_runtime")
         admin.execute("GRANT INSERT ON tf.user_role TO tf_runtime")
         refuse("check", "unexpected identity roles")
         admin.execute("REVOKE INSERT ON tf.user_role FROM tf_runtime")
@@ -188,6 +191,31 @@ def upgrade_test(base, expected, fresh):
     with connect(name) as admin:
         old = history(admin)
         require(old and [row[:2] for row in old] == expected[:len(old)], "published migration rewritten")
+        if old[-1][0] == "0002":
+            with connect(name, APP) as db, db.transaction():
+                customer = db.execute("""
+                    INSERT INTO tf.party(kind,code,name,owner_id,created_by)
+                    VALUES('customer','OLD','原客户',%s,%s) RETURNING id
+                """, (actor, actor)).fetchone()[0]
+                db.execute("INSERT INTO tf.party_grant(party_id,user_id,granted_by) VALUES(%s,%s,%s)",
+                           (customer, actor, actor))
+                db.execute("INSERT INTO tf.document_grant(document_id,user_id,granted_by) VALUES(%s,%s,%s)",
+                           (receipt, actor, actor))
+            admin.execute("""
+                CREATE FUNCTION tf_control.stop_permissions() RETURNS event_trigger
+                LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt upgrade'; END$$;
+                CREATE EVENT TRIGGER stop_permissions ON ddl_command_end
+                  WHEN TAG IN ('CREATE VIEW') EXECUTE FUNCTION tf_control.stop_permissions()
+            """)
+            refuse("migrate", "P0001")
+            require(history(admin) == old and admin.execute("""
+                SELECT to_regclass('tf.permission_action') IS NULL
+                  AND has_table_privilege('tf_runtime','tf.document_grant','INSERT')
+                  AND has_table_privilege('tf_runtime','tf.party_grant','INSERT')
+                  AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='tf.party_grant'::regclass
+                                  AND attname='action_key')
+            """).fetchone()[0], "permission migration left partial schema or privileges")
+            admin.execute("DROP EVENT TRIGGER stop_permissions")
         if old[-1][0] == "0001":
             with connect(name, APP) as db, db.transaction():
                 role = db.execute("""
@@ -229,6 +257,13 @@ def upgrade_test(base, expected, fresh):
             SELECT id,login,identity_provider,identity_subject FROM tf.app_user
         """).fetchall() == [(actor, 'upgrade', 'test', 'upgrade')], "operator changed")
         require(not db.execute("SELECT FROM tf.account_directory").fetchall(), "legacy identity can log in")
+        if old[-1][0] == "0002":
+            require(db.execute("""
+                SELECT p.party_id,d.document_id,p.user_id,p.granted_by,d.granted_by,p.action_key,d.action_key
+                FROM tf.party_grant p JOIN tf.document_grant d USING(user_id)
+            """).fetchall() == [(customer, receipt, actor, actor, actor, 'legacy', 'legacy')],
+                    "legacy grants were altered or assigned a new action")
+            require(not db.execute("SELECT FROM tf.permission_rule").fetchall(), "implicit permission after upgrade")
         if old[-1][0] == "0001":
             require(db.execute("""
                 SELECT r.id,r.code,ur.user_id,ur.assigned_by,p.action_key,p.scope

@@ -81,6 +81,32 @@ test('发布物只包含正式入口及其资源', () => {
   assert.doesNotMatch(sources, /trade-finance-demo|localStorage|indexedDB|sessionStorage|试用|演示|教学|切换身份|样例|模拟数据|demo-session|demo-management|harbour|data-role=/);
 });
 
+scenario('只有老板也能建客户和销售草稿、查回并打开权限管理', async page => {
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  const dialog = page.getByRole('dialog');
+  await button(page, '客户管理').click();
+  await button(page, '新增客户').click();
+  await field(dialog, 'name').fill('蓝港贸易');
+  await field(dialog, 'code').fill('BLUE');
+  await field(dialog, 'contact').fill('林女士');
+  await button(dialog, '保存客户').click();
+  await expect(page.locator('tbody')).toContainText('林女士');
+  await button(page, '销售订单').click();
+  await button(page, '新增销售草稿').click();
+  await dialog.locator('[name=customer]').selectOption({ label: '蓝港贸易 · BLUE' });
+  await field(dialog, 'amount').fill('345.67');
+  await field(dialog, 'description').fill('阀门');
+  await button(dialog, '保存草稿').click();
+  await expect(page.locator('tbody')).toContainText('345.67');
+  await expect(page.locator('tbody')).toContainText('蓝港贸易');
+  await button(page, '权限管理').click();
+  await expect(page.getByRole('table', { name: '操作权限' })).toBeVisible();
+  await expect(page.locator('[name=kind] option[value=person]')).toBeDisabled();
+  await expect(page.locator('tbody .active')).toHaveCount(0);
+  await expect(page.locator('.unavailable')).toContainText('未开放');
+  await expect(page.locator('.unavailable button')).toHaveCount(0);
+});
+
 scenario('老板开通员工、强制首登改密、同浏览器换人并返回旧页面', async page => {
   const finance = await create(page, '财务甲', 'finance1', 'finance');
   const sales = await create(page, '业务甲', 'staff1', 'sales');
@@ -316,3 +342,99 @@ for (const [login, title, operation, denied] of [
     await expect(page.locator('body')).not.toContainText('director');
   });
 }
+
+scenario('岗位、个人和单笔授权改变实际范围，旧编辑页被拒绝且没有残留', async manager => {
+  const initial = await create(manager, '经办甲', 'clerk', 'purchase');
+  const staff = await manager.context().browser().newPage();
+  await staff.goto(origin);
+  await activate(staff, 'clerk', initial);
+  await expect(button(staff, '权限管理')).toHaveCount(0);
+  await expect(button(staff, '销售订单')).toHaveCount(0);
+  const editor = manager.getByRole('dialog');
+  await button(manager, '客户管理').click();
+  await button(manager, '新增客户').click();
+  await field(editor, 'name').fill('远洋贸易');
+  await field(editor, 'code').fill('SEA');
+  await button(editor, '保存客户').click();
+  await expect(manager.locator('tbody')).toContainText('远洋贸易');
+  await button(manager, '销售订单').click();
+  await button(manager, '新增销售草稿').click();
+  await editor.locator('[name=customer]').selectOption({ label: '远洋贸易 · SEA' });
+  await field(editor, 'amount').fill('806.31');
+  await field(editor, 'description').fill('指定只读草稿');
+  await button(editor, '保存草稿').click();
+  const shared = manager.getByRole('row').filter({ hasText: '指定只读草稿' });
+  await expect(shared).toBeVisible();
+  const number = await shared.locator('th').evaluate(el => el.firstChild.textContent);
+  await button(manager, '新增销售草稿').click();
+  await editor.locator('[name=customer]').selectOption({ label: '远洋贸易 · SEA' });
+  await editor.locator('[name=owner]').selectOption({ label: '经办甲 · clerk' });
+  await field(editor, 'amount').fill('912.30');
+  await field(editor, 'description').fill('员工草稿');
+  await button(editor, '保存草稿').click();
+  await expect(manager.locator('tbody')).toContainText('员工草稿');
+  await button(manager, '权限管理').click();
+  const subjects = manager.locator('[name=subject]');
+  await subjects.selectOption({ label: '采购' });
+  const setting = name => button(manager.getByRole('row').filter({ has: manager.getByText(name, { exact: true }) }), '设置');
+  async function set(name, mode, scope) {
+    await setting(name).click();
+    await expect(editor).toContainText('经办甲');
+    await editor.locator('[name=mode]').selectOption(mode);
+    if (scope) await editor.locator('[name=scope]').selectOption(scope);
+    if (scope === 'own_granted') await editor.getByRole('checkbox', { name: new RegExp(number) }).check();
+    await button(editor, '保存权限').click();
+    await expect(editor).not.toBeVisible();
+    await expect(manager.getByRole('status')).toHaveText('权限已更新');
+  }
+  await set('查看订单', 'allow', 'own');
+  await set('编辑草稿', 'allow', 'own');
+  await staff.reload();
+  await button(staff, '销售订单').click();
+  await expect(staff.locator('tbody tr')).toHaveCount(1);
+  await expect(staff.locator('tbody')).toContainText('员工草稿');
+  await expect(staff.locator('body')).not.toContainText('远洋贸易');
+  await expect(staff.locator('body')).not.toContainText('912');
+  await expect(button(staff, '删除草稿')).toHaveCount(0);
+  await button(staff, '编辑').click();
+  const dialog = staff.getByRole('dialog');
+  await expect(field(dialog, 'amount')).toHaveCount(0);
+  await field(dialog, 'description').fill('未经授权的写入');
+
+  await manager.locator('[name=kind]').selectOption('person');
+  await subjects.selectOption({ label: '经办甲 · clerk（采购）' });
+  await set('编辑草稿', 'deny');
+  await set('删除草稿', 'allow', 'own');
+  const denied = staff.waitForResponse(r => r.url().endsWith('/edit'));
+  await button(dialog, '保存').click();
+  assert.equal((await denied).status(), 403);
+  await expect(dialog).not.toBeVisible();
+  await expect(staff.locator('body')).not.toContainText('未经授权的写入');
+  await button(staff, '销售订单').click();
+  await expect(staff.locator('tbody')).toContainText('员工草稿');
+  await expect(button(staff, '编辑')).toHaveCount(0);
+  await expect(button(staff, '删除草稿')).toBeVisible();
+
+  await set('查看订单', 'allow', 'own_granted');
+  await button(staff, '销售订单').click();
+  await expect(staff.locator('tbody tr')).toHaveCount(2);
+  await expect(staff.locator('tbody')).toContainText(number);
+  await expect(staff.locator('tbody')).not.toContainText('806.31');
+  await expect(button(staff, '删除草稿')).toHaveCount(1);
+  await expect(staff.locator('body')).not.toContainText('远洋贸易');
+  await manager.setViewportSize({ width: 390, height: 844 });
+  await setting('查看订单').click();
+  await expect(editor.getByRole('checkbox', { name: new RegExp(number) })).toBeChecked();
+  assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await manager.keyboard.press('Escape');
+  await expect(setting('查看订单')).toBeFocused();
+  await set('查看订单', 'follow');
+  await button(staff, '销售订单').click();
+  await expect(staff.locator('tbody tr')).toHaveCount(1);
+  await button(manager, '变更记录').click();
+  await expect(editor).toContainText('跟随岗位');
+  await expect(editor).toContainText(number);
+  await expect(editor).toContainText('经办甲');
+  await signOut(staff);
+  await expect(staff.locator('body')).not.toContainText('员工草稿');
+});
