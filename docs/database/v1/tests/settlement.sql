@@ -12,8 +12,7 @@ BEGIN
   IF current_database()<>'tf_ci_backup' OR current_user<>'tf_runtime'
      OR NOT EXISTS (SELECT FROM tf_control.target WHERE environment='ci' AND db_name=current_database())
      OR EXISTS (SELECT FROM app_user) THEN RAISE EXCEPTION '须使用专用空白恢复验收库'; END IF;
-  INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
-    VALUES(u,'settlement','验收','test',u::text);
+  PERFORM tf_test.actor(u,'settlement','验收',u::text);
   INSERT INTO party(id,kind,code,name,owner_id,created_by) VALUES(buyer,'customer','C','客户',u,u);
   INSERT INTO document(id,kind,number,biz_date,status,created_by)
     VALUES(deposit,'receipt','IN',current_date,'posted',u);

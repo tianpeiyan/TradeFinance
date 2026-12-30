@@ -9,8 +9,7 @@ DECLARE
   snap jsonb; allocations jsonb; closed boolean; disabled boolean; old_time timestamptz;
   moving uuid; audit_count bigint; prior_close jsonb;
 BEGIN
-  INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
-    VALUES(u,'correction','验收','test','correction');
+  PERFORM tf_test.actor(u,'correction','验收','correction');
   INSERT INTO party(id,kind,code,name,owner_id,created_by)
     VALUES(buyer,'customer','C','客户',u,u),(vendor,'supplier','V','收款方',u,u);
   FOR i IN 1..6 LOOP

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "lint": "eslint .",
+    "build": "vite build web --outDir ../dist --emptyOutDir",
     "build:demo": "vite build"
   },
   "devDependencies": {

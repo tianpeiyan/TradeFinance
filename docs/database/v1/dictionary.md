@@ -1,12 +1,12 @@
 # 表和字段字典
 
-[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 36 张表，10 个视图
+[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 39 张表，11 个视图
 
-按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/0001/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 36 张表。
+按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 39 张表。
 
 | 模块 | 对象 |
 | --- | --- |
-| 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) |
+| 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) · [登录与会话](#登录与会话) |
 | 往来档案 | [party](#party) · [supply_category](#supply_category) · [supplier_category](#supplier_category) · [party_account](#party_account) |
 | 单据和审计 | [document](#document) · [document_grant](#document_grant) · [party_grant](#party_grant) · [approval_event](#approval_event) · [request_dedup](#request_dedup) · [audit_event](#audit_event) |
 | 销售、采购与申请 | [sales_order](#sales_order) · [sales_item](#sales_item) · [margin_estimate](#margin_estimate) · [purchase_contract](#purchase_contract) · [payment_request](#payment_request) · [payment_request_line](#payment_request_line) · [number_counter](#number_counter) |
@@ -33,6 +33,17 @@
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (identity_provider, identity_subject)`
+
+## 登录与会话
+
+[0002](../../../database/migrations/0002/accounts.sql) 仅为新开通的 `local` 账号建立凭据。旧人员及其原始引用保留。人员操作通过 `open_account`、`change_account` 写入，沿用 `audit_event` 记录可公开的变更字段。
+
+| 对象 | 字段与约束 |
+| --- | --- |
+| `login_credential` | `user_id uuid` 主键，引用 `app_user`。必填 `password_hash text` 保存 Argon2id 编码。临时密码到期时间 `temporary_until timestamptz` 为空即已设置本人密码。必填 `revision integer` 从 1 起，人员变更时递增 |
+| `login_session` | `digest bytea` 为 32 字节摘要主键。必填 `user_id uuid` 引用凭据，`expires_at timestamptz` 为失效时间。允许多设备分别登录，无岗位副本 |
+| `login_limit` | `bucket bytea` 为规范化账号的 32 字节摘要主键。`started_at timestamptz` 和 `attempts integer` 记录计数窗口与正整数次数，成功登录清除 |
+| `account_directory` 视图 | `id`、`login`、`display_name`、当前 `role`、`disabled_at`、`must_change` 和 `revision`。仅含已开通账号，含停用人员，不返回哈希或会话 |
 
 ## app_role
 

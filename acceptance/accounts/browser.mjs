@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+import { chromium, expect } from '@playwright/test';
+
+const origin = process.env.TF_ORIGIN;
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+const ownerPassword = readFileSync(0, 'utf8');
+const secret = () => randomBytes(24).toString('base64url');
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const field = (scope, name) => scope.locator(`input[name="${name}"]`);
+
+async function signIn(page, name, password) {
+  await field(page, 'login').fill(name);
+  await field(page, 'password').fill(password);
+  await button(page, '登录').click();
+}
+
+async function signOut(page) {
+  await button(page, '退出登录').click();
+  await expect(field(page, 'login')).toBeVisible();
+}
+
+async function create(page, name, login, role) {
+  await button(page, '开通账号').click();
+  const dialog = page.getByRole('dialog');
+  const password = secret();
+  await field(dialog, 'name').fill(name);
+  await field(dialog, 'login').fill(login);
+  await dialog.locator('select').selectOption(role);
+  await field(dialog, 'password').fill(password);
+  await field(dialog, 'repeat').fill(password);
+  await button(dialog, '开通账号').click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: login })).toContainText('待改密');
+  return password;
+}
+
+async function activate(page, login, password, landing = '我的账号') {
+  await signIn(page, login, password);
+  await expect(page.getByRole('heading', { name: '设置登录密码' })).toBeVisible();
+  const fresh = secret();
+  await field(page, 'current').fill(password);
+  await field(page, 'password').fill(fresh);
+  await field(page, 'repeat').fill(fresh);
+  await button(page, '保存并重新登录').click();
+  await expect(field(page, 'login')).toBeVisible();
+  await signIn(page, login, fresh);
+  await expect(page.getByRole('heading', { name: landing })).toBeVisible();
+  return fresh;
+}
+
+function scenario(name, check) {
+  test(name, async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', () => errors.push('page error'));
+    await page.goto(origin);
+    await expect(field(page, 'login')).toBeVisible();
+    await expect(page.locator('nav, table, .session-controls')).toHaveCount(0);
+    await signIn(page, 'director', ownerPassword);
+    await expect(page.getByRole('heading', { name: '人员管理' })).toBeVisible();
+    await check(page);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('发布物只包含正式入口及其资源', () => {
+  const files = readdirSync('dist', { recursive: true, withFileTypes: true }).filter(f => !f.isDirectory());
+  const sources = files.map(file => {
+    assert.ok(file.isFile());
+    const path = file.parentPath + '/' + file.name;
+    assert.match(path, /^dist\/(index\.html|assets\/(index-[\w-]+\.(js|css)|mark-[\w-]+\.svg))$/);
+    return readFileSync(path, 'utf8');
+  }).join('');
+  assert.ok(sources.includes('人员管理') && sources.includes('临时密码'));
+  assert.doesNotMatch(sources, /trade-finance-demo|localStorage|indexedDB|sessionStorage|试用|演示|教学|切换身份|样例|模拟数据|demo-session|demo-management|harbour|data-role=/);
+});
+
+scenario('老板开通员工、强制首登改密、同浏览器换人并返回旧页面', async page => {
+  const finance = await create(page, '财务甲', 'finance1', 'finance');
+  const sales = await create(page, '业务甲', 'staff1', 'sales');
+  await page.getByRole('searchbox').fill('finance1');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await button(page.locator('tbody'), '改岗').click();
+  await expect(page.getByRole('dialog')).toContainText('财务甲');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('searchbox')).toHaveValue('finance1');
+  await signOut(page);
+  await expect(page.locator('nav, table, [type=search], dialog *')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('财务甲');
+  await activate(page, 'finance1', finance);
+  await expect(page.locator('dl')).toContainText('财务甲');
+  await expect(page.locator('table, ul')).toHaveCount(0);
+  // A real second history entry leaves the signed-in finance page behind.
+  await page.goto('about:blank');
+  await page.goto(origin);
+  await signOut(page);
+  await activate(page, 'staff1', sales);
+  await page.goBack();
+  await page.goBack();
+  await expect(page.locator('dl')).toContainText('业务甲');
+  await expect(page.locator('body')).not.toContainText('财务甲');
+  await expect(page.locator('body')).not.toContainText('finance1');
+  await expect(page.locator('[type=search], dialog *')).toHaveCount(0);
+  await expect(page.locator('nav')).not.toContainText('人员管理');
+  await expect(page.locator('table, ul')).toHaveCount(0);
+  assert.equal(await page.evaluate(() => globalThis.document.cookie), '');
+  await signOut(page);
+  await button(page, '忘记密码？').click();
+  await expect(page.getByRole('dialog')).toContainText('联系老板');
+});
+
+scenario('手机宽度下改岗、停用、启用并查询人员记录', async page => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await create(page, '采购乙', 'mobile', 'purchase');
+  const dialog = page.getByRole('dialog');
+  const row = page.getByRole('row').filter({ hasText: 'mobile' });
+  await page.getByRole('searchbox').fill('mobile');
+  await button(page, '查询').click();
+  await button(row, '改岗').click();
+  await expect(dialog).toBeVisible();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await button(dialog, '取消').click();
+  await expect(button(row, '改岗')).toBeFocused();
+  await expect(page.getByRole('searchbox')).toHaveValue('mobile');
+  await button(row, '改岗').click();
+  await dialog.locator('select').selectOption('finance');
+  await button(dialog, '改岗').click();
+  await expect(row).toContainText('财务');
+  await expect(page.getByRole('searchbox')).toHaveValue('mobile');
+  await expect(button(row, '改岗')).toBeFocused();
+  await button(row, '停用').click();
+  await button(dialog, '停用').click();
+  await expect(row).toContainText('已停用');
+  await expect(button(row, '启用')).toBeFocused();
+  await button(row, '启用').click();
+  await button(dialog, '启用').click();
+  await expect(row).toContainText('待改密');
+  await button(row, '记录').click();
+  await expect(dialog.locator('article')).toHaveCount(4);
+  await expect(dialog).toContainText('采购 · 待改密 → 财务 · 待改密');
+  assert.ok(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
+});
+
+scenario('账号重置后在另一页签重新登录，旧人员列表同步清除', async page => {
+  await create(page, '人员丙', 'resetme', 'sales');
+  const row = page.getByRole('row').filter({ hasText: 'resetme' });
+  await button(row, '重置密码').click();
+  const dialog = page.getByRole('dialog');
+  const temporary = secret();
+  await field(dialog, 'password').fill(temporary);
+  await field(dialog, 'repeat').fill(temporary);
+  await button(dialog, '重置密码').click();
+  await expect(dialog).not.toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  await expect(other.getByRole('table', { name: '人员列表' })).toBeVisible();
+  await other.getByRole('searchbox').fill('resetme');
+  await button(other.locator('tbody'), '改岗').click();
+  await expect(other.getByRole('dialog')).toContainText('人员丙');
+  await signOut(page);
+  await expect(other.locator('table, ul')).toHaveCount(0);
+  await expect(other.locator('nav, [type=search], dialog *')).toHaveCount(0);
+  await expect(other.locator('body')).not.toContainText('人员丙');
+  await activate(page, 'resetme', temporary);
+  await expect(other.locator('dl')).toContainText('人员丙');
+  await expect(other.locator('table, ul')).toHaveCount(0);
+});
+
+scenario('桌面分组导航、人员筛选及改岗弹窗焦点', async page => {
+  await create(page, '林舟', 'linzhou', 'purchase');
+  for (const [width, height] of [[1366, 768], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    const managers = page.locator('nav section').filter({ hasText: '系统管理' });
+    await expect(button(managers, '人员管理')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.breadcrumb')).toContainText('外贸财务 / 人员管理', { useInnerText: true });
+    await expect(page.locator('.topbar')).toContainText('负责人');
+    await expect(page.locator('.topbar')).toContainText('老板');
+    await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(button(page, '开通账号')).toHaveCSS('background-color', 'rgb(35, 86, 181)');
+    await expect(page.locator('nav, .topbar').locator('select, [data-role]')).toHaveCount(0);
+    const query = page.getByRole('searchbox', { name: '搜索' });
+    await query.fill('林舟');
+    const role = page.getByLabel('岗位', { exact: true });
+    const status = page.getByLabel('账号状态', { exact: true });
+    await role.selectOption('finance');
+    await expect(page.getByText('暂无匹配的人员')).toBeVisible();
+    await role.selectOption('purchase');
+    await status.selectOption('待改密');
+    await button(page, '查询').click();
+    const row = page.locator('tbody tr');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('linzhou');
+    const edit = button(row, '改岗');
+    const dialog = page.getByRole('dialog');
+    for (const method of ['Escape', '关闭窗口', '取消']) {
+      await edit.focus();
+      await edit.press('Enter');
+      await expect(dialog).toContainText('林舟');
+      await expect(dialog.getByRole('combobox')).toBeFocused();
+      await dialog.getByRole('combobox').selectOption('finance');
+      if (method === 'Escape') await page.keyboard.press(method);
+      else await button(dialog, method).click();
+      await expect(edit).toBeFocused();
+      await expect(query).toHaveValue('林舟');
+      await expect(role).toHaveValue('purchase');
+      await expect(status).toHaveValue('待改密');
+      await expect(row).toContainText('采购');
+    }
+    if (width === 1440) {
+      await edit.click();
+      await dialog.getByRole('combobox').selectOption('finance');
+      await button(dialog, '改岗').click();
+      await expect(page.getByText('暂无匹配的人员')).toBeVisible();
+      await expect(query).toBeFocused();
+      await expect(query).toHaveValue('林舟');
+      await expect(role).toHaveValue('purchase');
+    }
+    await button(page, '清除筛选').click();
+    await expect(query).toHaveValue('');
+    await expect(role).toHaveValue('');
+    await expect(status).toHaveValue('');
+    await expect(page.getByRole('row', { name: /director/ })).toBeVisible();
+    assert.ok(await page.locator('.table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await button(page.locator('nav'), '我的账号').click();
+  await expect(page.locator('dl')).toContainText('负责人');
+  await expect(page.locator('table')).toHaveCount(0);
+  await button(page.locator('nav'), '人员管理').click();
+  await expect(page.getByRole('table', { name: '人员列表' })).toBeVisible();
+});
+
+// Two independent cookie jars. Only the delivery of the real server response
+// is delayed, so the test also checks which operation the server rejected.
+for (const [login, title, operation, denied] of [
+  ['repaint', '改岗后搜索重绘，迟到的 403 清除原人员资料', 'history', 403],
+  ['dismiss', '改岗后 Esc 关闭弹窗，迟到的 403 按新岗位显示', 'role', 403],
+  ['disabled', '停用后重绘并打开另一弹窗，迟到的 401 清空页面并退出', 'history', 401],
+  ['switched', '换人后旧账号的 403 不重载新账号或清空其弹窗', 'history', 403],
+]) {
+  scenario(title, async manager => {
+    const temporary = await create(manager, '财务负责人', login, 'owner');
+    const page = await manager.context().browser().newPage();
+    await page.goto(origin);
+    await activate(page, login, temporary, '人员管理');
+
+    // Reload the account revision after first-login password rotation.
+    await manager.reload();
+    const row = manager.getByRole('row').filter({ hasText: login });
+    const change = denied === 401 ? '停用' : '改岗';
+    await button(row, change).click();
+    const editor = manager.getByRole('dialog');
+    if (denied === 403) await editor.getByRole('combobox').selectOption('purchase');
+    await button(editor, change).click();
+    await expect(row).toContainText(denied === 401 ? '已停用' : '采购');
+
+    const pattern = `**/api/people/*/${operation}`;
+    const held = Promise.withResolvers();
+    await page.route(pattern, route => held.resolve(route), { times: 1 });
+    const target = page.getByRole('row').filter({ hasText: 'director' });
+    const dialog = page.getByRole('dialog');
+    const search = page.getByRole('searchbox');
+    if (operation === 'role') {
+      await button(target, '改岗').click();
+      await dialog.getByRole('combobox').selectOption('finance');
+      await button(dialog, '改岗').click();
+    } else {
+      await button(target, '记录').click();
+    }
+    const route = await held.promise;
+    const response = await route.fetch();
+    assert.equal(response.status(), denied);
+
+    if (operation === 'role') {
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+    } else if (login === 'switched') {
+      await signOut(page);
+      await signIn(page, 'director', ownerPassword);
+      await search.fill(login);
+      await button(page.locator('tbody'), '改岗').click();
+    } else {
+      await search.fill('财务负责人');
+      await expect(target).toHaveCount(0);
+      if (denied === 401) await button(page, '开通账号').click();
+    }
+
+    let identityReads = 0;
+    page.on('request', req => { if (req.url() === origin + '/api/me') identityReads++; });
+    const delivered = page.waitForResponse(pattern);
+    await route.fulfill({ response });
+    await (await delivered).finished();
+    if (login === 'switched') {
+      await expect(dialog).toContainText(login);
+      await button(dialog, '取消').click();
+      await expect(search).toHaveValue(login);
+      await expect(page.locator('.session-controls strong')).toHaveText('负责人');
+      assert.equal(identityReads, 0);
+      return;
+    }
+    if (denied === 401) {
+      await expect(page.locator('form[data-form="login"]')).toBeVisible();
+      await expect(page.locator('nav, .session-controls')).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('heading', { name: '我的账号' })).toBeVisible();
+      await expect(page.locator('.session-controls')).toContainText('采购');
+    }
+    assert.equal(identityReads, 1);
+    await expect(page.locator('table, [type=search], dialog *')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('人员管理');
+    await expect(page.locator('body')).not.toContainText('director');
+  });
+}
