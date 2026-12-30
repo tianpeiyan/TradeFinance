@@ -12,11 +12,68 @@
 
 [独立检查](../../.github/workflows/acceptance-integrity.yml) 从目标分支读取[审核器](../../scripts/check_delivery31_contract.py)，核对实际合并候选。受保护差异须为空、精确匹配整组登记，或仅包含下述新文件。原有断言、夹具、SQL 验收、依赖、测试入口、运行配置和规则的变更仍须独立预审。
 
+<a id="standalone"></a>
+
 ### 随业务 PR 新增独立回归
 
-仅限直接新增普通文件 `acceptance/regressions/<名称>.test.mjs`，名称为 1–80 个小写英文字母、数字或中划线，首字符为字母或数字。Git 状态必须为 A、模式 100644。禁止夹带其他受保护变更。合入后同样受保护。执行器也要求保留原路径，若确需改名或删除，须先单独维护执行器并核实覆盖。仅适用于无外部依赖的 Node 测试。依赖单机会话的[过期审批操作](../../acceptance/integration/stale-sale-review.test.mjs)随历史场景手动复核。正式审批上线时应验证旧请求无法推翻已生效的决定或改变合同额。
+[审核器](../../scripts/check_delivery31_contract.py)只读取 Git 对象。目标分支到实际合并候选的**全部受保护差异**都须是下列路径的新增普通文件，Git 状态 A、模式 100644。可与正常业务改动一起提交，同一 PR 内可继续修订。合入后文件即受保护。若还改了旧文件（包括仅追加）、共享夹具、入口、配置或检查规则，须整组预审。执行器要求保留旧路径，确需删除或改名时先核实覆盖并独立维护。
 
-用 Node 24 在文件内直接注册 `node:test` 用例。已有回归与新增回归分开执行，未涉及的组不启动。审核器只读取 Git 对象。执行器按文件核对内容、实际事件与计数，空文件、跳过、待办或提前退出不能代替通过。评审者仍须核实断言能否发现目标错误。
+| 场景 | 路径 | 运行方式 |
+| --- | --- | --- |
+| 正式服务 | `acceptance/standalone/service/test_<模块>.py` | 真实 HTTP 服务，可用老板会话或发匿名请求 |
+| 正式浏览器 | `acceptance/standalone/browser/<名称>.test.mjs` | Playwright 和 Chromium，使用正式构建及已登录页面 |
+| 数据库 | `acceptance/standalone/database/test_<模块>.py` | 隔离 PostgreSQL 16，空账，使用 `tf_runtime` 连接 |
+| 纯 Node | `acceptance/regressions/<名称>.test.mjs` | 无外部依赖的 `node:test` |
+
+模块名为 1–64 个小写英文字母、数字或下划线，以字母开头。名称为 1–80 个小写英文字母、数字或中划线，以字母或数字开头。每个文件至少一个用例，不得跳过、聚焦部分用例或提前退出。评审者仍须核实断言能否发现目标错误。
+
+#### 正式版示例与定向运行
+
+按[正式版隔离验收](../../README.md#正式版隔离验收)准备依赖与构建。只新增所需文件。Python 用例直接继承[测试基类](../../acceptance/accounts/standalone.py)，定义同步的 `test_*` 方法。浏览器从[登录夹具](../../acceptance/accounts/owner.mjs)引入 `test` 和 `expect`。
+
+```python
+# acceptance/standalone/service/test_owner.py
+from standalone import ServiceCase
+
+
+class Owner(ServiceCase):
+    def test_me(self):
+        self.request("me", expected=401)
+        self.assertEqual(self.request("me", cookie=self.owner)[0]["role"], "owner")
+```
+
+```js
+// acceptance/standalone/browser/owner.test.mjs
+import { test, expect } from '../../accounts/owner.mjs';
+
+test('老板可以开通账号', async ({ page }) => {
+  await page.getByRole('button', { name: '开通账号', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+```
+
+```python
+# acceptance/standalone/database/test_owner.py
+from standalone import DatabaseCase
+
+
+class Owner(DatabaseCase):
+    def test_empty(self):
+        self.assertEqual(self.db.execute("SELECT current_user").fetchone()[0], "tf_runtime")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM tf.app_user").fetchone()[0], 0)
+```
+
+```bash
+python -IB scripts/run_acceptance.py acceptance/standalone/service/test_owner.py
+python -IB scripts/run_acceptance.py acceptance/standalone/browser/owner.test.mjs
+python -IB scripts/run_acceptance.py acceptance/standalone/database/test_owner.py
+```
+
+指定路径可运行本地未提交的新文件。完整检查用 `python -IB scripts/run_acceptance.py --base "$(git rev-parse origin/main)"`。CI 先跑原有套件，再按 Git 树核对每个独立文件和实际执行数，先跑已合入文件，再跑新增文件。每个文件独享进程和临时数据库，文件内的用例可能共享数据，勿依赖执行顺序。凭据、响应和附件内容不得写入日志。维护执行器时可用 `python -IB scripts/test_standalone.py Runner Live` 在临时 Git 仓库验证正反例和三类真实样例。
+
+#### Node 独立回归
+
+用 Node 24 在文件内直接注册 `node:test` 用例。已有回归与新增回归分开执行，未涉及的组不启动。执行器按文件核对内容、实际事件与计数，空文件、跳过、待办或提前退出不能代替通过。依赖单机会话的[过期审批操作](../../acceptance/integration/stale-sale-review.test.mjs)随历史场景手动复核。正式审批上线时应验证旧请求无法推翻已生效的决定或改变合同额。
 
 需要预检时，在包含最新 main 的候选分支从根目录按需执行以下命令。仅在本地基线落后时执行 `git fetch origin main`。
 
@@ -39,7 +96,7 @@ node scripts/run-regressions.mjs "$base" existing
 
 - [demo-gate](../../.github/workflows/demo-ci.yml) 保留既有检查名。常规 PR 检查跟踪文件、Lint、类型检查（如适用）、验收保护、结果复用及回归执行器。存在独立回归时必须运行并通过。正式网页构建、真实登录与服务验收随 [#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 加入必需检查和复用范围。
 - acceptance-integrity 使用可信基线独立判断受保护变更。
-- [database](../../.github/workflows/database.yml) 在每个 PR 上运行隔离 PostgreSQL 16 验收，含空库安装、从可信基线升级、回滚重试、受限账号、真实并发和非空恢复。
+- [database](../../.github/workflows/database.yml) 在每个 PR 上运行隔离 PostgreSQL 16 验收，含空库安装、从可信基线升级、回滚重试、受限账号、真实并发和非空恢复。正式服务、浏览器和独立回归也在该检查内执行。
 
 仅手动运行 Demo CI 时构建单机版并执行旧集成和浏览器测试。保留手动入口用于查证历史，不以旧版通过代替正式服务验证。只取消同一 PR 已被新运行取代的旧任务。
 

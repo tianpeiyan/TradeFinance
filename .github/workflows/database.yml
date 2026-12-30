@@ -71,9 +71,16 @@ jobs:
           npm ci
           npm run build
           python -m pip install -r server/requirements.txt ruff==0.17.8
-          ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance/accounts docs/database/v1/tests
+          ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance docs/database/v1/tests scripts/run_acceptance.py scripts/test_standalone.py
       - name: Check real accounts, service restart and browser sessions on PostgreSQL 16
         if: steps.push.outputs.mode != 'reuse'
         run: |
           npm exec -- playwright install --with-deps chromium
           python -B -u acceptance/accounts/test_accounts.py
+      - name: Verify standalone runner and run release regressions
+        if: steps.push.outputs.mode != 'reuse'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python -IB scripts/test_standalone.py
+          python -IB -u scripts/run_acceptance.py --base "$BASE"
