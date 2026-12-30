@@ -31,7 +31,13 @@ def application():
     with accounts.connection(verify=True):
         pass
     origin = os.environ.get("TF_ORIGIN", "")
-    parsed = urlsplit(origin)
+    try:
+        parsed = urlsplit(origin)
+        port = parsed.port  # urlsplit defers numeric and range checks until access.
+    except ValueError:
+        raise accounts.manage.Refused("TF_ORIGIN 地址或端口无效") from None
+    if port == 0 or parsed.netloc.endswith(":"):
+        raise accounts.manage.Refused("TF_ORIGIN 端口须为 1 至 65535 的整数")
     local = parsed.hostname == "127.0.0.1" and os.getenv("TF_DB_ENV") == "staging"
     secure = parsed.scheme == "https"
     if not (parsed.hostname and not parsed.username and not parsed.password

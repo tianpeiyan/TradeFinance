@@ -315,14 +315,16 @@ async function save(form) {
 
 async function run(control, task) {
   if (!control || control.disabled) return;
+  const version = generation;
   control.disabled = true;
   message('');
   try {
     await task();
   } catch (err) {
-    if (!control.isConnected) return;
+    // A redraw can remove the button without ending this page's session.
+    if (version !== generation) return;
     if (me && [401, 403].includes(err.status)) await load('登录状态或权限已变更');
-    else message(err.status ? err.message : '网络异常，请刷新后核实操作结果', true);
+    else if (control.isConnected) message(err.status ? err.message : '网络异常，请刷新后核实操作结果', true);
   } finally {
     control.disabled = false;
   }
