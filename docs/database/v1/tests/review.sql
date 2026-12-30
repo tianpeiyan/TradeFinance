@@ -110,7 +110,8 @@ BEGIN
   IF (SELECT used_at FROM v_recent_payee WHERE user_id=u AND payee_id=vendor) IS DISTINCT FROM
      (SELECT max(occurred_at) FROM approval_event WHERE document_id IN (r,r2) AND action='submit') THEN
      RAISE EXCEPTION '最近使用未按实际提交时间统计'; END IF;
-  IF (SELECT sum(payable_amount) FROM v_payment_line_balance)<>2000 THEN RAISE EXCEPTION '待付虚增'; END IF;
+  IF (SELECT sum(payable_amount) FROM v_payment_line_balance) IS DISTINCT FROM 2000
+    THEN RAISE EXCEPTION '换户后待付余额错误'; END IF;
   INSERT INTO document(id,kind,number,biz_date,status,created_by) VALUES(sub,'payment','P2',current_date,'posted',u);
   INSERT INTO cash_entry(id,kind,currency,rate,principal,party_id,party_name,payment_method,account_id,account_snapshot)
     VALUES(sub,'payment','CNY',1,2000,vendor,'供货方','转账',b,acct2);
@@ -128,7 +129,10 @@ BEGIN
     VALUES(q,sub,'goods',po,800,sub,u),(t,sub,'goods',po,1200,sub,u);
   INSERT INTO payment_match(share_id,line_id,matched_amount,created_by) VALUES(q,q,800,u),(t,t,1200,u);
   SET CONSTRAINTS ALL IMMEDIATE;
-  IF (SELECT sum(expense_cny) FROM v_company_cash)<>3000 OR (SELECT sum(payable_amount) FROM v_payment_line_balance)<>0
+  IF (SELECT sum(expense_cny) FROM v_company_cash) IS DISTINCT FROM 3000
+    OR (SELECT sum(payable_amount) FROM v_payment_line_balance) IS DISTINCT FROM 0
+    OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=q AND paid_amount=800)
+    OR NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=t AND paid_amount=1200)
     OR (SELECT goods_cny FROM v_order_totals WHERE sale_id=so) IS DISTINCT FROM 3000
     THEN RAISE EXCEPTION '拆分匹配后总额错误'; END IF;
 
@@ -146,7 +150,7 @@ BEGIN
         jsonb_build_object('party_id',buyer,'revision',1),'{"party_id":null}');
   UPDATE cash_entry SET party_id=NULL,unknown_reason='客户否认' WHERE id=deposit;
   IF NOT EXISTS(SELECT FROM cash_entry WHERE id=deposit AND party_id IS NULL AND principal=110)
-    OR (SELECT sum(income_cny) FROM v_company_cash)<>110 THEN RAISE EXCEPTION '撤认改变实收'; END IF;
+    OR (SELECT sum(income_cny) FROM v_company_cash) IS DISTINCT FROM 110 THEN RAISE EXCEPTION '撤认改变实收'; END IF;
   BEGIN
     UPDATE document SET status='void',replaced_by_id=replacement,voided_by=u,voided_at=now(),void_reason='金额填错' WHERE id=deposit;
     SET CONSTRAINTS ALL IMMEDIATE;

@@ -6,6 +6,7 @@ DECLARE
  so uuid:=gen_random_uuid(); po uuid:=gen_random_uuid(); req uuid:=gen_random_uuid();
  acct uuid:=gen_random_uuid(); att uuid:=gen_random_uuid(); item uuid:=gen_random_uuid();
  a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid();
+ extra_payment uuid:=gen_random_uuid(); extra_share uuid:=gen_random_uuid();
  snap jsonb:='{"last_four":"0011"}'; js uuid:=gen_random_uuid(); k uuid:=gen_random_uuid();
 BEGIN
  INSERT INTO app_user(id,login,display_name,identity_provider,identity_subject)
@@ -86,10 +87,23 @@ BEGIN
  INSERT INTO payment_match(share_id,line_id,matched_amount,created_by) VALUES(y,item,2000,u);
  IF (SELECT payable_amount FROM v_payment_line_balance WHERE line_id=item) IS DISTINCT FROM 0
    OR EXISTS(SELECT FROM v_order_cash) THEN RAISE EXCEPTION '关联已付款或待归属采购有误'; END IF;
+ -- 单独登记一分钱并整份匹配。拒绝时该子事务回滚，不影响后续采购补绑。
  BEGIN
-   INSERT INTO payment_match(share_id,line_id,matched_amount,created_by) VALUES(y,item,0.01,u);
+   SET CONSTRAINTS ALL DEFERRED;
+   INSERT INTO document(id,kind,number,biz_date,status,created_by)
+   VALUES(extra_payment,'payment',next_doc_number('payment'),current_date,'posted',u);
+   INSERT INTO cash_entry(id,kind,currency,rate,principal,party_id,party_name,payment_method,account_id,account_snapshot)
+   VALUES(extra_payment,'payment','CNY',1,0.01,vendor,'工厂','转账',acct,snap);
+   INSERT INTO cash_share(id,entry_id,nature,purchase_id,share_amount,created_by)
+   VALUES(extra_share,extra_payment,'goods',po,0.01,u);
+   SET CONSTRAINTS ALL IMMEDIATE;
+   INSERT INTO payment_match(share_id,line_id,matched_amount,created_by) VALUES(extra_share,item,0.01,u);
    RAISE EXCEPTION '超付未被拦截';
- EXCEPTION WHEN check_violation THEN NULL; END;
+ EXCEPTION WHEN check_violation THEN
+   IF position('审批明细余额' IN SQLERRM)=0 THEN RAISE; END IF;
+ END;
+ IF NOT EXISTS (SELECT FROM v_payment_line_balance WHERE line_id=item AND paid_amount=3000 AND payable_amount=0)
+   THEN RAISE EXCEPTION '超额匹配失败后原付款余额改变'; END IF;
  UPDATE purchase_contract SET sale_id=so,bound_by=u,bound_at=now(),binding_reason='补绑' WHERE id=po;
  IF (SELECT sum(expense_cny) FROM v_company_cash) IS DISTINCT FROM 3005
     OR (SELECT difference FROM v_purchase_balance WHERE purchase_id=po) IS DISTINCT FROM 0

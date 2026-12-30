@@ -1,10 +1,10 @@
 # 从业务改动定位验收
 
-[完整验证命令](../README.md)覆盖当前独立集成和 Chromium 流程。下表用于定位要先复现的场景。金额来自固定合成交易，不能用产品输出反推预期。
+[完整验证命令](../README.md)仅用于手动复现单机版。正式版按业务场景验收，旧身份切换、账本和备份格式不再维护。下表用于定位要先复现的场景。金额来自固定合成交易，不能用产品输出反推预期。
 
 | 改动 | 重点核对 | 现有检查 |
 | --- | --- | --- |
-| 销售审批 | 老板可建单和审批。演示员工只看本人授权范围内的申请和结果，不能审批或查看公司财务。驳回后改原单重提，保留历史。销售获批才计入有效合同，实收以收款单为准 | [权限与金额](../acceptance/integration/sales.test.mjs)、[页面](../acceptance/e2e/sales.spec.cjs)、[原需求 #1](https://github.com/tianpeiyan/TradeFinance/issues/1) |
+| 销售审批 | 老板可建单和审批。演示员工只看本人授权范围内的申请和结果，不能审批或查看公司财务。驳回后改原单重提，保留历史。销售获批才计入有效合同，实收以收款单为准 | [权限与金额](../acceptance/integration/sales.test.mjs)、[审批后旧页面驳回无效](../acceptance/integration/stale-sale-review.test.mjs)、[页面](../acceptance/e2e/sales.spec.cjs)、[原需求 #1](https://github.com/tianpeiyan/TradeFinance/issues/1) |
 | 采购审批 | 已指定销售但销售未批时可建采购草稿。提前批准采购须老板明确选择并留理由，后续销售状态变化仍可查当时依据。获批不自动付款 | [审批例外与驳回重提](../acceptance/integration/procurement-approval.test.mjs)、[原始验收](https://github.com/tianpeiyan/TradeFinance/blob/6d1eb80d27867ddec4056cd077b892a08781d4c3/docs/acceptance/d3-1.md) |
 | 先付款后关联 | 没有销售订单时可独立采购并付款。后补关联时核对销售审批状态和原付款归属。已付 ¥18,000 的货款只计一次 | [实付](../acceptance/integration/r1-reconstruction.test.mjs) |
 | 出运 | 两单合并分批出运，金额和数量不超额，重排行身份稳定，已确认来源受保护 | [业务](../acceptance/integration/r2-reconstruction.test.mjs)、[页面](../acceptance/e2e/r2-reconstruction.spec.cjs) |
