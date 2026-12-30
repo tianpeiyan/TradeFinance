@@ -60,3 +60,20 @@ jobs:
       - name: Migrate, test with restricted connections and restore a committed database
         if: steps.push.outputs.mode != 'reuse'
         run: python -u docs/database/v1/tests/accept.py
+      - uses: actions/setup-node@v4
+        if: steps.push.outputs.mode != 'reuse'
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build the production site and check the Python service
+        if: steps.push.outputs.mode != 'reuse'
+        run: |
+          npm ci
+          npm run build
+          python -m pip install -r server/requirements.txt ruff==0.17.8
+          ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance/accounts docs/database/v1/tests
+      - name: Check real accounts, service restart and browser sessions on PostgreSQL 16
+        if: steps.push.outputs.mode != 'reuse'
+        run: |
+          npm exec -- playwright install --with-deps chromium
+          python -B -u acceptance/accounts/test_accounts.py
