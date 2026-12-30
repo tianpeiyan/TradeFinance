@@ -39,7 +39,7 @@ export function table(title, columns, rows) {
 
 export function workspace({ title, manager, access, name, role, primary = '', content }) {
   const trade = [];
-  if (access.includes('customer.read') || access.includes('customer.create')) {
+  if (['customer.read', 'customer.create', 'party.read', 'party.create', 'category.manage'].some(key => access.includes(key))) {
     trade.push(['客户管理', 'customers', 'M4 4h16v16H4zM9 4v16M13 9h3m-3 5h3']);
   }
   if (access.includes('sale.read') || access.includes('sale.create') && access.includes('customer.read')) {
@@ -71,4 +71,14 @@ export function workspace({ title, manager, access, name, role, primary = '', co
         ${content}
       </main>
     </div>`;
+}
+
+export async function ownerField(api, me, current = me.id, name = me.display_name) {
+  if (me.role !== 'owner') return `<div class="read-field">负责人<strong>${escape(name)}</strong></div>`;
+  const people = (await api('people')).filter(p => !p.disabled_at);
+  const retained = people.some(p => p.id === current) ? '' :
+    `<option value="${current}" selected>${escape(name)}（已停用）</option>`;
+  return `<label>${required('负责人')}<select name="owner" required>${retained}
+    ${people.map(p => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>
+      ${escape(p.display_name)} · ${escape(p.login)}</option>`).join('')}</select></label>`;
 }

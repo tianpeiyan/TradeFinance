@@ -1,6 +1,6 @@
 # 项目进度
 
-**正式版已进入 F2.2 权限管理。** 单机版代码已停止维护，可继续收集试用反馈。正式版优先支持老板按订单查账、算账，沿用 [Demo 的视觉与交互](product-design.md)。正式版面向一家公司多人协作，尚未生产部署。
+**正式版已进入 F2.3 往来档案与收款账户。** 单机版代码已停止维护，可继续收集试用反馈。正式版优先支持老板按订单查账、算账，沿用 [Demo 的视觉与交互](product-design.md)。正式版面向一家公司多人协作，尚未生产部署。
 
 | 阶段 | 当前依据与交付边界 |
 | --- | --- |
@@ -9,7 +9,8 @@
 | F1 数据库基础 | [PR #68](https://github.com/tianpeiyan/TradeFinance/pull/68) 已交付 [#67](https://github.com/tianpeiyan/TradeFinance/issues/67) 的[版本化迁移、受限账号、隔离验收和恢复操作](database/v1/README.md#operations)。本阶段不改业务界面、不接生产库 |
 | F2.1 登录与人员管理 | [#73](https://github.com/tianpeiyan/TradeFinance/issues/73) 在「系统管理」下管理员工，使用真实账号、岗位与受限服务，见[开通与恢复](../README.md#正式版登录与人员管理) |
 | F2.2 权限管理 | [#74](https://github.com/tianpeiyan/TradeFinance/issues/74) 按岗位、人员、动作和记录限定范围，通过客户建档、销售草稿及受限查询验收 |
-| 后续计划 | [往来档案](https://github.com/tianpeiyan/TradeFinance/issues/78)和[附件](https://github.com/tianpeiyan/TradeFinance/issues/79)。F3 销售、采购及付款。F4 出运、结汇及收款。F5 结算、看板与上线验收。各阶段另行确认范围 |
+| F2.3 往来档案 | [#78](https://github.com/tianpeiyan/TradeFinance/issues/78) 在客户管理维护[单位、供货类别与多收款账户](../README.md#往来档案与收款账户)。最近使用和业务推荐已提供受限查询 |
+| 后续计划 | F2.4 [附件](https://github.com/tianpeiyan/TradeFinance/issues/79)。F3 销售、采购及付款，接入收款方下拉、手填、核对与换户重审。F4 出运、结汇及收款。F5 结算、看板与上线验收。各阶段另行确认范围 |
 
 财务、采购等岗位和已有账号测试保留。业务员只保留岗位定义及通用身份能力。用两个合成业务员验证身份隔离，无需在启用时开通业务员账号，当前不设计业务员专属页面、权限或流程。
 

@@ -1,71 +1,19 @@
 """Customer and sales draft entry points. Filter before searching or aggregating."""
-import hashlib
-import json
 import re
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
 
 from flask import abort, jsonify, request
-from psycopg.types.json import Jsonb
 
 from .accounts import Invalid
-from .permissions import actions, identifier
-
-
-def authorize(db, actor, action):
-    if action not in actions(db, actor):
-        abort(403)
-
-
-def responsible(db, actor, value):
-    target = identifier(value)
-    if target != actor["id"]:
-        if actor["role"] != "owner":
-            abort(403)
-        if not db.execute("SELECT id FROM account_directory WHERE id=%s AND disabled_at IS NULL", (target,)).fetchone():
-            raise Invalid("请选择在用的负责人")
-    return target
+from .operations import authorize, create_once, record, responsible
+from .permissions import identifier
 
 
 def positive(value, digits, places):
     if not re.fullmatch(rf"[0-9]{{1,{digits}}}(\.[0-9]{{1,{places}}})?", value) or Decimal(value) <= 0:
         raise Invalid(f"请填写大于零的数值，最多 {places} 位小数")
     return Decimal(value)
-
-
-def create_once(db, actor, action, data, create):
-    # The caller already checked this request's current permissions, including the customer.
-    key = identifier(data["key"])
-    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
-    identity = (actor["id"], action, key)
-    reserved = db.execute("""
-        INSERT INTO request_dedup(actor_id,operation,client_key,payload_digest)
-        VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING actor_id
-    """, (*identity, digest)).fetchone()
-    if not reserved:
-        prior = db.execute("""
-            SELECT result_ref FROM request_dedup WHERE actor_id=%s AND operation=%s AND client_key=%s
-              AND payload_digest=%s AND completed_at IS NOT NULL
-        """, (*identity, digest)).fetchone()
-        if not prior:
-            abort(409, "该请求已经使用，请核对保存结果")
-        return prior["result_ref"]
-    target = create()
-    db.execute("""
-        UPDATE request_dedup SET result_ref=%s,completed_at=clock_timestamp()
-        WHERE actor_id=%s AND operation=%s AND client_key=%s
-    """, (target, *identity))
-    return target
-
-
-def record(db, actor, action, target, before, after):
-    sale = action.startswith("sale.")
-    db.execute("""
-        INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,before_state,after_state)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (actor["id"], uuid4(), action, "sale" if sale else "customer", target, target if sale else None,
-          Jsonb(before) if before else None, Jsonb(after)))
 
 
 def customers(db, person, query):
@@ -147,26 +95,6 @@ def register(app, signed_in, fields):
     @signed_in(business=True, read_only=True)
     def list_customers(db, key, person):
         return customers(db, person, fields("query")["query"].strip() if request.method == "POST" else "")
-
-    @app.post("/api/customers")
-    @signed_in(business=True)
-    def new_customer(db, key, person):
-        authorize(db, person, "customer.create")
-        data = fields("code", "name", "contact", "owner", "key")
-        owner = responsible(db, person, data["owner"])
-        code, name, contact = (data[k].strip() for k in ("code", "name", "contact"))
-        if not code or not name:
-            raise Invalid("客户编码和名称不能为空")
-
-        def create():
-            target = db.execute("""
-                INSERT INTO party(kind,code,name,contact,owner_id,created_by)
-                VALUES('customer',%s,%s,%s,%s,%s) RETURNING id
-            """, (code, name, contact or None, owner, person["id"])).fetchone()["id"]
-            record(db, person, "customer.create", target, None, {"code": code, "name": name, "owner": str(owner)})
-            return target
-
-        return jsonify(id=create_once(db, person, "customer.create", data, create)), 201
 
     @app.get("/api/sales")
     @app.post("/api/sales/search")
