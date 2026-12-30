@@ -1365,7 +1365,16 @@ scenario('私有附件 · 替换区拖放和粘贴只选新文件，取消不写
   assert.equal(decodeURIComponent(writes[0]['x-reason']), '补签');
   await page.keyboard.press('Escape');
   await expect(panel).toBeVisible();
+  // The selected name is already present inside the old row's editor.
+  // Wait for the actual new link before targeting the download button.
+  await expect(button(current, '下载')).toBeDisabled();
+  const committed = page.waitForResponse(url + '/upload');
   await route.continue();
+  const response = await committed;
+  assert.equal(response.status(), 201);
+  const link = (await response.json()).id;
+  assert.notEqual(link, before[0].id);
+  await expect(current).toHaveAttribute('data-file', link);
   await expect(current).toHaveText([/签章.png/]);
   await original(page, current, pasted);
   await dialog.locator('details summary').click();
@@ -1385,7 +1394,19 @@ scenario('私有附件 · 替换区拖放和粘贴只选新文件，取消不写
   const unlink = await removal.promise;
   await button(dialog, '关闭').click();
   await expect(panel).toBeVisible();
+  // As soon as the write succeeds, a slow list refresh alone must not keep
+  // the modal locked or lose the user's subsequent close and reopen.
+  const refresh = Promise.withResolvers();
+  await page.route(url, route => refresh.resolve(route));
   await unlink.continue();
+  const delayed = await refresh.promise;
+  await expect(current).toHaveCount(0);
+  await button(dialog, '关闭').click();
+  await expect(dialog).not.toBeVisible();
+  await delayed.continue();
+  await page.unroute(url);
+  await open.click();
+  await dialog.locator('details summary').click();
   await expect(history).toHaveCount(2);
   await expect(current).toHaveCount(0);
   await button(dialog, '关闭').click();

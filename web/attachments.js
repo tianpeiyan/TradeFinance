@@ -133,15 +133,23 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     }
     pending = pending.then(async () => {
       try {
-        if (node.isConnected) await task();
+        if (!node.isConnected) return;
+        await task();
       } catch (error) {
         if (!denied(error)) failed(failure(error));
+        return;
       } finally {
         if (write && --writes === 0) {
           root.removeAttribute('aria-busy');
           progress.textContent = '';
           window.removeEventListener('beforeunload', confirmLeave);
         }
+      }
+      // Keep reads ordered, but do not block closing on a list refresh alone.
+      if (write && node.isConnected) {
+        node.remove();
+        onChange?.();
+        await refresh(true);
       }
     });
   }
@@ -176,13 +184,6 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     }
   }
 
-  function saved(node) {
-    if (!node.isConnected) return;
-    node.remove();
-    onChange?.();
-    return refresh(true);
-  }
-
   function add(file) {
     const node = document.createElement('article');
     node.dataset.upload = '';
@@ -206,7 +207,6 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       enqueue(node, async () => {
         status.textContent = '正在上传';
         await request('/upload', file, upload(file, key));
-        await saved(node);
       }, failed, { write: true });
     }
     controls.firstElementChild.onclick = submit;
@@ -279,7 +279,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   }
 
   function edit(node, id, replacing) {
-    const changes = node.querySelectorAll('.row-actions button:not(:first-child)');
+    const [download, ...changes] = node.querySelectorAll('.row-actions button');
     for (const button of changes) button.disabled = true;
     node.querySelector('.field-error').textContent = '';
     const panel = document.createElement('div');
@@ -328,6 +328,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       for (const button of changes) button.disabled = false;
     };
     function busy(value) {
+      download.disabled = value;
       for (const control of panel.querySelectorAll('input,button')) control.disabled = value;
     }
     confirm.onclick = () => {
@@ -344,7 +345,6 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       enqueue(node, async () => {
         if (replacing) await request('/upload', file, upload(file, key, id, reason));
         else await request('/' + id + '/remove', { key, reason });
-        await saved(node);
       }, error => {
         busy(false);
         status.textContent = '保存失败 · ' + error;
