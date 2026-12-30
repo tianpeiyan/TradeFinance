@@ -107,6 +107,81 @@ scenario('只有老板也能建客户和销售草稿、查回并打开权限管�
   await expect(page.locator('.unavailable button')).toHaveCount(0);
 });
 
+scenario('老板区分同名供应商、保留冲突输入、调整供货类别并换号', async page => {
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  const dialog = page.getByRole('dialog');
+  const rows = page.locator('tbody tr');
+  const supplier = rows.filter({ hasText: 'MT-1' });
+  await button(page, '客户管理').click();
+  await button(page, '管理供货类别').click();
+  for (const tag of ['接头', '铜管']) {
+    await field(dialog, 'name').fill(tag);
+    await button(dialog, '新增类别').click();
+    await expect(dialog.locator('article')).toContainText([tag]);
+  }
+  await page.keyboard.press('Escape');
+  for (const code of ['MT-1', ' mt-1 ']) {
+    await button(page, '新增往来单位').click();
+    await field(dialog, 'name').fill('明途制造');
+    await field(dialog, 'short_name').fill('明途');
+    await field(dialog, 'code').fill(code);
+    await field(dialog, 'contact').fill('陈先生');
+    await dialog.getByRole('checkbox', { name: '铜管' }).check();
+    await dialog.getByRole('checkbox', { name: '接头' }).check();
+    await button(dialog, '保存单位').click();
+    if (code !== 'MT-1') {
+      await expect(dialog.getByRole('alert')).toContainText('编码已使用');
+      await expect(field(dialog, 'code')).toBeFocused();
+      await expect(field(dialog, 'name')).toHaveValue('明途制造');
+      await expect(dialog.getByRole('checkbox', { name: '铜管' })).toBeChecked();
+      await field(dialog, 'code').fill('');
+      await button(dialog, '保存单位').click();
+    }
+    await expect(dialog).not.toBeVisible();
+  }
+  const search = page.getByRole('searchbox');
+  await page.locator('select[name=kind]').selectOption('supplier');
+  await search.fill('铜管');
+  await button(page, '查询').click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('tbody')).toContainText('WL-');
+  await button(supplier, '查看').click();
+  await button(dialog, '编辑资料').click();
+  await field(dialog, 'short_name').fill('明途北厂');
+  await dialog.getByRole('checkbox', { name: '铜管' }).uncheck();
+  await button(dialog, '保存修改').click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).not.toContainText('MT-1');
+  await expect(search).toHaveValue('铜管');
+  await search.fill('明途北厂');
+  await button(page, '查询').click();
+  await button(supplier, '查看').click();
+  await expect(dialog).toContainText('接头');
+  await expect(dialog).not.toContainText('铜管');
+  await button(dialog, '新增账户').click();
+  await field(dialog, 'number').fill('0011223344556677');
+  await field(dialog, 'bank_name').fill('东城支行');
+  await dialog.getByRole('checkbox').check();
+  await button(dialog, '保存账户').click();
+  await expect(dialog).toContainText('•••• 6677');
+  await expect(dialog).not.toContainText('00112233');
+  await button(dialog, '换号').click();
+  await expect(field(dialog, 'number')).toHaveValue('');
+  await field(dialog, 'number').fill('0000555544442222');
+  await button(dialog, '确认换号').click();
+  const old = dialog.locator('article').filter({ hasText: '6677' });
+  await expect(old).toContainText('已停用');
+  await expect(old.getByRole('button')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await expect(dialog.locator('article').filter({ hasText: '2222' })).toContainText('默认');
+  await button(dialog, '查看完整账号').click();
+  await expect(dialog).toContainText('0000555544442222');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).not.toContainText('0000555544442222');
+  await expect(button(supplier, '查看')).toBeFocused();
+});
+
 scenario('老板开通员工、强制首登改密、同浏览器换人并返回旧页面', async page => {
   const finance = await create(page, '财务甲', 'finance1', 'finance');
   const sales = await create(page, '业务甲', 'staff1', 'sales');
@@ -544,4 +619,89 @@ scenario('部分撤权后详情仍为 200，列表、合计、弹窗和导航同
   const verified = await (await manager.request.get(url)).json();
   assert.equal(verified.description, '联轴器甲 · 已复核');
   assert.equal(verified.amount, '976.53');
+});
+
+scenario('完整账号单独授权，撤权后单位详情仍返回 200，旧页和迟到响应均不再显示完整账号', async manager => {
+  const staff = await manager.context().browser().newPage();
+  await staff.goto(origin);
+  await activate(staff, 'cashier78', await create(manager, '出纳甲', 'cashier78', 'finance'));
+  const target = (await (await staff.request.get(origin + '/api/me')).json()).id;
+  const owner = (await (await manager.request.get(origin + '/api/me')).json()).id;
+  const headers = { Origin: origin, 'X-TradeFinance': '1' };
+  async function post(path, data, status = 200) {
+    const response = await manager.request.post(origin + '/api/' + path, { data, headers });
+    assert.equal(response.status(), status);
+    return response.json();
+  }
+  const party = await post('parties', {
+    owner, key: crypto.randomUUID(), kind: 'supplier', name: '星沙电器', short_name: '星沙',
+    contact: '林女士', code: 'STAR-78', categories: [],
+  }, 201);
+  const number = '1234000056780098';
+  const account = await post('parties/' + party.id + '/accounts', {
+    revision: 1, key: crypto.randomUUID(), holder: '星沙电器', bank_name: '南城支行', number,
+    account_type: 'corporate', is_default: true,
+  }, 201);
+  const url = origin + '/api/parties/' + party.id;
+  const reveal = url + '/accounts/' + account.id + '/reveal';
+  async function grant(action, allow = true) {
+    const { revision } = await (await manager.request.get(origin + '/api/permissions')).json();
+    await post('permissions', { revision, kind: 'person', target, action,
+      scope: allow ? 'granted' : 'deny', objects: allow ? [party.id] : [] });
+  }
+  for (const key of ['party.read', 'payee.select', 'party.edit']) await grant(key);
+  await staff.reload();
+  await button(staff, '客户管理').click();
+  const filter = staff.getByRole('searchbox');
+  await filter.fill('STAR-78');
+  await button(staff, '查询').click();
+  await button(staff.getByRole('row').filter({ hasText: 'STAR-78' }), '查看').click();
+  const dialog = staff.getByRole('dialog');
+  const view = button(dialog, '查看完整账号');
+  const body = staff.locator('body');
+
+  async function masked() {
+    await expect(dialog).toContainText('•••• 0098');
+    await expect(button(dialog, '编辑资料')).toBeVisible();
+    await expect(button(dialog, '换号')).toHaveCount(0);
+    await expect(button(dialog, '新增账户')).toHaveCount(0);
+    await expect(view).toHaveCount(0);
+    await expect(body).not.toContainText(number);
+    await expect(filter).toHaveValue('STAR-78');
+  }
+  async function revoke() {
+    await grant('bank.read', false);
+    const detail = staff.waitForResponse(url);
+    await button(dialog, '刷新资料').click();
+    const response = await detail;
+    assert.equal(response.status(), 200);
+    assert.equal((await response.json()).reveal, false);
+    assert.ok(!(await response.text()).includes(number));
+    await masked();
+    assert.equal((await staff.request.post(reveal, { data: {}, headers })).status(), 403);
+  }
+  await masked();
+  await grant('bank.read');
+  await button(dialog, '刷新资料').click();
+  await view.click();
+  await expect(dialog).toContainText(number);
+  await revoke();
+
+  await grant('bank.read');
+  await button(dialog, '刷新资料').click();
+  const held = Promise.withResolvers();
+  await staff.route(reveal, route => held.resolve(route), { times: 1 });
+  await view.click();
+  const route = await held.promise;
+  const previous = await route.fetch();
+  assert.equal((await previous.json()).number, number);
+  await revoke();
+  const delivered = staff.waitForResponse(reveal);
+  await route.fulfill({ response: previous });
+  await (await delivered).finished();
+  await staff.evaluate(() => new Promise(resolve => globalThis.requestAnimationFrame(() =>
+    globalThis.requestAnimationFrame(resolve))));
+  await masked();
+  await staff.keyboard.press('Escape');
+  await expect(body).not.toContainText(number);
 });

@@ -191,6 +191,35 @@ def upgrade_test(base, expected, fresh):
     with connect(name) as admin:
         old = history(admin)
         require(old and [row[:2] for row in old] == expected[:len(old)], "published migration rewritten")
+        if old[-1][0] == "0003":
+            with connect(name, APP) as db, db.transaction():
+                supplier = db.execute("""
+                    INSERT INTO tf.party(kind,code,name,owner_id,created_by)
+                    VALUES('supplier','V01','原供应商',%s,%s) RETURNING id
+                """, (actor, actor)).fetchone()[0]
+                category = db.execute("""
+                    INSERT INTO tf.supply_category(name,created_by) VALUES('配件',%s) RETURNING id
+                """, (actor,)).fetchone()[0]
+                db.execute("INSERT INTO tf.supplier_category(party_id,category_id) VALUES(%s,%s)", (supplier, category))
+                account = db.execute("""
+                    INSERT INTO tf.party_account(party_id,account_type,holder,number_encrypted,key_ref,last_four,
+                                                 is_default,created_by)
+                    VALUES(%s,'corporate','原供应商',decode('abcd','hex'),'test','1234',true,%s) RETURNING id
+                """, (supplier, actor)).fetchone()[0]
+            admin.execute("""
+                CREATE FUNCTION tf_control.stop_parties() RETURNS event_trigger
+                LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'interrupt upgrade'; END$$;
+                CREATE EVENT TRIGGER stop_parties ON ddl_command_end
+                  WHEN TAG IN ('CREATE TRIGGER') EXECUTE FUNCTION tf_control.stop_parties()
+            """)
+            refuse("migrate", "P0001")
+            require(history(admin) == old and admin.execute("""
+                SELECT NOT has_table_privilege('tf_runtime','tf.supplier_category','DELETE')
+                  AND NOT has_column_privilege('tf_runtime','tf.supply_category','disabled_at','UPDATE')
+                  AND NOT EXISTS (SELECT FROM tf.permission_action WHERE action_key='bank.read')
+            """).fetchone()[0], "party migration leaked privileges after rollback")
+            admin.execute("DROP EVENT TRIGGER stop_parties")
+            print("0003 → 0004 interrupted after grants and permission changes. Rollback confirmed, retrying.")
         if old[-1][0] == "0002":
             with connect(name, APP) as db, db.transaction():
                 customer = db.execute("""
@@ -257,6 +286,23 @@ def upgrade_test(base, expected, fresh):
             SELECT id,login,identity_provider,identity_subject FROM tf.app_user
         """).fetchall() == [(actor, 'upgrade', 'test', 'upgrade')], "operator changed")
         require(not db.execute("SELECT FROM tf.account_directory").fetchall(), "legacy identity can log in")
+        if old[-1][0] == "0003":
+            require(db.execute("""
+                SELECT p.id,p.owner_id,p.code,c.category_id,a.id,a.key_ref,a.number_encrypted,a.last_four,a.is_default
+                FROM tf.party p JOIN tf.supplier_category c ON p.id=c.party_id
+                JOIN tf.party_account a ON p.id=a.party_id
+            """).fetchall() == [(supplier, actor, 'V01', category, account, 'test', bytes.fromhex('abcd'), '1234', True)],
+                    "supplier, categories or existing bank details changed")
+            require(not db.execute("SELECT FROM tf.permission_rule").fetchall(), "implicit party grants")
+            db.execute("DELETE FROM tf.supplier_category WHERE party_id=%s", (supplier,))
+            db.execute("UPDATE tf.supply_category SET disabled_at=now() WHERE id=%s", (category,))
+            for statement in ("DELETE FROM tf.party_account", "DELETE FROM tf.supply_category",
+                              "UPDATE tf.party_account SET last_four='4321'", "UPDATE tf.supply_category SET name='x'"):
+                try:
+                    db.execute(statement)
+                except psycopg.errors.InsufficientPrivilege:
+                    continue
+                raise AssertionError(f"unsafe party privilege: {statement}")
         if old[-1][0] == "0002":
             require(db.execute("""
                 SELECT p.party_id,d.document_id,p.user_id,p.granted_by,d.granted_by,p.action_key,d.action_key
