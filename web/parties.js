@@ -1,7 +1,7 @@
 import { showFieldError } from '../src/form-validation.mjs';
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
-import { attachments } from './attachments.js';
+import { attachments, savingAttachments } from './attachments.js';
 import { button, escape, ownerField, panel, required, table } from './ui.js';
 
 const kinds = { customer: '客户', supplier: '供应商', forwarder: '货代', other: '其他' };
@@ -160,8 +160,9 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh, messag
   }
 
   async function openParty(control, id) {
+    if (savingAttachments(dialog)) return;
     const row = await read('parties/' + id, undefined, id);
-    if (!row || !control.isConnected) return;
+    if (!row || !control.isConnected || savingAttachments(dialog)) return;
     current = row;
     modal('单位资料', details(row));
   }

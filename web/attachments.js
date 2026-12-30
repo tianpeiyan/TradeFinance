@@ -27,6 +27,33 @@ function upload(file, key, replace, reason) {
   return headers;
 }
 
+// The dialog can be replaced while a return-to-record request is in flight.
+// Keep the guard local to the current attachment view, including queued writes.
+export function savingAttachments(dialog) {
+  return !!dialog.querySelector('[data-attachments][aria-busy="true"]');
+}
+
+// An editor owns its drop and paste events. Never also send these files to
+// the dialog's automatic upload queue. Text pastes retain their native behavior.
+function fileTransfers(host, zone, accept, signal) {
+  host.addEventListener('dragover', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    zone.classList.add('dragging');
+  }, { signal });
+  host.addEventListener('dragleave', () => zone.classList.remove('dragging'), { signal });
+  function receive(event) {
+    const data = event.dataTransfer || event.clipboardData;
+    if (event.type === 'paste' && !data?.files.length && !data?.types.includes('Files')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    zone.classList.remove('dragging');
+    accept(data?.files || []);
+  }
+  host.addEventListener('drop', receive, { signal });
+  host.addEventListener('paste', receive, { signal });
+}
+
 export function attachments({ api, dialog, modal, me, path, title, subject, back = '', invalidate, onChange }) {
   modal(title, subject + `<section class="files full-width" data-attachments>
     <div data-picker></div><div data-queue aria-live="polite"></div>
@@ -35,6 +62,10 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     <details hidden><summary></summary><div data-history></div></details>
   </section>`);
   dialog.querySelector('.dialog-actions').insertAdjacentHTML('afterbegin', back);
+  const progress = document.createElement('p');
+  progress.className = 'file-progress';
+  progress.setAttribute('aria-live', 'polite');
+  dialog.querySelector('#dialog-title').after(progress);
   const root = dialog.querySelector('[data-attachments]');
   const notice = root.querySelector('.file-notice');
   const current = root.querySelector('[data-current]');
@@ -88,13 +119,29 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   // Serialize writes and refreshes so later list responses cannot undo earlier
   // saves. Keep each file's retry key until its own operation succeeds.
   let pending = Promise.resolve();
-  function enqueue(node, task, failed) {
+  let writes = 0;
+  function confirmLeave(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  function enqueue(node, task, failed, { write = false } = {}) {
+    if (write && ++writes === 1) {
+      root.setAttribute('aria-busy', 'true');
+      progress.textContent = '附件正在保存，请稍后再关闭或返回';
+      window.addEventListener('beforeunload', confirmLeave, { signal: events.signal });
+    }
     pending = pending.then(async () => {
-      if (!node.isConnected) return;
       try {
-        await task();
+        if (node.isConnected) await task();
       } catch (error) {
         if (!denied(error)) failed(failure(error));
+      } finally {
+        if (write && --writes === 0) {
+          root.removeAttribute('aria-busy');
+          progress.textContent = '';
+          window.removeEventListener('beforeunload', confirmLeave);
+        }
       }
     });
   }
@@ -160,7 +207,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
         status.textContent = '正在上传';
         await request('/upload', file, upload(file, key));
         await saved(node);
-      }, failed);
+      }, failed, { write: true });
     }
     controls.firstElementChild.onclick = submit;
     controls.lastElementChild.onclick = () => node.remove();
@@ -186,23 +233,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       accept(input.files);
       input.value = '';
     };
-    const options = { signal: events.signal };
-    dialog.addEventListener('dragover', event => {
-      event.preventDefault();
-      drop.classList.add('dragging');
-    }, options);
-    dialog.addEventListener('dragleave', () => drop.classList.remove('dragging'), options);
-    dialog.addEventListener('drop', event => {
-      event.preventDefault();
-      drop.classList.remove('dragging');
-      accept(event.dataTransfer.files);
-    }, options);
-    dialog.addEventListener('paste', event => {
-      const data = event.clipboardData;
-      if (!data?.files.length && !data?.types.includes('Files')) return;
-      event.preventDefault();
-      accept(data.files);
-    }, options);
+    fileTransfers(dialog, drop, accept, events.signal);
   }
 
   function entry(row) {
@@ -256,7 +287,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     panel.innerHTML = `<p>原件会保留在历史记录中。</p>
       ${replacing ? `<div class="row-actions">
         ${action('选择新文件')}<input type="file" accept="${extensions}" hidden>
-        <span class="muted">未选择文件</span></div>` : ''}
+        <span class="muted" aria-live="polite">可在此拖入或粘贴一份新文件</span></div>` : ''}
       <label>${required(replacing ? '替换原因' : '解除原因')}<input name="reason" maxlength="128" autocomplete="off"></label>
       <p class="field-error" role="alert"></p>
       <div class="row-actions">${action('取消', 'quiet')}${replacing ? action('确认替换', 'primary') : action('确认解除', 'danger')}</div>`;
@@ -266,15 +297,31 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     const reasonInput = panel.querySelector('[name=reason]');
     const fileInput = panel.querySelector('[type=file]');
     let key = crypto.randomUUID();
-    panel.oninput = () => { key = crypto.randomUUID(); };
+    reasonInput.oninput = () => { key = crypto.randomUUID(); };
     const choose = fileInput?.previousElementSibling;
     if (fileInput) {
       choose.onclick = () => fileInput.click();
       fileInput.onchange = () => {
+        key = crypto.randomUUID();
         const file = fileInput.files[0];
         fileInput.nextElementSibling.textContent = file ? file.name + ' · ' + size(file.size) : '未选择文件';
+        status.textContent = file ? check(file, limit) || '' : '';
       };
     }
+    fileTransfers(panel, panel, files => {
+      if (confirm.disabled) return;
+      if (!replacing) {
+        status.textContent = '解除关联无需上传文件';
+        return;
+      }
+      // Copy the chosen file while the drag/clipboard data is still readable.
+      const selected = new DataTransfer();
+      if (files.length === 1) selected.items.add(files[0]);
+      fileInput.files = selected.files;
+      fileInput.onchange();
+      if (!files.length) status.textContent = '无法读取文件，请使用「选择新文件」';
+      if (files.length > 1) status.textContent = '替换时请只选择一份新文件';
+    });
     (choose || reasonInput).focus();
     cancel.onclick = () => {
       panel.remove();
@@ -286,7 +333,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     confirm.onclick = () => {
       const reason = reasonInput.value.trim();
       const file = fileInput?.files[0];
-      const error = replacing && check(file, limit);
+      const error = replacing && (file ? check(file, limit) : '请选择新文件');
       if (error || !reason) {
         status.textContent = error || '请填写原因';
         (error ? choose : reasonInput).focus();
@@ -301,7 +348,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       }, error => {
         busy(false);
         status.textContent = '保存失败 · ' + error;
-      });
+      }, { write: true });
     };
   }
   const reload = () => enqueue(root, refresh, warn);

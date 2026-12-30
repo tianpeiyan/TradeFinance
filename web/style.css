@@ -200,6 +200,8 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
 [data-list] .facts .row-actions { align-items: center; }
 
 .party-files { border-top: 1px solid var(--border); padding-top: 12px; }
+.file-progress { flex: 1; font-size: 13px; color: var(--blue); }
+.file-progress:empty { display: none; }
 .bank-entry { padding-block: 8px; border-bottom: 1px solid var(--border); }
 .bank-entry article { padding: 0; border: 0; }
 .bank-entry > .row-actions { margin-top: 5px; }
@@ -225,6 +227,7 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
   flex: 1 1 100%; display: grid; gap: 9px; min-width: 0; padding: 12px;
   background: #f4f7fb; border-radius: 6px;
 }
+.files .file-editor.dragging { outline: 1px dashed var(--blue); background: #e6efff; }
 .files .file-editor .row-actions { align-items: center; }
 .files .file-editor .row-actions:last-child { justify-content: end; }
 .files article:last-child { border-bottom: none; }
