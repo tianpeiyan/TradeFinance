@@ -90,6 +90,13 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
     const objects = personal && records ? await api('permissions/objects/' + extent) : [];
     if (!control.isConnected || dialog.open) return;
     const { direct, who, value, source } = describe(key);
+    // Only active parties are candidates. Show retired grants solely on their existing rule.
+    if (direct?.objects.length && ['customer', 'partner', 'party'].includes(extent)) {
+      const active = new Set(objects.map(item => item.id));
+      direct.objects.forEach((id, index) => {
+        if (!active.has(id)) objects.push({ id, label: direct.labels[index], disabled: true });
+      });
+    }
     current = key;
     const selected = direct?.scope || (personal ? 'follow' : 'deny');
     const available = extent === 'purchase' ? (personal ? ['granted', 'all'] : ['all']) :
@@ -98,7 +105,8 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
     const modeOptions = personal ? [['follow', '跟随岗位'], ['allow', '单独允许'], ['deny', '单独禁止']] :
       [['deny', '禁止'], ['allow', '允许']];
     const checks = objects.map(item => `<label><input type="checkbox" name="object" value="${item.id}"
-      ${direct?.objects.includes(item.id) ? 'checked' : ''}>${escape(item.label)} · ${escape(item.owner)}</label>`).join('');
+      ${direct?.objects.includes(item.id) ? 'checked' : ''}>${escape(item.label)} ·
+      ${item.disabled ? '已停用，取消后不可重新授权' : escape(item.owner)}</label>`).join('');
     const note = {
       'party.edit': '需能查看该单位。只有老板可更改负责人。',
       'party.disable': '需能查看该单位。停用后保留历史，退出新单候选。',

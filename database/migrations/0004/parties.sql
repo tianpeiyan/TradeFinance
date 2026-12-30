@@ -97,8 +97,12 @@ BEGIN
         RAISE EXCEPTION '不支持的权限设置' USING ERRCODE='23514';
     END IF;
     IF cardinality(targets)>0 AND cardinality(targets)<>(CASE WHEN area IN ('customer','partner','party') THEN
-        (SELECT count(*) FROM party WHERE disabled_at IS NULL AND id=ANY(targets)
-           AND (area='party' OR (area='customer')=(kind='customer')))
+        -- 停用单位只可保留原人、原动作已有的单笔授权，撤回后不可再授。
+        (SELECT count(*) FROM party p WHERE p.id=ANY(targets)
+           AND (area='party' OR (area='customer')=(p.kind='customer'))
+           AND (p.disabled_at IS NULL OR EXISTS (
+               SELECT FROM party_grant g
+               WHERE g.party_id=p.id AND g.user_id=subject_id AND g.action_key=operation)))
         ELSE (SELECT count(*) FROM document WHERE kind=area AND status<>'void' AND id=ANY(targets)) END) THEN
         RAISE EXCEPTION '授权对象无效' USING ERRCODE='23514';
     END IF;
@@ -112,13 +116,15 @@ BEGIN
         END IF;
     ELSE
         DELETE FROM user_permission WHERE user_id=subject_id AND action_key=operation;
-        DELETE FROM party_grant WHERE user_id=subject_id AND action_key=operation;
+        -- 保留未撤回条目的原授权人和时间。
+        DELETE FROM party_grant WHERE user_id=subject_id AND action_key=operation AND NOT (party_id=ANY(targets));
         DELETE FROM document_grant WHERE user_id=subject_id AND action_key=operation;
         IF choice<>'follow' THEN
             INSERT INTO user_permission VALUES(subject_id,operation,choice);
             IF area IN ('customer','partner','party') THEN
                 INSERT INTO party_grant(party_id,user_id,action_key,granted_by)
-                    SELECT unnest(targets),subject_id,operation,actor;
+                    SELECT unnest(targets),subject_id,operation,actor
+                    ON CONFLICT (party_id,user_id,action_key) DO NOTHING;
             ELSE
                 INSERT INTO document_grant(document_id,user_id,action_key,granted_by)
                     SELECT unnest(targets),subject_id,operation,actor;

@@ -16,7 +16,7 @@ VERSIONS = [
       "50_settlement.sql", "55_changes.sql", "60_integrity.sql")),
     ("0002", "7b93516a4613d381a040bd57a7398afe97c5da82b859bc806d5dd965c74d9ae3", ("accounts.sql",)),
     ("0003", "a317fd92d2ceaff18d18b3a1c77e4bbff914900490bb3de2298af9b61d4350dd", ("permissions.sql",)),
-    ("0004", "bc8db327dd4e6f9d2765bb2a30138e0969d7e59b92db2e7dbe3cce12ece2a37d", ("parties.sql",)),
+    ("0004", "c8803b939eb1762fcb217fc62320332feb7dbe1c9311228b090b16c37231998e", ("parties.sql",)),
 ]
 LOCK = 670016
 

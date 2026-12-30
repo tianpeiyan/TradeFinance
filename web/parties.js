@@ -56,7 +56,7 @@ function details(row) {
     </div>${accountList(row)}`;
 }
 
-export function parties({ me, api, app, dialog, showPage, modal, refresh }) {
+export function parties({ me, api, app, dialog, showPage, modal, refresh, message }) {
   const has = key => me.access.includes(key);
   const canRead = has('customer.read') || has('party.read');
   const otherKinds = { supplier: kinds.supplier, forwarder: kinds.forwarder, other: kinds.other };
@@ -80,7 +80,13 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh }) {
   async function read(path, data, resume) {
     conceal();
     const version = requestId;
-    const result = await api(path, data);
+    let result;
+    try {
+      result = await api(path, data);
+    } catch (err) {
+      if (err.status === 409 && version !== requestId) return;
+      throw err;
+    }
     if (result.accessVersion !== me.accessVersion) {
       await refresh('权限或档案已变更', { filters: criteria(), resume });
       return;
@@ -93,8 +99,11 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh }) {
     try {
       result = await read('parties/search', { ...criteria(), cursor: pages.at(-1) });
     } catch (err) {
-      // A party used as cursor may since have been disabled or moved out of view.
-      if (err.status === 409 && pages.length > 1) return search();
+      if (err.status === 409 && pages.length > 1 && filters.isConnected) {
+        const rows = await search();
+        if (rows) message('档案列表已变更，已从第一页重新查询');
+        return rows;
+      }
       throw err;
     }
     if (!result) return;
@@ -124,7 +133,8 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh }) {
     if (canRead) {
       filters = app.querySelector('.filters');
       for (const [key, value] of Object.entries(state.filters || {})) filters.elements.namedItem(key).value = value;
-      filters.oninput = () => {
+      filters.oninput = filters.onreset = () => {
+        requestId++;
         cursors = [''];
         app.querySelector('[data-list] .facts .row-actions')?.remove();
       };

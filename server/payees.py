@@ -1,6 +1,9 @@
 """Directory and payment lookups share the same party visibility boundary."""
+import json
+
 from flask import abort, jsonify
 
+from .accounts import digest
 from .operations import authorize
 from .permissions import actions, identifier
 
@@ -22,10 +25,18 @@ def supplier(db, actor, purchase):
     return row["id"]
 
 
+def page_cursor(actor, data, row):
+    # A change detector only. The query still applies current permissions on every page.
+    filters = {key: value for key, value in data.items() if key != "cursor"}
+    marker = [str(actor), filters, row["position"], row["priority"], row["sort_name"], str(row["id"])]
+    return f"{row['id']}.{digest(json.dumps(marker, sort_keys=True)).hex()}"
+
+
 def search(db, person, data, *, payees):
     actor = person["id"]
+    cursor = data["cursor"]
     params = {"actor": actor, "query": data["query"].strip(),
-              "cursor": identifier(data["cursor"]) if data["cursor"] else None}
+              "cursor": identifier(cursor.partition(".")[0]) if cursor else None}
     if payees:
         authorize(db, person, "payee.select")
         scenes = {"": "", "goods": "supplier", "freight": "forwarder"}
@@ -60,8 +71,8 @@ def search(db, person, data, *, payees):
         columns = "v.owner,v.contact,v.disabled"
         extra = ",v.contact,v.owner"
 
-    # Cursor is only a visible ID. Recompute its sort key in this authorized result,
-    # never accept a client's rank, count, actor, or choice of bank account.
+    # Include the previous page's last row in the same statement as the next page.
+    # A second query could observe a different order.
     rows = db.execute(f"""
         WITH visible AS MATERIALIZED (
             SELECT p.id,p.name,p.code,p.short_name,p.kind,p.contact,u.display_name AS owner,
@@ -78,17 +89,22 @@ def search(db, person, data, *, payees):
             WHERE strpos(lower(concat_ws(' ',v.code,v.name,v.short_name,array_to_string(tags.categories,' '){extra})),
                          lower(%(query)s))>0
         ), matches AS MATERIALIZED (
-            SELECT *,count(*) OVER () AS total,lower(name) AS sort_name FROM ranked
+            SELECT *,count(*) OVER () AS total,lower(name) AS sort_name,
+                   row_number() OVER (ORDER BY priority,lower(name),id) AS position
+            FROM ranked
         )
-        SELECT id,name,code,short_name,kind,categories,total,{columns}
+        SELECT id,name,code,short_name,kind,categories,total,position,priority,sort_name,{columns}
         FROM matches v
-        WHERE %(cursor)s::uuid IS NULL OR (priority,sort_name,id)>
-            (SELECT priority,sort_name,id FROM matches WHERE id=%(cursor)s)
-        ORDER BY priority,sort_name,id LIMIT 21
+        WHERE %(cursor)s::uuid IS NULL OR position >= (SELECT position FROM matches WHERE id=%(cursor)s)
+        ORDER BY position LIMIT 22
     """, params).fetchall()
-    if not rows and params["cursor"]:
-        abort(409, "候选已变更，请重新查询")
+    if cursor:
+        if len(rows) < 2 or page_cursor(actor, data, rows[0]) != cursor:
+            abort(409, "候选已变更，请重新查询")
+        rows.pop(0)
     total = rows[0]["total"] if rows else 0
+    next_cursor = page_cursor(actor, data, rows[19]) if len(rows) > 20 else None
+    rows = rows[:20]
     for row in rows:
-        del row["total"]
-    return jsonify(rows=rows[:20], count=total, next=rows[19]["id"] if len(rows) > 20 else None)
+        del row["total"], row["position"], row["priority"], row["sort_name"]
+    return jsonify(rows=rows, count=total, next=next_cursor)

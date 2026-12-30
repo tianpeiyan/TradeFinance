@@ -41,7 +41,9 @@ def profile(db, person, data, prior=None):
     if kind not in payees.KINDS or prior and kind != prior["kind"]:
         abort(400)
     owner = identifier(data["owner"])
-    if not prior or owner != prior["owner_id"]:
+    if prior is None or owner != prior["owner_id"]:
+        if prior is not None and person["role"] != "owner":
+            abort(403)
         responsible(db, person, data["owner"])
     values = {k: data[k].strip() for k in ("code", "name", "short_name", "contact")}
     if not values["name"] or prior and not values["code"]:
