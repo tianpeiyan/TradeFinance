@@ -78,6 +78,21 @@ class Runner(Repository):
                 SERVICE.write_text(body)
                 runner.python_tests(SERVICE, "synthetic")
 
+    def test_unittest_filters_cannot_hide_failures(self):
+        for setting in ("defaultTestLoader.testNamePatterns = ['*.test_first']",
+                        "defaultTestLoader.testMethodPrefix = 'test_first'",
+                        "TestLoader.testMethodPrefix = 'test_first'"):
+            with self.subTest(setting=setting), self.assertRaisesRegex(AssertionError, "1/2 passed"):
+                SERVICE.write_text("import unittest\n" + PY + "    def test_later(self): self.fail()\n"
+                                   + "unittest." + setting)
+                runner.python_tests(SERVICE, "synthetic")
+
+    def test_playwright_generators(self):
+        for callback in ("function*", "async function*"):
+            with self.subTest(callback=callback), self.assertRaisesRegex(AssertionError, "generator functions"):
+                BROWSER.write_text(JS + "test('second', " + callback + "() { expect(1).toBe(2); yield 3; });")
+                runner.browser(BROWSER, "synthetic")
+
     def test_playwright(self):
         BROWSER.write_text(JS + "test.describe('nested', () => test('second', () => {}));")
         BROWSER.with_name("also-owner.test.mjs").write_text(JS + "throw Error('wrong file');")

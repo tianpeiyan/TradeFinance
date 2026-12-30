@@ -68,6 +68,13 @@ def specs(suites):
 
 
 def browser(path, password):
+    # Playwright counts a generator callback as passed without running its body.
+    # Check syntax before loading this file, including for targeted local runs.
+    syntax = subprocess.run([
+        "node", "node_modules/eslint/bin/eslint.js", "--no-config-lookup", "--no-inline-config",
+        "--max-warnings=0", "--rule", 'no-restricted-syntax: [error, "[generator=true]"]', path,
+    ], capture_output=True, timeout=30, check=False)
+    tf.require(syntax.returncode == 0, "check browser file syntax, generator functions are not supported")
     with tempfile.TemporaryDirectory() as output:
         status, report = completed([
             "node", "node_modules/@playwright/test/cli.js", "test", "--config", path.parent,

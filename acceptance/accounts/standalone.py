@@ -45,9 +45,11 @@ def execute(path, cookie):
             continue
         seen.add(item)
         require(issubclass(item, case), f"expected a {case.__name__}")
-        for method in unittest.defaultTestLoader.getTestCaseNames(item):
-            require(not inspect.iscoroutinefunction(getattr(item, method)), "expected synchronous test")
-            suite.addTest(item(method))
+        # Discover every test method regardless of filters a module sets on unittest's loaders.
+        for method, callback in inspect.getmembers(item, callable):
+            if method.startswith("test"):
+                require(not inspect.iscoroutinefunction(callback), "expected synchronous test")
+                suite.addTest(item(method))
     count = suite.countTestCases()
     result = suite.run(Result())
     return {"file": str(path), "total": count, "passed": result.passed, "skipped": len(result.skipped),

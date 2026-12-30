@@ -29,7 +29,7 @@
 
 #### 正式版示例与定向运行
 
-按[正式版隔离验收](../../README.md#正式版隔离验收)准备依赖与构建。只新增所需文件。Python 用例直接继承[测试基类](../../acceptance/accounts/standalone.py)，定义同步的 `test_*` 方法。浏览器从[登录夹具](../../acceptance/accounts/owner.mjs)引入 `test` 和 `expect`。
+按[正式版隔离验收](../../README.md#正式版隔离验收)准备依赖与构建。只新增所需文件。Python 用例直接继承[测试基类](../../acceptance/accounts/standalone.py)，定义同步的 `test_*` 方法。浏览器从[登录夹具](../../acceptance/accounts/owner.mjs)引入 `test` 和 `expect`，在独立浏览器文件中使用普通函数或 `async` 函数。Playwright 不会执行生成器回调的函数体，执行器会拒绝这类文件。
 
 ```python
 # acceptance/standalone/service/test_owner.py
