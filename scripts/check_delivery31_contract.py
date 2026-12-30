@@ -15,16 +15,16 @@ PROTECTED = [
 # Binding its old blobs to the trusted tree consumes the approval after merge.
 PENDING = {
     "acceptance/accounts/browser.mjs": [
-        "100644", "100644", "b2718c5af7076d073693d0988bee7a87cb9371eb",
-        "7fcdbb7e37c07399b16e1f138b661ce5d1659530", "M",
+        "100644", "100644", "7fcdbb7e37c07399b16e1f138b661ce5d1659530",
+        "bf6c0b37565a3e3df00203f3fac4b3901f6f9975", "M",
     ],
     "acceptance/accounts/test_accounts.py": [
-        "100644", "100644", "8c4fa1356b8a3826652a7d012452fc9a4c75496a",
-        "a87341704b264cae8efd53b5c9320a11b09e3062", "M",
+        "100644", "100644", "a87341704b264cae8efd53b5c9320a11b09e3062",
+        "c38cbaaa5b9b214553c3adc179a15ac33fc2dd58", "M",
     ],
     "docs/database/v1/tests/accept.py": [
-        "100644", "100644", "3e137e028952959938d1ce182cbc44bfcd13c70e",
-        "c6a3cc2f14dba5c03b66b69f9870cff153f5dd5c", "M",
+        "100644", "100644", "c6a3cc2f14dba5c03b66b69f9870cff153f5dd5c",
+        "ddc066fca085b8c8fcb6ecce685bc8678b870797", "M",
     ],
 }
 
