@@ -1167,3 +1167,227 @@ scenario('私有附件 · 单独撤销银行资料下载权，旧页面和迟到
   await expect(manager.locator('body')).not.toContainText(sensitive);
   assert.equal((await manager.request.get(link)).status(), 403);
 });
+
+async function attachmentParty(page, code, purpose) {
+  const owner = (await (await page.request.get(origin + '/api/me')).json()).id;
+  const { id } = await submitAs(page, 'parties', {
+    owner, kind: 'supplier', code, name: '合成档案' + code, short_name: '', contact: '', categories: [],
+    key: crypto.randomUUID(),
+  }, 201);
+  const open = async () => {
+    await button(page, '客户管理').click();
+    await page.getByRole('searchbox').fill(code);
+    await button(page, '查询').click();
+    await button(page.getByRole('row').filter({ hasText: code }), '查看').click();
+    await button(page.getByRole('dialog'), purpose).click();
+    await expect(button(page.getByRole('dialog'), '选择文件')).toBeVisible();
+  };
+  await open();
+  return { open, id, base: origin + '/api/attachments/party/' + id + '/' };
+}
+
+// Commit the first file on the real service, but hold the reply while the other two are queued.
+async function holdBatch(page, url, prefix) {
+  const dialog = page.getByRole('dialog');
+  const held = Promise.withResolvers();
+  await page.route(url + '/upload', route => held.resolve(route), { times: 1 });
+  const buffer = await page.locator('.brand').screenshot();
+  const names = ['甲', '乙', '丙'].map(label => prefix + label + '.png');
+  await dialog.locator('input[multiple]').setInputFiles(names.map(name => ({ name, mimeType: 'image/png', buffer })));
+  const route = await held.promise;
+  const response = await route.fetch();
+  assert.equal(response.status(), 201);
+  await expect(dialog.locator('[data-upload]')).toHaveText([/正在上传/, /等待上传/, /等待上传/]);
+  return async () => {
+    const replied = page.waitForResponse(url + '/upload');
+    await route.fulfill({ response });
+    await (await replied).finished();
+    await expect(page.locator('[data-upload]')).toHaveCount(0);
+    await expect(page.locator('[data-attachments][aria-busy="true"]')).toHaveCount(0);
+  };
+}
+
+scenario('私有附件 · 多选保存时关闭、返回和 Esc 均须等待，重开后每份只保存一次', async page => {
+  const { open, base, id } = await attachmentParty(page, 'QUEUE-86', '单位证照');
+  const dialog = page.getByRole('dialog');
+  const counts = [];
+  for (const exit of ['关闭窗口', '关闭', 'Esc', '返回单位资料']) {
+    if (exit === 'Esc') await page.setViewportSize({ width: 390, height: 720 });
+    const finish = await holdBatch(page, base + 'party_license', exit + '-');
+    if (exit === 'Esc') await page.keyboard.press('Escape');
+    else await button(dialog, exit).click();
+    const stayed = await dialog.locator('[data-attachments]').isVisible();
+    const explained = await dialog.getByText(/附件.*保存.*请.*(等待|稍后)/).isVisible();
+    await finish();
+    await page.reload();
+    await open();
+    const names = await dialog.locator('[data-current] [data-file] strong').allTextContents();
+    const saved = names.filter(name => name.startsWith(exit + '-'));
+    counts.push({ exit, stayed, explained, saved: saved.sort() });
+  }
+  for (const { exit, saved } of counts) console.log(`${exit}后重新打开，实际保存 ${saved.length}/3`);
+  for (const { exit, stayed, explained, saved } of counts) {
+    assert.deepEqual(saved, ['甲', '乙', '丙'].map(label => exit + '-' + label + '.png').sort());
+    assert.ok(stayed && explained, exit);
+  }
+
+  // The user clicked return just before starting another upload. A late reply
+  // must not replace the dialog while any of those files are still pending.
+  const waiting = Promise.withResolvers();
+  const details = origin + '/api/parties/' + id;
+  // Keep interception active until both overlapping requests are released.
+  await page.route(details, route => waiting.resolve(route));
+  const back = button(dialog, '返回单位资料');
+  await back.click();
+  const route = await waiting.promise;
+  const finish = await holdBatch(page, base + 'party_license', '迟到');
+  await route.continue();
+  await expect(back).toBeEnabled();
+  await expect(dialog.getByText(/附件.*保存.*请.*稍后/)).toBeInViewport();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await finish();
+  await page.unroute(details);
+  await back.click();
+  await button(dialog, '单位证照').click();
+  await expect(dialog.locator('[data-file]').filter({ hasText: '迟到' })).toHaveCount(3);
+});
+
+scenario('私有附件 · 保存时权限版本刷新或换人先清空队列，提示核对且不跨账号续传', async page => {
+  await page.setViewportSize({ width: 390, height: 540 });
+  const { base, id } = await attachmentParty(page, 'INTERRUPT-86', '单位银行资料');
+  // The interruption notice must be visible even when account details fill the dialog.
+  await submitAs(page, 'parties/' + id + '/accounts', {
+    account_type: 'corporate', holder: '合成单位', bank_name: '合成支行', number: '000077778888',
+    key: crypto.randomUUID(), revision: 1, is_default: true,
+  }, 201);
+  const url = base + 'bank_record';
+  const dialog = page.getByRole('dialog');
+  const body = page.locator('body');
+  const sent = [];
+  page.on('request', req => { if (req.url() === url + '/upload') sent.push(req.headers()['x-file-name']); });
+  const password = secret();
+  const finish = await holdBatch(page, url, '银行凭证');
+  await submitAs(page, 'people', { name: '另一员工', login: 'switch86', role: 'finance', password }, 201);
+  await page.evaluate(() => globalThis.dispatchEvent(new Event('focus')));
+  await expect(button(dialog, '单位银行资料')).toBeVisible();
+  await expect(body).not.toContainText('银行凭证');
+  await expect(body.getByText(/附件.*中断.*核对/)).toBeVisible();
+  await expect(body.getByText(/附件.*中断.*核对/)).toBeInViewport();
+  await finish();
+  assert.equal(sent.length, 1);
+  await expect(body).not.toContainText('银行凭证');
+  await button(dialog, '单位银行资料').click();
+  await expect(dialog.locator('[data-file]')).toHaveText([/银行凭证甲/]);
+
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  const release = await holdBatch(page, url, '账户资料');
+  await signOut(other);
+  await expect(field(page, 'login')).toBeVisible();
+  await expect(body.getByText(/附件.*中断.*核对/)).toBeVisible();
+  await expect(body).not.toContainText(/银行凭证|账户资料/);
+  await signIn(other, 'switch86', password);
+  await expect(page.locator('.session-controls strong')).toHaveText('另一员工');
+  await release();
+  assert.equal(sent.length, 2);
+  await expect(body).not.toContainText(/银行凭证|账户资料/);
+  await expect(page.locator('dialog *')).toHaveCount(0);
+});
+
+scenario('私有附件 · 替换区拖放和粘贴只选新文件，取消不写入，确认后原合同可追溯', async page => {
+  const owner = (await (await page.request.get(origin + '/api/me')).json()).id;
+  const customer = await submitAs(page, 'customers', {
+    owner, name: '澄海仪表', code: 'EDIT-86', contact: '', key: crypto.randomUUID(),
+  }, 201);
+  const sale = await submitAs(page, 'sales', {
+    customer: customer.id, owner, date: '2026-11-20', amount: '100', description: '附件替换测试',
+    currency: 'CNY', rate: '1', key: crypto.randomUUID(),
+  }, 201);
+  const url = origin + '/api/attachments/sale/' + sale.id + '/contract';
+  const list = async () => (await (await page.request.get(url)).json()).rows;
+  await button(page, '销售订单').click();
+  const open = button(page.getByRole('row').filter({ hasText: '附件替换测试' }), '合同附件');
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  const panel = dialog.locator('.file-editor');
+  const reason = field(panel, 'reason');
+  const current = dialog.locator('[data-current] [data-file]');
+  const old = sample('原合同.pdf', 'scan.pdf');
+  await dialog.locator('input[multiple]').setInputFiles(old);
+  await expect(current).toHaveCount(1);
+  const before = await list();
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().startsWith(url)) writes.push(req.headers());
+  });
+  const image = { name: '新合同.png', buffer: await page.locator('.brand').screenshot() };
+  const pasted = { name: '签章.png', buffer: await dialog.locator('h2').screenshot() };
+
+  async function select(type, file) {
+    const target = type === 'drop' ? panel : reason;
+    return target.evaluate((el, { type, name, bytes }) => {
+      const transfer = new globalThis.DataTransfer();
+      if (bytes) transfer.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }));
+      else transfer.setData('text/plain', '补签');
+      const init = { bubbles: true, cancelable: true, clipboardData: transfer, dataTransfer: transfer };
+      return el.dispatchEvent(type === 'drop' ? new globalThis.DragEvent(type, init)
+        : new globalThis.ClipboardEvent(type, init));
+    }, { type, name: file?.name, bytes: file && [...file.buffer] });
+  }
+
+  await button(current, '替换').click();
+  await reason.fill('补签');
+  assert.ok(await select('paste'));
+  await select('drop', image);
+  await select('paste', pasted);
+  await button(panel, '取消').click();
+  await button(dialog, '关闭').click();
+  await open.click();
+  await expect(button(dialog, '选择文件')).toBeVisible();
+  assert.equal(writes.length, 0);
+  assert.deepEqual(await list(), before);
+  await original(page, current, old);
+
+  await button(current, '替换').click();
+  await reason.fill('补签');
+  await select('drop', image);
+  await expect(panel).toContainText(image.name);
+  await select('paste', pasted);
+  await expect(panel).toContainText(pasted.name);
+  await expect(reason).toHaveValue('补签');
+  assert.equal(writes.length, 0);
+  const held = Promise.withResolvers();
+  await page.route(url + '/upload', route => held.resolve(route), { times: 1 });
+  await button(panel, '确认替换').click();
+  const route = await held.promise;
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]['x-replace-id'], before[0].id);
+  assert.equal(decodeURIComponent(writes[0]['x-reason']), '补签');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await route.continue();
+  await expect(current).toHaveText([/签章.png/]);
+  await original(page, current, pasted);
+  await dialog.locator('details summary').click();
+  const history = dialog.locator('details [data-file]');
+  await expect(history).toHaveText([/原合同.pdf.*补签/s]);
+  await original(page, history, old);
+  assert.equal((await list()).length, 2);
+
+  await button(current, '解除关联').click();
+  await reason.fill('重新签订');
+  await select('paste', image);
+  await expect(panel).toContainText('解除关联无需上传文件');
+  assert.equal(writes.length, 1);
+  const removal = Promise.withResolvers();
+  await page.route(url + '/*/remove', route => removal.resolve(route), { times: 1 });
+  await button(panel, '确认解除').click();
+  const unlink = await removal.promise;
+  await button(dialog, '关闭').click();
+  await expect(panel).toBeVisible();
+  await unlink.continue();
+  await expect(history).toHaveCount(2);
+  await expect(current).toHaveCount(0);
+  await button(dialog, '关闭').click();
+  await expect(dialog).not.toBeVisible();
+});
