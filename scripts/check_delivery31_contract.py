@@ -40,14 +40,19 @@ def read_changes(raw):
         changes[name] = fields
     return changes
 
-# Only standalone, non-executable regular files in the isolated Node job.
+# Only standalone, non-executable regular files handled by the corresponding runners.
 # Once merged they are part of the baseline. Never exempt edits or mixed sets.
 REGRESSION = re.compile(r"acceptance/regressions/[a-z0-9][a-z0-9-]{0,79}\.test\.mjs")
+FORMAL = re.compile(
+    r"acceptance/standalone/(?:(?:service|database)/test_[a-z][a-z0-9_]{0,63}\.py"
+    r"|browser/[a-z0-9][a-z0-9-]{0,79}\.test\.mjs)"
+)
 
 
 def standalone(path, fields):
     old_mode, mode, old, blob, status = fields
-    return (REGRESSION.fullmatch(path) and status == "A" and old_mode == "000000"
+    return ((REGRESSION.fullmatch(path) or FORMAL.fullmatch(path))
+            and status == "A" and old_mode == "000000"
             and mode == "100644" and old == "0" * 40 and blob != "0" * 40
             and re.fullmatch(r"[0-9a-f]{40}", blob))
 
@@ -191,30 +196,68 @@ def self_test():
         before = git("write-tree").decode().strip()
         f.write_text("fixture")
         git("add", name)
-        added = read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
-                                 "--cached", before, "--", *PROTECTED))
+
+        def delta(base):
+            return read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+                                    "--cached", base, "--", *PROTECTED))
+
+        added = delta(before)
         assert set(added) == {name}
         approved(added)
         first = git("write-tree").decode().strip()
         f.write_text("changed")
         git("add", name)
-        edited = read_changes(git("diff", "--raw", "-z", "--no-abbrev", "--no-renames",
-                                  "--cached", first, "--", *PROTECTED))
+        edited = delta(first)
+        # A file can change during review. Only its status against the target counts.
+        formal = ["acceptance/standalone/" + item for item in
+                  ("service/test_orders.py", "browser/orders.test.mjs", "database/test_orders.py")]
+        for item in formal:
+            sample = Path(tmp) / item
+            sample.parent.mkdir(parents=True, exist_ok=True)
+            sample.write_text("one")
+        git("add", *formal)
+        assert set(delta(before)) == {name, *formal}
+        approved(delta(before))
+        merged = git("write-tree").decode().strip()
+        sample.write_text("two")
+        git("add", *formal)
+        approved(delta(before))
+        extra = "acceptance/standalone/service/test_extra.py"
+        (Path(tmp) / extra).write_text("new")
+        git("add", extra)
+        modified = delta(merged)
+        assert modified[extra][-1] == "A" and modified[formal[2]][-1] == "M"
+        sample.write_text("one")
+        (Path(tmp) / formal[0]).unlink()
+        git("add", "-u")
+        deleted = delta(merged)
+        assert set(deleted) == {extra, formal[0]} and deleted[formal[0]][-1] == "D"
+        git("mv", formal[1], "acceptance/standalone/browser/moved.test.mjs")
+        moved = delta(merged)
+        assert moved[formal[1]][-1] == "D" and len(moved) == 4
     approved({})
     approved(deepcopy(reviewed), reviewed)
     key = next(iter(reviewed))
     entry = added[name]
     approved({**added, "acceptance/regressions/other.test.mjs": entry})
     cases = [edited, {**reviewed, **added}, {**added, "acceptance/fixtures/data.json": entry}]
-    for path in ("acceptance/regressions/.test.mjs", "acceptance/regressions/nested/a.test.mjs",
+    cases.extend([modified, deleted, moved])
+    for path in ("acceptance/accounts/standalone.py", ".github/workflows/database.yml",
+                 "scripts/run_acceptance.py", "scripts/check_delivery31_contract.py"):
+        cases.append({extra: entry, path: edited[name]})
+    for path in ("acceptance/standalone/service/test_A.py", "acceptance/standalone/database/test_x.pyc",
+                 "acceptance/standalone/browser/extra/x.test.mjs", "acceptance/standalone/service/__init__.py",
+                 "acceptance/standalone/browser/test_a.py", "acceptance/standalone/service/a.test.mjs",
+                 "acceptance/regressions/.test.mjs", "acceptance/regressions/nested/a.test.mjs",
                  "acceptance/regressions/a.test.mjs\n", "acceptance/regressions/package.json",
                  "acceptance/integration/new.test.mjs", "scripts/run-regressions.mjs"):
         cases.append({path: entry})
     for index, value in ((0, "100644"), (1, "120000"), (1, "100755"), (1, "160000"),
                          (2, "f" * 40), (3, "0" * 40), (4, "D"), (4, "M"), (4, "T")):
-        case = deepcopy(added)
-        case[name][index] = value
-        cases.append(case)
+        for target in [name, *formal]:
+            fields = entry.copy()
+            fields[index] = value
+            cases.append({extra: entry, target: fields})
     for mutation in (
         lambda d: d.pop(key),
         lambda d: d[key].__setitem__(3, "f" * 40),
