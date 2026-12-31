@@ -44,6 +44,15 @@ def deposit(data, amount):
     return basis, value
 
 
+def terms(data):
+    rate, amount = decimal(data["rate"], quantity=True), decimal(data["amount"])
+    currency = data["currency"]
+    if currency not in ("CNY", "USD", "EUR", "HKD", "GBP") or currency == "CNY" and rate != 1:
+        raise Invalid("请核对币种，人民币汇率须为 1")
+    basis, value = deposit(data, amount)
+    return currency, rate, amount, basis, value
+
+
 def contract(db, person, data):
     customer = db.execute("""
         SELECT id,name FROM party WHERE id=%s AND kind='customer' AND disabled_at IS NULL
@@ -55,11 +64,7 @@ def contract(db, person, data):
         day = date.fromisoformat(data["date"])
     except ValueError:
         raise Invalid("请核对合同日期") from None
-    rate, amount = decimal(data["rate"], quantity=True), decimal(data["amount"])
-    currency = data["currency"]
-    if currency not in ("CNY", "USD", "EUR", "HKD", "GBP") or currency == "CNY" and rate != 1:
-        raise Invalid("请核对币种，人民币汇率须为 1")
-    basis, value = deposit(data, amount)
+    currency, rate, amount, basis, value = terms(data)
     return dict(customer=customer["id"], name=customer["name"], day=day, rate=rate, amount=amount,
                 currency=currency, basis=basis, value=value, number=data.get("number", "").strip(),
                 reference=data.get("customer_contract_number", "").strip(), terms=data.get("payment_terms", ""),

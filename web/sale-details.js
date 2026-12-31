@@ -1,4 +1,4 @@
-import { itemSummary } from './sale-editor.js';
+import { depositAmount, itemSummary } from './sale-editor.js';
 import { button, escape, required } from './ui.js';
 
 export const states = { draft: '草稿', pending: '待审批', approved: '已批准', rejected: '已驳回', void: '已作废' };
@@ -7,17 +7,20 @@ export const titles = { edit: '编辑', transfer: '更改负责人', delete: '�
   void: '错客作废', estimate: '新增试算', detail: '订单详情' };
 const labels = { submit: '申请', approve: '批准', reject: '驳回', withdraw: '撤回' };
 const when = time => new Date(time).toLocaleString('zh-CN', { hour12: false });
-const pair = (name, value) => `<div><dt>${name}</dt><dd>${escape(value || '—')}</dd></div>`;
-const deposit = (basis, value) => basis ? value + (basis === 'percent' ? '%' : '') : '未约定';
+export const pair = (name, value) => `<div><dt>${name}</dt><dd>${escape(value || '—')}</dd></div>`;
+function deposit(amount, basis, value) {
+  if (!basis) return '未约定';
+  return basis === 'percent' ? depositAmount(amount, basis, value) + '（' + value + '%）' : value;
+}
 
 export function operation(row, action, style = 'secondary') {
   return row.operations[action] === '' ? button(titles[action], action + '-sale', style, row.id) : '';
 }
 
-function originals(files, event) {
+export function originals(files, event, action = 'original') {
   if (!files) return '';
   return `<div class="sale-files"><strong>${event ? '本轮原件' : '合同附件'}</strong>
-    ${files.map(file => `<button type="button" class="button quiet" data-action="original" data-id="${file.id}"
+    ${files.map(file => `<button type="button" class="button quiet" data-action="${action}" data-id="${file.id}"
       data-event="${event || ''}">下载 · ${escape(file.name)}</button>`).join('') || ' 无'}</div>`;
 }
 
@@ -38,24 +41,27 @@ function contract(row) {
     ${row.item_total_reason ? `<p>差异说明 · ${escape(row.item_total_reason)}</p>` : ''}`;
 }
 
-function approvals(row) {
+export function approvals(row, snapshot = contract, download = 'original') {
   if (!row.events?.length) return '';
   return `<section class="sale-history full-width"><h3>审批记录</h3>${row.events.map(e =>
     `<article><strong>第 ${e.round_no} 轮 · ${labels[e.action]} · ${escape(e.actor)}</strong>
     <p class="muted">${when(e.occurred_at)} · 单据版本 ${e.revision}</p>
     ${e.opinion ? `<p>${escape(e.opinion)}</p>` : ''}
+    ${e.exception_reason ? `<p class="impact"><strong>提前采购</strong>
+      ${e.sale_status ? ' · ' + escape(e.sale_number) + ' · 确认时销售状态 ' + states[e.sale_status] : ''} · ${escape(e.exception_reason)}</p>` : ''}
     ${e.action === 'submit' ? `<p>申请金额 ${escape(e.contract.currency)} ${escape(e.contract.amount)}</p>
-      ${originals(e.files, e.id)}<details><summary>当时的合同</summary>${contract(e.contract)}</details>` : ''}</article>`
+      ${originals(e.files, e.id, download)}<details><summary>当时的合同</summary>${snapshot(e.contract, e)}</details>` : ''}</article>`
   ).join('')}</section>`;
 }
 
-function corrections(row) {
+export function corrections(row) {
   if (!row.corrections?.length) return '';
   return `<section class="sale-history full-width"><h3>更正与作废记录</h3>${row.corrections.map(c => {
-    const change = c.action === 'sale.void' ? '错客作废 · ' + c.old_number : c.action === 'document.renumber' ?
-      '订单号 ' + c.old_number + ' → ' + c.new_number :
+    const change = c.action === 'purchase.void' ? '误录作废 · ' + c.old_number :
+      c.action === 'sale.void' ? '错客作废 · ' + c.old_number : c.action === 'document.renumber' ?
+      (row.supplier_id ? '采购合同号 ' : '订单号 ') + c.old_number + ' → ' + c.new_number :
       '合同金额 ' + row.currency + ' ' + c.old_amount + ' → ' + c.new_amount +
-      '，定金 ' + deposit(c.old_basis, c.old_value) + ' → ' + deposit(c.new_basis, c.new_value);
+      '，定金 ' + deposit(c.old_amount, c.old_basis, c.old_value) + ' → ' + deposit(c.new_amount, c.new_basis, c.new_value);
     return `<article><strong>${escape(change)}</strong><p>${escape(c.reason)}</p>
       <p class="muted">${escape(c.actor)} · ${when(c.occurred_at)} · 原版本 ${escape(c.revision)}</p></article>`;
   }).join('')}</section>`;
@@ -78,7 +84,7 @@ export function impact(row) {
     更正保留原审批、原件及历史试算，不改变实际收付、应收和已有结算。</p>`;
 }
 
-export function detail(row, action) {
+export function detail(row, action, purchases = '') {
   const current = `<section class="full-width sale-history">
     <div class="sale-section"><h3>${states[row.status]} · 单据版本 ${row.revision}</h3></div>
     ${contract(row)}${originals(row.files)}</section>`;
@@ -93,5 +99,5 @@ export function detail(row, action) {
     ${impact(row)}<p>名称有误请到客户管理更正。选错客户不能直接改写，仅限误录且无有效下游时作废后重建。</p>
     <div class="row-actions">${operation(row, 'renumber')}${operation(row, 'correct')}
       ${row.dependencies.length ? '' : operation(row, 'void', 'danger')}</div></section>` : '';
-  return current + estimates(row) + approvals(row) + changes + corrections(row);
+  return current + purchases + estimates(row) + approvals(row) + changes + corrections(row);
 }

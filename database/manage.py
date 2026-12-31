@@ -19,6 +19,7 @@ VERSIONS = [
     ("0004", "c8803b939eb1762fcb217fc62320332feb7dbe1c9311228b090b16c37231998e", ("parties.sql",)),
     ("0005", "e711bb336627983d4bfe3ec093febe85553f9697927787f05180906af91c526b", ("attachments.sql",)),
     ("0006", "9bb85649ced3ef5757503e64f8709ef6b6ceb9574b433227d8016498a7eba38a", ("sales.sql",)),
+    ("0007", "b393f3c7b21610c664524c49522261f415296bdd8e0908558bd14ff4b7d71e13", ("purchases.sql",)),
 ]
 LOCK = 670016
 
@@ -136,7 +137,9 @@ def apply(db, scripts, migrate):
                              ('tf.attachment_link','link_ready'), ('tf.sales_order','sale_access'),
                              ('tf.party','party_access'), ('tf.party_account','account_guard'),
                              ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
-                             ('tf.payment_match','cash_match'),
+                             ('tf.payment_match','cash_match'), ('tf.attachment_link','preserve_approval_file'),
+                             ('tf.approval_event','approval_transition'), ('tf.purchase_contract','live_purchase'),
+                             ('tf.purchase_contract','guard_purchase_basis'), ('tf.purchase_contract','purchase_revision'),
                              ('tf.audit_event','audit_immutable'), ('tf.approval_event','approval_immutable'),
                              ('tf.settlement','settlement_save'), ('tf.settlement_source','source_frozen'),
                              ('tf.settlement_adjustment','adjustment_frozen')) AS required(tbl,guard)

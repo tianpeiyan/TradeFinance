@@ -2,10 +2,12 @@ import { showFieldError } from '../src/form-validation.mjs';
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { attachments } from './attachments.js';
+import { linkedPurchases, purchaseList } from './purchase-details.js';
+import { purchases } from './purchases.js';
 import { detail, impact, operation, states, titles } from './sale-details.js';
 import { amount, bindDeposit, bindEstimate, correction, editor, estimateForm, formPayload,
   note, quickCustomer, reason } from './sale-editor.js';
-import { button, escape, ownerField, panel, required, table } from './ui.js';
+import { button, escape, newPurchase, ownerField, panel, required, reviewPurchases, reviewSales, table } from './ui.js';
 
 function actions(row, inbox) {
   const buttons = [button('详情', 'detail-sale', 'secondary', row.id)];
@@ -34,9 +36,13 @@ function saleList(result, inbox) {
 export function trade(options) {
   const { me, api, app, dialog, showPage, modal, refresh, page } = options;
   const inbox = page === 'workbench';
-  const canRead = me.access.includes('sale.read');
-  const canCreate = !inbox && me.access.includes('sale.create') && me.access.includes('customer.read');
+  const buying = page === 'purchases';
+  const salesVisible = inbox ? reviewSales(me.access) : !buying && me.access.includes('sale.read');
+  const purchasesVisible = inbox ? reviewPurchases(me.access) : buying && me.access.includes('purchase.read');
+  const canCreate = !inbox && (buying ? newPurchase(me.access) :
+    me.access.includes('sale.create') && me.access.includes('customer.read'));
   const headers = { 'X-TradeFinance-Access': me.accessVersion };
+  const purchase = purchases({ ...options, headers, context, download });
   let filters, listedFilters, searchVersion = 0;
   let listedOwners = new Map();
   let active;
@@ -52,34 +58,42 @@ export function trade(options) {
       listedFilters = undefined;
       container.innerHTML = '<div class="empty" role="status">正在查询…</div>';
     }
-    let result;
+    let sales, contracts;
     try {
-      result = await api(page + '/search', values);
+      [sales, contracts] = await Promise.all([
+        salesVisible && (purchasesVisible ? purchase.read : api)(page + '/search', values),
+        purchasesVisible && purchase.read(inbox ? 'workbench/purchases' : 'purchases/search', values),
+      ]);
     } catch (error) {
       if (version !== searchVersion && ![401, 403].includes(error.status)) return;
       listedFilters = undefined;
       container.innerHTML = '<div class="empty">查询失败，请重新查询。</div>';
       throw error;
     }
-    if (result.accessVersion !== me.accessVersion) return refresh('权限已变更', context());
+    if (sales && sales.accessVersion !== me.accessVersion) return refresh('权限已变更', context());
     if (version !== searchVersion) return;
     listedFilters = values;
-    listedOwners = new Map(result.rows.map(row => [row.id, row.owner_id]));
-    container.innerHTML = saleList(result, inbox);
+    if (sales) listedOwners = new Map(sales.rows.map(row => [row.id, row.owner_id]));
+    container.innerHTML = (sales ? (inbox ? '<h3 class="inbox-title">销售订单</h3>' : '') + saleList(sales, inbox) : '') +
+      (contracts ? purchaseList(contracts, inbox) : '');
     markScrollableTables(container);
-    return result.rows;
+    return true;
   }
 
   async function show(state) {
-    const condition = inbox ? '' : `<label>状态<select name="status"><option value="">全部状态</option>
+    const title = inbox ? '工作台' : buying ? '采购管理' : '销售订单';
+    const caption = inbox ? '待我审批' : buying ? '采购合同' : '订单列表';
+    const hint = inbox ? '单号 / 客户 / 供应商' : buying ? '采购合同号 / 销售订单号 / 供应商' : '订单号 / 客户合同号 / 客户 / 说明';
+    const condition = inbox ? '' : `<label>${buying ? '审批状态' : '状态'}<select name="status"><option value="">全部状态</option>
       ${Object.entries(states).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>`;
     const body = `<form class="filters" data-form="search" autocomplete="off">
-      <label>搜索<input type="search" name="query" maxlength="128"
-        placeholder="订单号 / 客户合同号 / 客户 / 说明"></label>${condition}
+      <label>搜索<input type="search" name="query" maxlength="${buying || inbox ? 160 : 128}" placeholder="${hint}"></label>${condition}
       <button class="button secondary" type="submit">查询</button>
       ${button('清除筛选', 'reset-search', 'quiet')}</form><div data-list></div>`;
-    showPage(inbox ? '工作台' : '销售订单', panel(inbox ? '待我审批 · 销售订单' : '订单列表', canRead ? body :
-      '<div class="empty muted">当前没有查看权限。</div>'), canCreate ? button('新增销售草稿', 'add', 'primary') : '');
+    const canRead = salesVisible || purchasesVisible;
+    const create = buying ? button('新增采购', 'add-purchase', 'primary') : button('新增销售草稿', 'add', 'primary');
+    showPage(title, panel(caption, canRead ? body : '<div class="empty muted">当前没有查看权限。</div>'),
+      canCreate ? create : '');
     if (!canRead) return;
     filters = app.querySelector('.filters');
     for (const [key, value] of Object.entries(state.filters || {})) filters.elements.namedItem(key).value = value;
@@ -88,20 +102,20 @@ export function trade(options) {
     const opener = restoreContext(state.focus);
     if (state.resume && opener instanceof HTMLButtonElement) await act(opener);
     if (opener === app.querySelector('main')) {
-      const fallback = [...app.querySelectorAll('[data-action="detail-sale"]')].find(b => b.dataset.id === state.focus.button?.id);
+      const fallback = [...app.querySelectorAll('[data-action="detail-sale"],[data-action="detail-purchase"]')].find(b => b.dataset.id === state.focus.button?.id);
       (fallback || filters.elements.query).focus();
     }
   }
 
-  async function download(control) {
-    const row = active;
+  async function download(control, row = active, kind = 'sale') {
     const { id, event } = control.dataset;
     const files = event ? row.events.find(e => e.id === event)?.files : row.files;
     const file = files?.find(f => f.id === id);
     if (!file) return;
-    const path = `attachments/sale/${row.id}/contract/` + (event ? 'round/' + event : 'current');
+    const path = `attachments/${kind}/${row.id}/contract/` + (event ? 'round/' + event : 'current');
     const result = await api(path + '/' + id, null, { headers, download: true });
-    const current = await api('sales/' + row.id, null, { headers });
+    const current = kind === 'sale' ? await api('sales/' + row.id, null, { headers }) :
+      await purchase.read('purchases/' + row.id);
     if (!control.isConnected) return;
     if (current.revision !== row.revision || current.accessVersion !== me.accessVersion) return refresh('订单或权限已变更');
     const link = document.createElement('a');
@@ -118,18 +132,24 @@ export function trade(options) {
       filters.elements.query.focus();
       return search(Object.fromEntries(new FormData(filters)));
     }
+    if (action.endsWith('-purchase')) {
+      if (!dialog.contains(control)) searchVersion++;
+      return purchase.act(control, active);
+    }
     if (action === 'add') return editor(options, control);
     if (action === 'quick-customer') return quickCustomer(control, api, me);
     if (action === 'original') return download(control);
-    const key = action.split('-')[0];
+    const fromPurchase = action === 'related-sale';
+    const key = fromPurchase ? 'detail' : action.split('-')[0];
     const nested = dialog.contains(control);
     // A same-filter refresh must not detach the opener while we recheck this order.
     if (!nested) searchVersion++;
-    const row = await api('sales/' + id);
+    const row = fromPurchase ? await purchase.read('sales/' + id) : await api('sales/' + id);
     if (!control.isConnected || dialog.open !== nested) return;
     const blocked = key === 'contract' ? !row.contract_files : key !== 'detail' && row.operations[key] !== '';
-    if (blocked || row.accessVersion !== me.accessVersion || listedOwners.get(id) !== row.owner_id ||
-        nested && active.revision !== row.revision) {
+    const stale = nested ? !fromPurchase && (active?.id !== id || active.revision !== row.revision) :
+      listedOwners.get(id) !== row.owner_id;
+    if (blocked || row.accessVersion !== me.accessVersion || stale) {
       return refresh(row.operations[key] || '权限或订单已变更', {
         ...context(control), resume: !blocked && !nested,
       });
@@ -149,7 +169,13 @@ export function trade(options) {
       });
     }
     if (key === 'edit' && row.amount && row.customer_id) return editor(options, control, row);
-    if (key === 'detail') return modal(titles.detail, detail(row, key));
+    if (key === 'detail') {
+      const linked = me.access.includes('purchase.read') ? await purchase.read('sales/' + id + '/purchases') : null;
+      if (control.isConnected && dialog.open === nested) {
+        modal(titles.detail, detail(row, key, linkedPurchases(row, linked, me.access)));
+      }
+      return;
+    }
     let content;
     if (['approve', 'withdraw', 'submit'].includes(key)) content = detail(row, key);
     if (key === 'edit') content = subject + (row.amount ? amount : '') + note;
@@ -185,6 +211,7 @@ export function trade(options) {
   async function save(form, data, trigger) {
     const { form: action, id, revision, key, previous } = form.dataset;
     if (action === 'search') return search(data);
+    if (action.endsWith('-purchase')) return purchase.save(form, data, trigger);
     if (data.clientName?.trim() || data.clientCode?.trim()) {
       return showFieldError(form.elements.clientName, '请先保存新客户，或清空新增客户资料后再保存订单。');
     }
@@ -210,5 +237,5 @@ export function trade(options) {
     await refresh(messages[op] || '销售草稿已保存', state);
   }
 
-  return { show, act, save };
+  return { show, act, save, stop: purchase.stop };
 }

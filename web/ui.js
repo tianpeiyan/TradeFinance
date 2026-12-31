@@ -37,6 +37,11 @@ export function table(title, columns, rows) {
     </tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
+export const reviewSales = access => ['sale.read', 'sale.amount', 'customer.read', 'sale.approve'].every(k => access.includes(k));
+export const reviewPurchases = access => ['purchase.read', 'purchase.amount', 'party.read',
+  'purchase.download', 'purchase.approve'].every(k => access.includes(k));
+export const newPurchase = access => access.includes('purchase.create') && access.includes('party.read');
+
 export function workspace({ title, manager, access, name, role, primary = '', content }) {
   const trade = [];
   if (['customer.read', 'customer.create', 'party.read', 'party.create', 'category.manage'].some(key => access.includes(key))) {
@@ -52,9 +57,11 @@ export function workspace({ title, manager, access, name, role, primary = '', co
   return `<a class="skip-link" href="#main-content">跳到主要内容</a>
     <aside class="sidebar">${brand}
       <nav aria-label="模块导航">
-        ${['sale.read', 'sale.amount', 'customer.read', 'sale.approve'].every(k => access.includes(k))
+        ${reviewSales(access) || reviewPurchases(access)
           ? group('待办', [['工作台', 'workbench', 'M3 4h18v16H3zM3 9h18M8 9v11M12 14l2 2 4-4']], title) : ''}
         ${group('销售管理', trade, title)}
+        ${access.includes('purchase.read') || newPurchase(access)
+          ? group('业务单据', [['采购管理', 'purchases', 'M3 5h3l2 10h10l3-7H7M9 19h1m7 0h1']], title) : ''}
         ${manager ? group('系统管理', [['人员管理', 'directory', users], ['权限管理', 'permissions', shield]], title) : ''}
         ${group('个人中心', [[title === '设置登录密码' ? title : '我的账号', 'personal', profile]], title)}
       </nav>

@@ -4,7 +4,7 @@ from urllib.parse import unquote
 
 from flask import abort, jsonify, request, send_file
 
-from . import accounts, parties, storage, trade
+from . import accounts, parties, purchase_flow, purchases, storage, trade
 from .operations import create_once, record
 from .permissions import identifier
 
@@ -18,6 +18,12 @@ def authorize(db, person, kind, target, purpose, account=None, *, writing=False,
         if not row["contract_files"] or approval and not row["approval_history"]:
             abort(403)
         action = "contract.manage"
+        active = row["status"] in ("draft", "rejected")
+    elif kind == "purchase" and purpose == "contract" and account is None:
+        row = purchases.find(db, person, target, lock=writing)
+        if not row["contract_files"] or approval and not row["approval_history"]:
+            abort(403)
+        action = "purchase.manage"
         active = row["status"] in ("draft", "rejected")
     elif kind == "party" and purpose in ("party_license", "bank_record", "mandate"):
         row = parties.find(db, person, target, lock=writing)
@@ -40,7 +46,7 @@ def authorize(db, person, kind, target, purpose, account=None, *, writing=False,
     else:
         abort(404)
     allowed = db.execute("SELECT permits(%s,%s,%s,%s) AS allowed",
-                         (person["id"], action, row["owner_id"], target)).fetchone()["allowed"]
+                         (person["id"], action, row.get("owner_id"), target)).fetchone()["allowed"]
     if writing:
         if not allowed:
             abort(403)
@@ -51,19 +57,32 @@ def authorize(db, person, kind, target, purpose, account=None, *, writing=False,
     if kind == "sale" and ("X-Sale-Context" in request.headers or writing and "X-TradeFinance-Access" in request.headers):
         if "X-Sale-Context" not in request.headers or decoded("X-Sale-Context") != f"{row['customer_id']}:{row['number']}":
             abort(409, "客户或订单号已变更，请关闭并重新打开合同附件核对")
+    if kind == "purchase" and (writing or "X-Purchase-Context" in request.headers):
+        if ("X-Purchase-Context" not in request.headers or
+                decoded("X-Purchase-Context") != f"{row['supplier_id']}:{row['number']}"):
+            abort(409, "供应商或采购合同号已变更，请关闭并重新打开合同附件核对")
     return active and allowed
 
 
 # Every read and retirement matches the complete relation, never just the UUID of a file.
 MATCH = """
-    l.party_id IS NOT DISTINCT FROM %(party)s::uuid AND l.document_id IS NOT DISTINCT FROM %(sale)s::uuid
+    l.party_id IS NOT DISTINCT FROM %(party)s::uuid AND l.document_id IS NOT DISTINCT FROM %(document)s::uuid
     AND l.account_id IS NOT DISTINCT FROM %(account)s::uuid AND l.purpose=%(purpose)s
 """
+
+
+def readable(kind):
+    return MATCH + (purchase_flow.FILE_HISTORY if kind == "purchase" else "")
 
 
 def scope(kind, target, purpose, account=None):
     return {"party": None, "sale": None, kind: str(target), "purpose": purpose,
             "account": str(account) if account else None}
+
+
+def link_params(where, **extra):
+    # Keep the original command/audit keys for pre-existing sale and party requests.
+    return dict(where, document=where.get("purchase") or where["sale"], **extra)
 
 
 def explanation(value):
@@ -76,14 +95,21 @@ def retire(db, actor, where, link, reason):
     if not db.execute("""
         UPDATE attachment_link l SET removed_at=clock_timestamp(),removed_by=%(actor)s,removal_reason=%(reason)s
         WHERE """ + MATCH + """ AND l.id=%(link)s AND l.removed_at IS NULL RETURNING l.id
-    """, dict(where, actor=actor, link=link, reason=reason)).fetchone():
+    """, link_params(where, actor=actor, link=link, reason=reason)).fetchone():
         abort(409, "原关联已变更，本次操作未生效，请核对最新版本")
 
 
 def advance(db, where):
     if where["sale"]:
         db.execute("UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id=%s", (where["sale"],))
-        db.execute("UPDATE document SET revision=revision+1 WHERE id=%s", (where["sale"],))
+    elif where.get("purchase"):
+        db.execute("""
+            UPDATE sales_order s SET finance_revision=s.finance_revision+1
+            FROM purchase_contract p WHERE p.id=%s AND s.id=p.sale_id
+        """, (where["purchase"],))
+    else:
+        return
+    db.execute("UPDATE document SET revision=revision+1 WHERE id=%s", (where.get("purchase") or where["sale"],))
 
 
 def decoded(header):
@@ -104,8 +130,8 @@ def register(app, signed_in, fields):
                    u.display_name AS actor,l.created_at,l.removed_at,r.display_name AS removed_by,l.removal_reason AS reason
             FROM attachment_link l JOIN attachment f ON f.id=l.attachment_id
             JOIN app_user u ON u.id=l.created_by LEFT JOIN app_user r ON r.id=l.removed_by
-            WHERE """ + MATCH + """ AND f.state='ready' ORDER BY l.created_at,l.id
-        """, scope(**params)).fetchall()
+            WHERE """ + readable(params["kind"]) + """ AND f.state='ready' ORDER BY l.created_at,l.id
+        """, link_params(scope(**params), actor=person["id"])).fetchall()
         return jsonify(limit=app.config["FILE_LIMIT"], manage=manage, rows=rows)
 
     @app.get(BASE + "/round/<uuid:event>/<uuid:link>")
@@ -116,7 +142,10 @@ def register(app, signed_in, fields):
         authorize(db, person, **params, approval=event is not None)
         where = scope(**params)
         if event:
-            if params["kind"] != "sale" or not db.execute("""
+            if params["kind"] == "purchase":
+                if not purchase_flow.events(db, person, params["target"], event):
+                    abort(403)
+            elif params["kind"] != "sale" or not db.execute("""
                 SELECT e.id FROM approval_event e JOIN party p ON p.id::text=e.basis->'contract'->>'customer_id'
                 WHERE e.document_id=%s AND e.id=%s AND e.action='submit' AND permits(%s,'customer.read',p.owner_id,p.id)
             """, (params["target"], event, person["id"])).fetchone():
@@ -125,10 +154,10 @@ def register(app, signed_in, fields):
         row = db.execute("""
             SELECT f.storage_key,f.byte_size,f.sha256_hex,f.original_name FROM attachment_link l
             JOIN attachment f ON f.id=l.attachment_id
-            WHERE """ + MATCH + """ AND l.id=%(id)s AND f.state='ready'
+            WHERE """ + readable(params["kind"]) + """ AND l.id=%(id)s AND f.state='ready'
             AND l.approval_id IS NOT DISTINCT FROM %(approval)s::uuid
             AND (l.removed_at IS NOT NULL)=%(history)s
-        """, dict(where, id=link, approval=event, history=view == "history")).fetchone()
+        """, link_params(where, id=link, actor=person["id"], approval=event, history=view == "history")).fetchone()
         if not row:
             abort(404)
         stream = storage.original(row)
@@ -172,8 +201,8 @@ def register(app, signed_in, fields):
                 """, dict(file, storage=storage_key, actor=actor)).fetchone()["id"]
                 link = db.execute("""
                     INSERT INTO attachment_link(attachment_id,document_id,party_id,purpose,account_id,created_by)
-                    VALUES(%(item)s,%(sale)s,%(party)s,%(purpose)s,%(account)s,%(actor)s) RETURNING id
-                """, dict(where, item=item, actor=actor)).fetchone()["id"]
+                    VALUES(%(item)s,%(document)s,%(party)s,%(purpose)s,%(account)s,%(actor)s) RETURNING id
+                """, link_params(where, item=item, actor=actor)).fetchone()["id"]
                 advance(db, where)
                 record(db, person, "attachment.replace" if replace else "attachment.add", link,
                        {"link": replace} if replace else None, where)
