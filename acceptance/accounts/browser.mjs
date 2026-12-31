@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.TF_ORIGIN;
@@ -50,6 +50,10 @@ async function activate(page, login, password, landing = '我的账号') {
   await expect(page.getByRole('heading', { name: landing })).toBeVisible();
   return fresh;
 }
+
+// TAP emits the result and duration only after a test ends. Leave a start marker
+// in the captured stream so the parent can identify unfinished work on timeout.
+beforeEach(t => console.log('TF_BROWSER_START', Date.now(), t.name));
 
 function scenario(name, check) {
   test(name, async t => {

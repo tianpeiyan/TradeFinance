@@ -39,6 +39,22 @@ class Repository(unittest.TestCase):
 
 
 class Runner(Repository):
+    def test_browser_progress(self):
+        first, failed, pending = runner.tf.PARTIES[:3]
+        tap = (f"TF_BROWSER_START 1700000000000 {first}\nok 1 - {first}\n  ---\n  duration_ms: 1.125\n"
+               f"TF_BROWSER_START 1700000000010 {failed}\nnot ok 2 - {failed}\n  ---\n  duration_ms: 22\n"
+               "  error: PRIVATE\nTF_BROWSER_START 1700000000020 PRIVATE\n"
+               f"TF_BROWSER_START 1700000000030 {pending}\n")
+        message = runner.tf.browser_progress(tap, timed_out=True)
+        self.assertIn(f"ok · {first} · 1.125 ms", message)
+        self.assertIn("已结束 2 项", message)
+        self.assertIn(f"未完成 · {pending}", message)
+        self.assertNotIn(f"未完成 · {failed}", message)
+        for name in (failed, pending):
+            self.assertIn(f"--case '^{name}$'", message)
+        self.assertNotIn("PRIVATE", message)
+        self.assertIn("无可核对", runner.tf.browser_progress("", timed_out=True))
+
     def test_plan(self):
         self.assertEqual(runner.plan(self.base, []), {})
         SERVICE.write_text(PY)
@@ -92,6 +108,30 @@ class Runner(Repository):
             with self.subTest(callback=callback), self.assertRaisesRegex(AssertionError, "generator functions"):
                 BROWSER.write_text(JS + "test('second', " + callback + "() { expect(1).toBe(2); yield 3; });")
                 runner.browser(BROWSER, "synthetic")
+
+    def test_playwright_diagnostics(self):
+        BROWSER.write_text(JS + """test('private-title', () => {
+  console.log('private-output');
+  expect(process.env.TF_TEST_PASSWORD).toBe('private-value');
+});
+test('third', () => {});
+""")
+        with self.assertRaises(AssertionError) as caught:
+            runner.browser(BROWSER, "private-password")
+        diagnostic = str(caught.exception)
+        self.assertIn("2/3 passed", diagnostic)
+        self.assertIn(f"{BROWSER} · case #2 · assertion · error line 5", diagnostic)
+        self.assertNotIn("private-", diagnostic)
+
+        # A helper in a different file is not an assertion at the same line in this file.
+        result = {"status": "timedOut", "error": {"location": {"file": "private-helper", "line": 1}}}
+        spec = {"file": BROWSER.name, "line": 3, "tests": [{"results": [result]}]}
+        suites = [{"specs": [], "suites": [{"specs": [spec]}]}]
+        self.assertEqual(runner.browser_failures(BROWSER, suites),
+                         f"{BROWSER} · case #1 · timeout · definition line 3")
+        spec["line"] = "private-input"
+        self.assertEqual(runner.browser_failures(BROWSER, suites),
+                         f"{BROWSER} · case #1 · timeout · line unknown")
 
     def test_playwright(self):
         BROWSER.write_text(JS + "test.describe('nested', () => test('second', () => {}));")
