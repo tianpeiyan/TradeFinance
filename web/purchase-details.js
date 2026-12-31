@@ -67,6 +67,7 @@ function contract(row, event) {
       pair('折合人民币', row.contract_cny + ' 元（汇率 ' + row.rate + '）') + pair('约定定金', deposit) : ''}
     ${pair('交货日期', row.delivery_date)}${pair('采购内容', row.description)}
     ${row.paid_amount != null ? pair('已付货款', money(row, row.paid_amount)) + pair('合同未付', money(row, row.unpaid_amount)) : ''}
+    ${row.unpaid_cny != null ? pair('合同未付折合人民币', row.unpaid_cny + ' 元') : ''}
     </dl>
     ${row.current_supplier_name && row.current_supplier_name !== row.supplier_name ?
       `<p>当前档案名称 · ${escape(row.current_supplier_name)}${['draft', 'rejected'].includes(row.status) ? '（新申请采用此名称）' : ''}</p>` : ''}
@@ -94,7 +95,7 @@ function decision(row) {
       <input name="exception_reason" disabled maxlength="128"></label>` : ''}`;
 }
 
-export function purchaseDetail(row, action) {
+export function purchaseDetail(row, action, payments = '') {
   const viewing = action === 'detail';
   const current = `<section class="full-width sale-history">
     <div class="sale-section"><h3>${states[row.status]} · 单据版本 ${row.revision}</h3>
@@ -113,7 +114,7 @@ export function purchaseDetail(row, action) {
     <p>已批采购不能直接更换供应商、币种或改挂其他销售。确属误录且无有效下游时，作废后另建新单。</p>
     <div class="row-actions">${operation(row, 'renumber')}${operation(row, 'correct')}
       ${row.dependencies.length ? '' : operation(row, 'void', 'danger')}</div></section>` : '';
-  return current + history + fixes + corrections(row);
+  return current + payments + history + fixes + corrections(row);
 }
 
 export function bindingImpact(preview) {

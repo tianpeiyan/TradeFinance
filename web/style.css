@@ -285,3 +285,39 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
   .vendor-search { grid-template-columns: minmax(0, 1fr) auto; }
   .vendor-search label:last-of-type:has(+ [hidden]) { grid-column: 1 / -1; }
 }
+
+/* 申请、来源份额和逐笔风险 */
+dialog:has([data-form$="-payment"], .payment-risk) { width: min(740px, calc(100vw - 24px)); }
+.payment-line, .payment-search {
+  display: grid; gap: 8px 12px; min-width: 0; align-items: end;
+}
+.payment-line { grid-template-columns: 120px minmax(0, 1fr) 140px auto; }
+.payment-line + .payment-line { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+.payment-line label:has([name=line_amount]) { grid-column: 3; }
+.payment-line [data-basis], .payment-party [data-selected], .payment-party [data-account-summary] { overflow-wrap: anywhere; }
+.payment-line [data-basis], .payment-party .muted, [data-conversion] { font-size: 13px; }
+.payment-line summary { width: fit-content; font-size: 13px; }
+.payment-search { grid-template-columns: minmax(0, 1fr) auto; }
+.payment-search label:last-of-type { grid-column: 1 / -1; }
+.payment-search .row-actions { margin: 0; }
+.payment-search .row-actions .button { min-height: 32px; padding-block: 4px; }
+.payment-party [data-results] { margin: 0; }
+.payment-party [data-selected] { padding: 9px 11px; }
+.payment-party [data-bank] { margin-top: 10px; }
+.payment-party [data-account-summary] { margin-block: 0; }
+.payment-risk { background: #f5f8fc; border-radius: 7px; border: none; margin-top: 8px; padding: 10px 14px; }
+.payment-risk.warning { background: #fff6e7; }
+.payment-risk.warning b { color: #8d4612; }
+.payment-risk .details { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 8px; }
+.payment-risk dd, .payment-totals b, [data-total], [data-revealed] { font-variant-numeric: tabular-nums; }
+.payment-totals:empty { display: none; }
+.payment-totals b, [data-total], [data-revealed] { white-space: normal; overflow-wrap: anywhere; }
+[data-total] { color: var(--blue-dark); font-size: 16px; }
+[data-revealed] { display: block; }
+[data-review-files] h3 { font-size: 15px; margin: 0 0 8px; }
+@media (max-width: 680px) {
+  .payment-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .payment-line label:has([name=line_amount]) { grid-column: 1; }
+  .payment-line label:has([name=nature]), .payment-line [data-source] { grid-column: 1 / -1; }
+  .payment-risk .details { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

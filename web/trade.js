@@ -2,6 +2,8 @@ import { showFieldError } from '../src/form-validation.mjs';
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { attachments } from './attachments.js';
+import { paymentList, paymentStates } from './payment-details.js';
+import { payments } from './payments.js';
 import { linkedPurchases, purchaseList } from './purchase-details.js';
 import { purchases } from './purchases.js';
 import { detail, impact, operation, states, titles } from './sale-details.js';
@@ -37,12 +39,16 @@ export function trade(options) {
   const { me, api, app, dialog, showPage, modal, refresh, page } = options;
   const inbox = page === 'workbench';
   const buying = page === 'purchases';
-  const salesVisible = inbox ? reviewSales(me.access) : !buying && me.access.includes('sale.read');
+  const paying = page === 'payments';
+  const salesVisible = inbox ? reviewSales(me.access) : page === 'sales' && me.access.includes('sale.read');
+  const paymentsVisible = (inbox || paying) && me.access.includes('payment.read');
+  const canReviewPayments = ['payment.approve', 'payment.amount'].every(key => me.access.includes(key));
   const purchasesVisible = inbox ? reviewPurchases(me.access) : buying && me.access.includes('purchase.read');
-  const canCreate = !inbox && (buying ? newPurchase(me.access) :
+  const canCreate = !inbox && (paying ? me.access.includes('payment.create') : buying ? newPurchase(me.access) :
     me.access.includes('sale.create') && me.access.includes('customer.read'));
   const headers = { 'X-TradeFinance-Access': me.accessVersion };
   const purchase = purchases({ ...options, headers, context, download });
+  const payment = payments({ ...options, headers, context, read: purchase.read });
   let filters, listedFilters, searchVersion = 0;
   let listedOwners = new Map();
   let active;
@@ -58,11 +64,15 @@ export function trade(options) {
       listedFilters = undefined;
       container.innerHTML = '<div class="empty" role="status">正在查询…</div>';
     }
-    let sales, contracts;
+    let sales, contracts, requests, due;
+    const read = purchase.read;
     try {
-      [sales, contracts] = await Promise.all([
-        salesVisible && (purchasesVisible ? purchase.read : api)(page + '/search', values),
-        purchasesVisible && purchase.read(inbox ? 'workbench/purchases' : 'purchases/search', values),
+      [sales, contracts, requests, due] = await Promise.all([
+        salesVisible && (purchasesVisible || paymentsVisible ? read : api)(page + '/search', values),
+        purchasesVisible && read(inbox ? 'workbench/purchases' : 'purchases/search', values),
+        paymentsVisible && (inbox ? canReviewPayments && read('workbench/payments', { ...values, status: 'pending' }) :
+          read('payments/search', values)),
+        inbox && paymentsVisible && read('workbench/payments', { ...values, status: 'due' }),
       ]);
     } catch (error) {
       if (version !== searchVersion && ![401, 403].includes(error.status)) return;
@@ -75,23 +85,26 @@ export function trade(options) {
     listedFilters = values;
     if (sales) listedOwners = new Map(sales.rows.map(row => [row.id, row.owner_id]));
     container.innerHTML = (sales ? (inbox ? '<h3 class="inbox-title">销售订单</h3>' : '') + saleList(sales, inbox) : '') +
-      (contracts ? purchaseList(contracts, inbox) : '');
+      (contracts ? purchaseList(contracts, inbox) : '') +
+      (requests ? paymentList(requests, inbox ? 'pending' : '') : '') +
+      (due ? paymentList(due, 'due') : '');
     markScrollableTables(container);
     return true;
   }
 
   async function show(state) {
-    const title = inbox ? '工作台' : buying ? '采购管理' : '销售订单';
-    const caption = inbox ? '待我审批' : buying ? '采购合同' : '订单列表';
-    const hint = inbox ? '单号 / 客户 / 供应商' : buying ? '采购合同号 / 销售订单号 / 供应商' : '订单号 / 客户合同号 / 客户 / 说明';
+    const title = paying ? '付款管理' : inbox ? '工作台' : buying ? '采购管理' : '销售订单';
+    const caption = paying ? '付款申请' : inbox ? (paymentsVisible ? '待我审批与已批待付' : '待我审批') : buying ? '采购合同' : '订单列表';
+    const hint = paying ? '申请号 / 收款方 / 采购号 / 销售号' :
+      inbox ? '单号 / 客户 / 供应商 / 收款方' : buying ? '采购合同号 / 销售订单号 / 供应商' : '订单号 / 客户合同号 / 客户 / 说明';
     const condition = inbox ? '' : `<label>${buying ? '审批状态' : '状态'}<select name="status"><option value="">全部状态</option>
-      ${Object.entries(states).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>`;
+      ${Object.entries(paying ? paymentStates : states).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>`;
     const body = `<form class="filters" data-form="search" autocomplete="off">
-      <label>搜索<input type="search" name="query" maxlength="${buying || inbox ? 160 : 128}" placeholder="${hint}"></label>${condition}
+      <label>搜索<input type="search" name="query" maxlength="${buying || inbox || paying ? 160 : 128}" placeholder="${hint}"></label>${condition}
       <button class="button secondary" type="submit">查询</button>
       ${button('清除筛选', 'reset-search', 'quiet')}</form><div data-list></div>`;
-    const canRead = salesVisible || purchasesVisible;
-    const create = buying ? button('新增采购', 'add-purchase', 'primary') : button('新增销售草稿', 'add', 'primary');
+    const canRead = salesVisible || purchasesVisible || paymentsVisible;
+    const create = paying ? button('新建付款申请', 'add-payment', 'primary') : buying ? button('新增采购', 'add-purchase', 'primary') : button('新增销售草稿', 'add', 'primary');
     showPage(title, panel(caption, canRead ? body : '<div class="empty muted">当前没有查看权限。</div>'),
       canCreate ? create : '');
     if (!canRead) return;
@@ -100,9 +113,10 @@ export function trade(options) {
     const rows = await search(Object.fromEntries(new FormData(filters)));
     if (!rows || !state.focus) return;
     const opener = restoreContext(state.focus);
+    if (state.openPayment) return payment.openCreated(state.openPayment);
     if (state.resume && opener instanceof HTMLButtonElement) await act(opener);
     if (opener === app.querySelector('main')) {
-      const fallback = [...app.querySelectorAll('[data-action="detail-sale"],[data-action="detail-purchase"]')].find(b => b.dataset.id === state.focus.button?.id);
+      const fallback = [...app.querySelectorAll('[data-action="detail-sale"],[data-action="detail-purchase"],[data-action="detail-payment"]')].find(b => b.dataset.id === state.focus.button?.id);
       (fallback || filters.elements.query).focus();
     }
   }
@@ -132,9 +146,13 @@ export function trade(options) {
       filters.elements.query.focus();
       return search(Object.fromEntries(new FormData(filters)));
     }
+    if (action.endsWith('-payment')) {
+      if (!dialog.contains(control)) searchVersion++;
+      return payment.act(control);
+    }
     if (action.endsWith('-purchase')) {
       if (!dialog.contains(control)) searchVersion++;
-      return purchase.act(control, active);
+      return purchase.act(control, active, payment.related);
     }
     if (action === 'add') return editor(options, control);
     if (action === 'quick-customer') return quickCustomer(control, api, me);
@@ -170,9 +188,12 @@ export function trade(options) {
     }
     if (key === 'edit' && row.amount && row.customer_id) return editor(options, control, row);
     if (key === 'detail') {
-      const linked = me.access.includes('purchase.read') ? await purchase.read('sales/' + id + '/purchases') : null;
+      const [linked, requests] = await Promise.all([
+        me.access.includes('purchase.read') ? purchase.read('sales/' + id + '/purchases') : null,
+        payment.related(row, 'sale'),
+      ]);
       if (control.isConnected && dialog.open === nested) {
-        modal(titles.detail, detail(row, key, linkedPurchases(row, linked, me.access)));
+        modal(titles.detail, detail(row, key, linkedPurchases(row, linked, me.access) + requests));
       }
       return;
     }
@@ -212,6 +233,7 @@ export function trade(options) {
     const { form: action, id, revision, key, previous } = form.dataset;
     if (action === 'search') return search(data);
     if (action.endsWith('-purchase')) return purchase.save(form, data, trigger);
+    if (action.endsWith('-payment')) return payment.save(form, data, trigger);
     if (data.clientName?.trim() || data.clientCode?.trim()) {
       return showFieldError(form.elements.clientName, '请先保存新客户，或清空新增客户资料后再保存订单。');
     }
