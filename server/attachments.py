@@ -3,8 +3,10 @@ from contextlib import ExitStack
 from urllib.parse import unquote
 
 from flask import abort, jsonify, request, send_file
+from psycopg.types.json import Jsonb
 
 from . import accounts, parties, purchase_flow, purchases, storage, trade
+from . import payment_flow, payment_query, payment_risk
 from .operations import create_once, record
 from .permissions import identifier
 
@@ -25,6 +27,24 @@ def authorize(db, person, kind, target, purpose, account=None, *, writing=False,
             abort(403)
         action = "purchase.manage"
         active = row["status"] in ("draft", "rejected")
+    elif kind == "payment" and account is None and purpose in ("application", "review"):
+        row = (payment_risk.lock if writing else payment_query.find)(db, person, target)
+        access = payment_query.visible(row)
+        if not access["application_files"] or approval and not access["approval_history"]:
+            abort(403)
+        if purpose == "review":
+            if not writing or request.endpoint != "upload_file" or not access["review_files"]:
+                abort(403)
+            if "X-Replace-Id" in request.headers:
+                abort(400)
+            active = row["status"] == "pending"
+        else:
+            active = row["status"] in ("draft", "rejected")
+        action = "payment.manage"
+        if writing or "X-Payment-Context" in request.headers:
+            if ("X-Payment-Context" not in request.headers or
+                    decoded("X-Payment-Context") != row["file_context"]):
+                abort(409, "申请或审批轮次已变更，请重新核对")
     elif kind == "party" and purpose in ("party_license", "bank_record", "mandate"):
         row = parties.find(db, person, target, lock=writing)
         active = not row["disabled"]
@@ -72,6 +92,8 @@ MATCH = """
 
 
 def readable(kind):
+    if kind == "payment":
+        return MATCH + " AND (l.purpose='approval' OR payment_scope_visible(%(actor)s,l.request_scope))"
     return MATCH + (purchase_flow.FILE_HISTORY if kind == "purchase" else "")
 
 
@@ -82,7 +104,7 @@ def scope(kind, target, purpose, account=None):
 
 def link_params(where, **extra):
     # Keep the original command/audit keys for pre-existing sale and party requests.
-    return dict(where, document=where.get("purchase") or where["sale"], **extra)
+    return dict(where, document=where.get("payment") or where.get("purchase") or where["sale"], **extra)
 
 
 def explanation(value):
@@ -107,9 +129,14 @@ def advance(db, where):
             UPDATE sales_order s SET finance_revision=s.finance_revision+1
             FROM purchase_contract p WHERE p.id=%s AND s.id=p.sale_id
         """, (where["purchase"],))
+    elif where.get("payment"):
+        db.execute("""
+            UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id IN
+            (SELECT effective_sale_id FROM v_request_line WHERE request_id=%s)
+        """, (where["payment"],))
     else:
         return
-    db.execute("UPDATE document SET revision=revision+1 WHERE id=%s", (where.get("purchase") or where["sale"],))
+    db.execute("UPDATE document SET revision=revision+1 WHERE id=%s", (link_params(where)["document"],))
 
 
 def decoded(header):
@@ -142,7 +169,10 @@ def register(app, signed_in, fields):
         authorize(db, person, **params, approval=event is not None)
         where = scope(**params)
         if event:
-            if params["kind"] == "purchase":
+            if params["kind"] == "payment":
+                if not payment_flow.events(db, person, params["target"], event):
+                    abort(403)
+            elif params["kind"] == "purchase":
                 if not purchase_flow.events(db, person, params["target"], event):
                     abort(403)
             elif params["kind"] != "sale" or not db.execute("""
@@ -177,6 +207,12 @@ def register(app, signed_in, fields):
     def upload_file(db, key, person, **params):
         authorize(db, person, **params, writing=True)
         where = scope(**params)
+        review = params["kind"] == "payment" and params["purpose"] == "review"
+        context = None
+        if params["kind"] == "payment":
+            payment = payment_query.find(db, person, params["target"])
+            where["context"] = payment["file_context"]
+            context = Jsonb(payment_query.scope(payment))
         replace = request.headers.get("X-Replace-Id")
         reason = None
         if replace is not None:
@@ -197,12 +233,20 @@ def register(app, signed_in, fields):
                 storage_key = pending.enter_context(storage.publish(temp))
                 item = db.execute("""
                     INSERT INTO attachment(storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
-                    VALUES(%(storage)s,%(name)s,%(mime)s,%(size)s,%(sha256)s,%(actor)s,'ready') RETURNING id
-                """, dict(file, storage=storage_key, actor=actor)).fetchone()["id"]
+                    VALUES(%(storage)s,%(name)s,%(mime)s,%(size)s,%(sha256)s,%(actor)s,%(state)s) RETURNING id
+                """, dict(file, storage=storage_key, actor=actor,
+                          state="pending" if review else "ready")).fetchone()["id"]
+                if review:
+                    db.execute("""
+                        INSERT INTO request_review_file(attachment_id,request_id,revision) VALUES(%s,%s,%s)
+                    """, (item, payment["id"], payment["revision"]))
+                    record(db, person, "attachment.stage", item, None, where)
+                    return item
                 link = db.execute("""
-                    INSERT INTO attachment_link(attachment_id,document_id,party_id,purpose,account_id,created_by)
-                    VALUES(%(item)s,%(document)s,%(party)s,%(purpose)s,%(account)s,%(actor)s) RETURNING id
-                """, link_params(where, item=item, actor=actor)).fetchone()["id"]
+                    INSERT INTO attachment_link(attachment_id,document_id,party_id,purpose,account_id,created_by,
+                                                request_scope)
+                    VALUES(%(item)s,%(document)s,%(party)s,%(purpose)s,%(account)s,%(actor)s,%(source)s) RETURNING id
+                """, link_params(where, item=item, actor=actor, source=context)).fetchone()["id"]
                 advance(db, where)
                 record(db, person, "attachment.replace" if replace else "attachment.add", link,
                        {"link": replace} if replace else None, where)

@@ -18,7 +18,9 @@ PURCHASES = """
            p.sale_id IS NOT NULL AS linked,t.id AS sale_id,t.number AS sale_number,
            t.status AS sale_status,t.revision AS sale_revision,
            u.display_name AS bound_by,p.bound_at,p.binding_reason,
-           b.paid_amount,b.difference AS unpaid_amount,
+           b.paid_amount,b.difference AS unpaid_amount,round(b.difference*p.rate,2) AS unpaid_cny,
+           a.id IS NOT NULL AND a.disabled_at IS NULL AND permits(%(actor)s,'payee.select',a.owner_id,a.id)
+             AS selectable,
            (SELECT coalesce(sum(c.share_cny),0) FROM cash_share c
             WHERE c.purchase_id=p.id AND c.reversed_at IS NULL) AS paid_cny,
            ARRAY(SELECT k.action_key FROM permission_action k
@@ -43,11 +45,12 @@ PURCHASES = """
 SUPPLIER = ("supplier_id", "supplier_code", "supplier_revision", "supplier_name", "current_supplier_name")
 SALE = ("sale_id", "sale_number", "sale_status", "sale_revision")
 BINDING = ("bound_by", "bound_at", "binding_reason")
-PRICES = (*purchase_form.TERMS, "deposit_amount", "contract_cny", "paid_amount", "unpaid_amount", "paid_cny")
+PRICES = (*purchase_form.TERMS, "deposit_amount", "contract_cny", "paid_amount", "unpaid_amount", "unpaid_cny", "paid_cny")
 
 
 def visible(row, person, *, detail=False, commands=False):
     rights, status = row.pop("rights"), row["status"]
+    row["reference"] = row["selectable"] and "purchase.reference" in rights
     files, submitted, referenced = row.pop("has_files"), row.pop("submitted"), row.pop("referenced")
     if "purchase.amount" not in rights:
         for key in PRICES:
