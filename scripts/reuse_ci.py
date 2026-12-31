@@ -60,6 +60,13 @@ def evidence(event, repo, sha, get=api):
     require(tested["sha"] == candidate and tested["tree"]["sha"] == commit["tree"]["sha"]
             and [parent["sha"] for parent in tested["parents"]] == [base, head],
             "merge parents or file tree differ")
+    # A workflow conclusion alone does not prove that its required job ran.
+    for run, name in ((demo, "demo-gate"), (database, "database"), (guard, "acceptance-integrity")):
+        receipt = get(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")
+        jobs = receipt["jobs"]
+        require(receipt["total_count"] == len(jobs), "incomplete job history")
+        job, = [job for job in jobs if job["name"] == name]
+        require(job["status"] == "completed" and job["conclusion"] == "success", "unverified job " + name)
     return f"PR #{number}, candidate {candidate}, tree {tested['tree']['sha']}", [demo, database, guard]
 
 

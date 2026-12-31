@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
   actions: read
@@ -13,9 +14,15 @@ concurrency:
   group: database-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event.pull_request.number != null }}
 jobs:
-  database:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.push.outputs.mode || steps.scope.outputs.mode }}
+      files: ${{ steps.scope.outputs.files }}
+      chromium: ${{ steps.scope.outputs.chromium }}
+      bundle: ${{ steps.archive.outputs.bundle }}
+      checksum: ${{ steps.archive.outputs.checksum }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,8 +34,94 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/reuse_ci.py
-      - name: Extract the previously accepted database release
+      - name: Determine scope from trusted Git objects before executing candidate code
+        id: scope
         if: steps.push.outputs.mode != 'reuse'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mode=full
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            test "$(git show -s --format=%P HEAD)" = "$BASE $PR_HEAD"
+            planner=$(git ls-tree "$BASE" -- scripts/ci_scope.py)
+            if [[ -z "$planner" ]]; then
+              # First installation only. Never use the proposed classifier to reduce its own checks.
+              git cat-file -e HEAD:scripts/ci_scope.py
+              echo "No base planner. Full verification for installation." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              [[ "$planner" == '100644 blob '* ]] || exit 1
+              git show "$BASE:scripts/ci_scope.py" > "$RUNNER_TEMP/ci_scope.py"
+              mode=$(python3 -I "$RUNNER_TEMP/ci_scope.py" "$BASE" "$GITHUB_SHA")
+            fi
+          fi
+          case "$mode" in quick|parties|full) ;; *) exit 1 ;; esac
+          files=$(git ls-tree -rz HEAD -- acceptance/standalone | LC_ALL=C tr -cd '\0' | wc -c | tr -d ' ')
+          web=$(git ls-tree -r --name-only HEAD -- acceptance/standalone/browser)
+          chromium=yes
+          if [[ "$mode" == quick && -z "$web" ]]; then chromium=no; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "chromium=$chromium" >> "$GITHUB_OUTPUT"
+          echo "Release scope=$mode · standalone files=$files · Chromium=$chromium · candidate=$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        if: steps.push.outputs.mode != 'reuse'
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build production site once
+        if: steps.push.outputs.mode != 'reuse'
+        run: |
+          npm ci
+          npm run build
+          test -s dist/index.html
+      - uses: actions/setup-python@v5
+        if: steps.push.outputs.mode != 'reuse'
+        with:
+          python-version: '3.12'
+      - name: Verify Python sources
+        if: steps.push.outputs.mode != 'reuse'
+        run: |
+          python3 -m pip install ruff==0.17.8
+          ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance docs/database/v1/tests scripts/run_acceptance.py scripts/test_standalone.py scripts/ci_scope.py scripts/test_ci_scope.py scripts/reuse_ci.py scripts/test_reuse_ci.py
+      - name: Package only the production web build
+        id: archive
+        if: steps.scope.outputs.mode == 'full' || steps.scope.outputs.mode == 'parties' || steps.scope.outputs.files > 0
+        run: |
+          tar -cf "$RUNNER_TEMP/site.tar" dist
+          echo "checksum=$(sha256sum "$RUNNER_TEMP/site.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "bundle=site-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.archive.outputs.bundle != ''
+        with:
+          name: ${{ steps.archive.outputs.bundle }}
+          path: ${{ runner.temp }}/site.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  service:
+    needs: build
+    if: needs.build.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      count: ${{ steps.accounts.outputs.count }}
+      migration: ${{ steps.migrate.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-release
+        with:
+          bundle: ${{ needs.build.outputs.bundle }}
+          checksum: ${{ needs.build.outputs.checksum }}
+      - name: Extract the previously accepted database release
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
@@ -44,43 +137,124 @@ jobs:
           git archive "$BASE" database | tar -x -C "$previous"
           test -f "$previous/database/manage.py"
           echo "TF_BASE_DATABASE=$previous/database" >> "$GITHUB_ENV"
-      - uses: actions/setup-python@v5
-        if: steps.push.outputs.mode != 'reuse'
-        with:
-          python-version: '3.12'
-      - name: Use PostgreSQL 16 and the locked Python driver
-        if: steps.push.outputs.mode != 'reuse'
-        run: |
-          if ! test -x /usr/lib/postgresql/16/bin/initdb; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-16
-          fi
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          python -m pip install -r database/requirements.txt
       - name: Migrate, test with restricted connections and restore a committed database
-        if: steps.push.outputs.mode != 'reuse'
+        id: migrate
         run: python -u docs/database/v1/tests/accept.py
+      - name: Check real accounts, service restart and permissions
+        id: accounts
+        run: python -B -u acceptance/accounts/test_accounts.py --suite service
+
+  browser:
+    needs: build
+    if: needs.build.outputs.mode == 'full' || needs.build.outputs.mode == 'parties' || needs.build.outputs.files > 0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      count: ${{ steps.browser.outputs.count }}
+      runner: ${{ steps.runner.outcome }}
+      standalone: ${{ steps.standalone.outputs.total }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-release
+        with:
+          bundle: ${{ needs.build.outputs.bundle }}
+          checksum: ${{ needs.build.outputs.checksum }}
       - uses: actions/setup-node@v4
-        if: steps.push.outputs.mode != 'reuse'
         with:
           node-version: '24'
           cache: npm
-      - name: Build the production site and check the Python service
-        if: steps.push.outputs.mode != 'reuse'
+      # Runner self-tests use Playwright's test reporter but do not open a browser.
+      - run: npm ci
+      - name: Install Chromium only for actual browser cases
+        if: needs.build.outputs.chromium == 'yes'
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Verify release and applicable Chromium scenarios
+        id: browser
+        if: needs.build.outputs.mode != 'quick'
+        env:
+          MODE: ${{ needs.build.outputs.mode }}
         run: |
-          npm ci
-          npm run build
-          python -m pip install -r server/requirements.txt ruff==0.17.8
-          ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance docs/database/v1/tests scripts/run_acceptance.py scripts/test_standalone.py
-      - name: Check real accounts, service restart and browser sessions on PostgreSQL 16
-        if: steps.push.outputs.mode != 'reuse'
-        run: |
-          npm exec -- playwright install --with-deps chromium
-          python -B -u acceptance/accounts/test_accounts.py
-      - name: Verify standalone runner and run release regressions
-        if: steps.push.outputs.mode != 'reuse'
+          if [[ "$MODE" == parties ]]; then
+            export TF_BROWSER_SCREENSHOTS="$RUNNER_TEMP/party-screens"
+            mkdir "$TF_BROWSER_SCREENSHOTS"
+            python -B -u acceptance/accounts/test_accounts.py --suite parties
+          else
+            python -B -u acceptance/accounts/test_accounts.py --suite browser
+          fi
+      - name: Keep desktop and narrow results for page changes
+        if: needs.build.outputs.mode == 'parties'
+        uses: actions/upload-artifact@v4
+        with:
+          name: party-screens-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/party-screens/accounts-*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check standalone runner failure detection
+        id: runner
+        run: python -IB scripts/test_standalone.py
+      - name: Run existing and new release regressions
+        id: standalone
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FILES: ${{ needs.build.outputs.files }}
+        shell: bash
         run: |
-          python -IB scripts/test_standalone.py
-          python -IB -u scripts/run_acceptance.py --base "$BASE"
+          set -euo pipefail
+          python -IB -u scripts/run_acceptance.py --base "$BASE" | tee "$RUNNER_TEMP/standalone.log"
+          result=$(tail -1 "$RUNNER_TEMP/standalone.log")
+          [[ "$result" =~ ^Standalone\ ·\ ([0-9]+)\ files,\ ([0-9]+)\ tests\ passed$ ]] || exit 1
+          [[ "${BASH_REMATCH[1]}" == "$FILES" ]] || exit 1
+          echo "total=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+
+  database:
+    if: always()
+    needs: [build, service, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every planned group and actual counts
+        env:
+          MODE: ${{ needs.build.outputs.mode }}
+          BUILD: ${{ needs.build.result }}
+          SERVICE: ${{ needs.service.result }}
+          BROWSER: ${{ needs.browser.result }}
+          MIGRATION: ${{ needs.service.outputs.migration }}
+          ACCOUNTS: ${{ needs.service.outputs.count }}
+          WEB: ${{ needs.browser.outputs.count }}
+          RUNNER: ${{ needs.browser.outputs.runner }}
+          FILES: ${{ needs.build.outputs.files }}
+          STANDALONE: ${{ needs.browser.outputs.standalone }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Scope=$MODE build=$BUILD migration=$MIGRATION service=$SERVICE ($ACCOUNTS) browser=$BROWSER ($WEB) runner=$RUNNER standalone=$FILES files / $STANDALONE tests" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$BUILD" == success ]] || exit 1
+          if [[ "$MODE" == reuse ]]; then
+            [[ "$GITHUB_EVENT_NAME" == push && "$SERVICE" == skipped && "$BROWSER" == skipped ]] || exit 1
+            exit 0
+          fi
+          [[ "$FILES" =~ ^[0-9]+$ ]] || exit 1
+          if [[ "$MODE" == full ]]; then
+            [[ "$SERVICE" == success && "$MIGRATION" == success && "$ACCOUNTS" =~ ^[1-9][0-9]*$ ]] || exit 1
+            [[ "$WEB" =~ ^[1-9][0-9]*$ ]] || exit 1
+            (( ACCOUNTS >= 29 && WEB >= 26 )) || exit 1
+          else
+            [[ "$GITHUB_EVENT_NAME" == pull_request && "$SERVICE" == skipped && -z "$ACCOUNTS$MIGRATION" ]] || exit 1
+            echo "Exempt: database migration, recovery and service suite." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$MODE" == parties ]]; then
+              [[ "$WEB" == 9 ]] || exit 1
+              echo "Only release and party scenarios required from the original browser suite." >> "$GITHUB_STEP_SUMMARY"
+            else
+              [[ "$MODE" == quick && -z "$WEB" ]] || exit 1
+              echo "Exempt: original release and browser suite. Record local UI evidence in the PR." >> "$GITHUB_STEP_SUMMARY"
+              if [[ "$FILES" == 0 ]]; then
+                [[ "$BROWSER" == skipped && -z "$RUNNER$STANDALONE" ]] || exit 1
+                exit 0
+              fi
+            fi
+          fi
+          [[ "$BROWSER" == success && "$RUNNER" == success && "$STANDALONE" =~ ^[0-9]+$ ]] || exit 1
+          (( FILES == 0 ? STANDALONE == 0 : STANDALONE >= FILES )) || exit 1

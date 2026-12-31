@@ -86,13 +86,15 @@ export TF_ATTACHMENT_MAX_BYTES=67108864
 
 ### 正式版隔离验收
 
-准备以上依赖及 PostgreSQL 16 命令行工具，使用非 root 账号。将受信基线导出至仓库外的空临时目录。两套验收分别启动私有临时集群，只使用合成数据。[数据库验收](docs/database/v1/README.md#verification)核对升级、历史、并发和恢复。[服务和浏览器验收](acceptance/accounts/test_accounts.py)使用本机构建和真实账号流程。PR 在 [database](.github/workflows/database.yml) 中先运行这两套验收，再逐文件运行[独立回归](docs/delivery-31/contract.md#standalone)，前端 Lint 沿用 [demo-gate](.github/workflows/demo-ci.yml)。
+平时按[改动影响与定向命令](docs/delivery-31/contract.md#scope)选最小验证。下面保留完整复验入口。使用非 root 账号、PostgreSQL 16 工具和合成数据，将受信基线导出至仓库外的空临时目录。[database](.github/workflows/database.yml) 完整检查共用一次正式构建，[数据库验收](docs/database/v1/README.md#verification)和服务一组，发布物、Chromium 和[独立回归](docs/delivery-31/contract.md#standalone)一组，两组在独立工作机并行。前端 Lint 沿用 [demo-gate](.github/workflows/demo-ci.yml)。
 
 ```sh
 npm run lint
 npm run build
 python -m pip install ruff==0.17.8
-ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance docs/database/v1/tests scripts/run_acceptance.py scripts/test_standalone.py
+ruff check --isolated --select E4,E7,E9,F,I,B server database/manage.py acceptance docs/database/v1/tests scripts/run_acceptance.py scripts/test_standalone.py scripts/ci_scope.py scripts/test_ci_scope.py scripts/reuse_ci.py scripts/test_reuse_ci.py
+python -IB scripts/test_ci_scope.py
+python -I scripts/test_reuse_ci.py
 npm exec -- playwright install chromium
 prior=$(mktemp -d)
 git archive origin/main database | tar -x -C "$prior"

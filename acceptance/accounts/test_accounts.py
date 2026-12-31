@@ -1,4 +1,5 @@
 """Run against the built site, real loopback service and a disposable PG16 cluster."""
+import argparse
 import hashlib
 import http.client
 import json
@@ -1559,7 +1560,27 @@ class Accounts(unittest.TestCase):
         request("people", cookie=b, expected=401)
 
 
-def browser():
+# This is a subset of the original suite, never a separate copy of its tests.
+# Match each title exactly and require the same titles in the TAP report.
+PARTIES = (
+    "发布物只包含正式入口及其资源",
+    "老板区分同名供应商、保留冲突输入、调整供货类别并换号",
+    "私有附件 · 老板从单位拖入证照、粘贴截图、多选文件，丢失响应只重试失败项",
+    "完整账号单独授权，撤权后单位详情仍返回 200，旧页和迟到响应均不再显示完整账号",
+    "首屏迟到不能把旧游标带进新筛选，翻页时末行改名会回到首屏",
+    "私有附件 · 单独撤销银行资料下载权，旧页面和迟到的清单不再显示敏感文件名",
+    "私有附件 · 多选保存时关闭、返回和 Esc 均须等待，重开后每份只保存一次",
+    "私有附件 · 保存时权限版本刷新或换人先清空队列，提示核对且不跨账号续传",
+    "私有附件 · 拖入未松手、切换落点、拖出、取消和放下只作用于当前区域",
+)
+
+
+def browser(*, parties=False, pattern=None):
+    command = ["node", "--test-reporter=tap"]
+    if parties:
+        pattern = "^(?:" + "|".join(map(re.escape, PARTIES)) + ")$"
+    if pattern:
+        command.append("--test-name-pattern=" + pattern)
     local_origin()
     provision("tf_stage_browser", "staging")
     run(*MANAGE, "migrate")
@@ -1569,8 +1590,8 @@ def browser():
         for name, sample in (("doc.docx", office_sample("docx")), ("sheet.xlsx", office_sample("xlsx")),
                              ("scan.pdf", image_sample("PDF"))):
             (Path(folder) / name).write_bytes(sample)
-        result = subprocess.run(["node", "--test-reporter=tap", "acceptance/accounts/browser.mjs"],
-                                env={**os.environ, "TF_BROWSER_FILES": folder},
+        result = subprocess.run([*command, "acceptance/accounts/browser.mjs"],
+                                env={**os.environ, "TF_BROWSER_FILES": folder, "NODE_OPTIONS": ""},
                                 input=password, text=True, capture_output=True, timeout=100, check=False)
         require(password not in result.stdout + result.stderr, "credential exposed in browser output")
         # Never echo generated inputs from a failed locator call or an HTTP header.
@@ -1579,14 +1600,46 @@ def browser():
         counts = dict(re.findall(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$", result.stdout, re.M))
         require(int(counts["tests"]) > 0 and counts["pass"] == counts["tests"]
                 and all(counts[key] == "0" for key in ("fail", "cancelled", "skipped", "todo")), "missing browser tests")
-        report(f"Release + Chromium · {counts['pass']}/{counts['tests']} passed")
+        if parties:
+            names = re.findall(r"^ok \d+ - (.+)$", result.stdout, re.M)
+            require(sorted(names) == sorted(PARTIES), "missing or unexpected party scenarios")
+        elif not pattern:
+            require(int(counts["tests"]) >= 26, "missing release or browser coverage")
+        label = "Party page" if parties else "Local browser selection" if pattern else "Release + Chromium"
+        report(f"{label} · {counts['pass']}/{counts['tests']} passed")
+        return int(counts["pass"])
+
+
+def services(case=None):
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Accounts)
+    if case:
+        suite = unittest.TestSuite(test for test in suite if test.id().split(".")[-1] == case)
+    expected = suite.countTestCases()
+    require(expected >= (1 if case else 29), "missing service coverage or unknown test name")
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    require(result.wasSuccessful() and not result.skipped and result.testsRun == expected, "service suite incomplete")
+    report(f"Accounts · {result.testsRun}/{expected} passed")
+    return result.testsRun
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=["all", "service", "browser", "parties"], default="all")
+    parser.add_argument("--case", help="local only: service method name or browser title regex")
+    args = parser.parse_args()
+    if args.case is not None and (not args.case or args.suite not in ("service", "browser") or os.getenv("CI")):
+        parser.error("--case requires a local service or browser selection")
+    if args.suite in ("all", "service") and args.case in (None, "test_upgrade"):
+        require("TF_BASE_DATABASE" in os.environ, "provide the accepted baseline in TF_BASE_DATABASE")
+    with isolated_cluster():
+        if args.suite in ("all", "service"):
+            count = services(args.case)
+        if args.suite != "service":
+            count = browser(parties=args.suite == "parties", pattern=args.case)
+    if "GITHUB_OUTPUT" in os.environ and args.suite != "all" and not args.case:
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"count={count}", file=output)
 
 
 if __name__ == "__main__":
-    require("TF_BASE_DATABASE" in os.environ, "provide the accepted baseline in TF_BASE_DATABASE")
-    with isolated_cluster():
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(Accounts)
-        result = unittest.TextTestRunner(verbosity=2).run(suite)
-        require(result.wasSuccessful() and not result.skipped and result.testsRun > 0, "service suite incomplete")
-        report(f"Accounts · {result.testsRun}/{result.testsRun} passed")
-        browser()
+    main()
