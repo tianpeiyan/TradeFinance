@@ -18,6 +18,7 @@ VERSIONS = [
     ("0003", "a317fd92d2ceaff18d18b3a1c77e4bbff914900490bb3de2298af9b61d4350dd", ("permissions.sql",)),
     ("0004", "c8803b939eb1762fcb217fc62320332feb7dbe1c9311228b090b16c37231998e", ("parties.sql",)),
     ("0005", "e711bb336627983d4bfe3ec093febe85553f9697927787f05180906af91c526b", ("attachments.sql",)),
+    ("0006", "9bb85649ced3ef5757503e64f8709ef6b6ceb9574b433227d8016498a7eba38a", ("sales.sql",)),
 ]
 LOCK = 670016
 

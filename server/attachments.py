@@ -12,13 +12,13 @@ BASE = "/api/attachments/<kind>/<uuid:target>/<purpose>"
 ACCOUNT = BASE + "/<uuid:account>"
 
 
-def authorize(db, person, kind, target, purpose, account=None, *, writing=False):
+def authorize(db, person, kind, target, purpose, account=None, *, writing=False, approval=False):
     if kind == "sale" and purpose == "contract" and account is None:
         row = trade.find_sale(db, person, target, lock=writing)
-        if not row["contract_files"]:
+        if not row["contract_files"] or approval and not row["approval_history"]:
             abort(403)
         action = "contract.manage"
-        active = db.execute("SELECT FROM approval_event WHERE document_id=%s", (target,)).fetchone() is None
+        active = row["status"] in ("draft", "rejected")
     elif kind == "party" and purpose in ("party_license", "bank_record", "mandate"):
         row = parties.find(db, person, target, lock=writing)
         active = not row["disabled"]
@@ -103,18 +103,27 @@ def register(app, signed_in, fields):
         """, scope(**params)).fetchall()
         return jsonify(limit=app.config["FILE_LIMIT"], manage=manage, rows=rows)
 
+    @app.get(BASE + "/round/<uuid:event>/<uuid:link>")
     @app.get(BASE + "/<any(current,history):view>/<uuid:link>")
     @app.get(ACCOUNT + "/<any(current,history):view>/<uuid:link>")
     @signed_in(business=True)
-    def download_file(db, key, person, view, link, **params):
-        authorize(db, person, **params)
+    def download_file(db, key, person, link, view="round", event=None, **params):
+        authorize(db, person, **params, approval=event is not None)
         where = scope(**params)
+        if event:
+            if params["kind"] != "sale" or not db.execute("""
+                SELECT e.id FROM approval_event e JOIN party p ON p.id::text=e.basis->'contract'->>'customer_id'
+                WHERE e.document_id=%s AND e.id=%s AND e.action='submit' AND permits(%s,'customer.read',p.owner_id,p.id)
+            """, (params["target"], event, person["id"])).fetchone():
+                abort(403)
+            where.update(purpose="approval", event=str(event))
         row = db.execute("""
             SELECT f.storage_key,f.byte_size,f.sha256_hex,f.original_name FROM attachment_link l
             JOIN attachment f ON f.id=l.attachment_id
             WHERE """ + MATCH + """ AND l.id=%(id)s AND f.state='ready'
+            AND l.approval_id IS NOT DISTINCT FROM %(approval)s::uuid
             AND (l.removed_at IS NOT NULL)=%(history)s
-        """, dict(where, id=link, history=view == "history")).fetchone()
+        """, dict(where, id=link, approval=event, history=view == "history")).fetchone()
         if not row:
             abort(404)
         stream = storage.original(row)

@@ -52,6 +52,8 @@ export function workspace({ title, manager, access, name, role, primary = '', co
   return `<a class="skip-link" href="#main-content">跳到主要内容</a>
     <aside class="sidebar">${brand}
       <nav aria-label="模块导航">
+        ${['sale.read', 'sale.amount', 'customer.read', 'sale.approve'].every(k => access.includes(k))
+          ? group('待办', [['工作台', 'workbench', 'M3 4h18v16H3zM3 9h18M8 9v11M12 14l2 2 4-4']], title) : ''}
         ${group('销售管理', trade, title)}
         ${manager ? group('系统管理', [['人员管理', 'directory', users], ['权限管理', 'permissions', shield]], title) : ''}
         ${group('个人中心', [[title === '设置登录密码' ? title : '我的账号', 'personal', profile]], title)}

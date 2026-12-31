@@ -22,7 +22,7 @@ def fields(*names):
         if key == "revision":
             if type(value) is not int or not 0 < value < 2**31:
                 abort(400)
-        elif key == "categories":
+        elif key in ("categories", "items"):
             if not isinstance(value, list):
                 abort(400)
         elif key == "is_default":
@@ -100,6 +100,8 @@ def application():
         if isinstance(error, psycopg.IntegrityError):
             if request.endpoint == "save_rule":
                 return jsonify(error="请核对授权方式、数据范围和所选对象"), 409
+            if error.diag.constraint_name == "document_number_key":
+                return jsonify(error="订单号已使用，请更换订单号"), 409
             if error.diag.constraint_name == "party_code_key":
                 return jsonify(error="单位编码已使用，请更换编码"), 409
             if error.diag.constraint_name == "category_key":

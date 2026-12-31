@@ -1,44 +1,45 @@
+import { showFieldError } from '../src/form-validation.mjs';
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { attachments } from './attachments.js';
+import { detail, impact, operation, states, titles } from './sale-details.js';
+import { amount, bindDeposit, bindEstimate, correction, editor, estimateForm, formPayload,
+  note, quickCustomer, reason } from './sale-editor.js';
 import { button, escape, ownerField, panel, required, table } from './ui.js';
 
-const states = { draft: '草稿', pending: '待审批', approved: '已批准', rejected: '已驳回' };
-const controls = { edit: '编辑', transfer: '更改负责人', delete: '删除草稿' };
-const amountField = `<label>${required('合同金额')}<input name="amount" required type="number"
-  inputmode="decimal" step="0.01" min="0.01"></label>`;
-const description = '<label class="full-width">订单说明<input name="description" maxlength="128"></label>';
-
-function actions(row) {
-  const buttons = row.contract_files ? [button('合同附件', 'contract-sale', 'secondary', row.id)] : [];
-  const blocked = new Set();
-  for (const [key, label] of Object.entries(controls)) {
-    if (!Object.hasOwn(row.operations, key)) continue;
-    const reason = row.operations[key];
-    if (reason) blocked.add(reason);
-    else buttons.push(button(label, key + '-sale', key === 'delete' ? 'danger' : 'secondary', row.id));
-  }
-  return buttons.join('') + [...blocked].map(text => `<span class="muted">${escape(text)}</span>`).join('');
+function actions(row, inbox) {
+  const buttons = [button('详情', 'detail-sale', 'secondary', row.id)];
+  if (inbox) return buttons.join('') + operation(row, 'approve', 'primary');
+  if (row.contract_files) buttons.push(button('合同附件', 'contract-sale', 'secondary', row.id));
+  buttons.push(operation(row, 'submit', 'primary'), operation(row, 'withdraw'), operation(row, 'edit'),
+    operation(row, 'transfer'), operation(row, 'delete', 'danger'));
+  if (row.status === 'draft' && row.operations.delete) buttons.push(`<small>${escape(row.operations.delete)}</small>`);
+  return buttons.join('');
 }
 
-function saleList(result) {
+function saleList(result, inbox) {
   const totals = result.total_cny == null ? '' :
-    `<span>可见合同金额（${result.priced_count} 笔）<b>人民币 ${escape(result.total_cny)} 元</b></span>`;
+    `<span>可见合同金额（${result.priced_count} 笔）<b>人民币 ${escape(result.total_cny)} 元</b></span>` +
+    (inbox ? '' : `<span>其中已批准有效合同额<b>人民币 ${escape(result.effective_cny)} 元</b></span>`);
   return `<div class="facts"><span>共 ${result.count} 笔</span>${totals}</div>` +
-    table('销售订单', ['销售单号', '客户', '负责人', '状态', '合同金额', '操作'], result.rows.map(row => `
+    table(inbox ? '销售审批' : '销售订单', ['销售单号', '客户', '负责人', '状态', '合同金额', '操作'], result.rows.map(row => `
       <tr><th scope="row">${escape(row.number)}<small>${escape(row.date)}</small></th>
-      <td>${escape(row.customer_name || '—')}<small>${escape(row.description || '')}</small></td>
-      <td>${escape(row.owner)}</td><td><span class="badge ${row.status === 'approved' ? 'active' : 'off'}">${states[row.status]}</span></td>
+      <td>${escape(row.customer_name || '—')}<small>${escape(row.customer_contract_number || '')}</small>
+        <small>${escape(row.description || '')}</small></td>
+      <td>${escape(row.owner)}</td><td><span class="badge ${row.status === 'approved' ? 'active' : row.status === 'pending' ? 'pending' : 'off'}">${states[row.status]}</span></td>
       <td>${row.amount ? escape(row.currency + ' ' + row.amount) : '—'}</td>
-      <td><div class="row-actions">${actions(row) || '—'}</div></td></tr>`));
+      <td><div class="row-actions sale-actions">${actions(row, inbox)}</div></td></tr>`));
 }
 
-export function trade({ me, api, app, dialog, showPage, modal, refresh, message, page }) {
+export function trade(options) {
+  const { me, api, app, dialog, showPage, modal, refresh, page } = options;
+  const inbox = page === 'workbench';
   const canRead = me.access.includes('sale.read');
-  const canCreate = me.access.includes('sale.create') && me.access.includes('customer.read');
-  const add = '新增销售草稿';
+  const canCreate = !inbox && me.access.includes('sale.create') && me.access.includes('customer.read');
+  const headers = { 'X-TradeFinance-Access': me.accessVersion };
   let filters, searchVersion = 0;
   let listedOwners = new Map();
+  let active;
 
   function context(control) {
     return { filters: filters && Object.fromEntries(new FormData(filters)), focus: captureContext(control) };
@@ -47,65 +48,54 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
   async function search(values) {
     const version = ++searchVersion;
     const result = await api(page + '/search', values);
-    if (result.accessVersion !== me.accessVersion) {
-      await refresh('权限已变更', context());
-      return;
-    }
+    if (result.accessVersion !== me.accessVersion) return refresh('权限已变更', context());
     if (version !== searchVersion) return;
     listedOwners = new Map(result.rows.map(row => [row.id, row.owner_id]));
     const container = app.querySelector('[data-list]');
-    container.innerHTML = saleList(result);
+    container.innerHTML = saleList(result, inbox);
     markScrollableTables(container);
     return result.rows;
   }
 
   async function show(state) {
-    const condition = `<label>状态<select name="status"><option value="">全部状态</option>
+    const condition = inbox ? '' : `<label>状态<select name="status"><option value="">全部状态</option>
       ${Object.entries(states).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>`;
     const body = `<form class="filters" data-form="search" autocomplete="off">
       <label>搜索<input type="search" name="query" maxlength="128"
-        placeholder="单号 / 客户 / 说明"></label>${condition}
+        placeholder="订单号 / 客户合同号 / 客户 / 说明"></label>${condition}
       <button class="button secondary" type="submit">查询</button>
       ${button('清除筛选', 'reset-search', 'quiet')}</form><div data-list></div>`;
-    showPage('销售订单', panel('订单列表', canRead ? body :
-      '<div class="empty muted">当前没有查看权限。</div>'), canCreate ? button(add, 'add', 'primary') : '');
+    showPage(inbox ? '工作台' : '销售订单', panel(inbox ? '待我审批 · 销售订单' : '订单列表', canRead ? body :
+      '<div class="empty muted">当前没有查看权限。</div>'), canCreate ? button('新增销售草稿', 'add', 'primary') : '');
     if (!canRead) return;
     filters = app.querySelector('.filters');
     for (const [key, value] of Object.entries(state.filters || {})) filters.elements.namedItem(key).value = value;
     const rows = await search(Object.fromEntries(new FormData(filters)));
     if (!rows || !state.focus) return;
     const opener = restoreContext(state.focus);
-    // Only resume an operation that still has a button in the newly authorized list.
-    if (state.resume && opener instanceof HTMLButtonElement) {
-      const row = rows.find(item => item.id === opener.dataset.id);
-      if (row) await openSale(opener, row);
+    if (state.resume && opener instanceof HTMLButtonElement) await act(opener);
+    if (opener === app.querySelector('main')) {
+      const fallback = [...app.querySelectorAll('[data-action="detail-sale"]')].find(b => b.dataset.id === state.focus.button?.id);
+      (fallback || filters.elements.query).focus();
     }
   }
 
-  async function addRecord() {
-    const owner = await ownerField(api, me);
-    const { rows, accessVersion } = await api('customers');
-    if (accessVersion !== me.accessVersion) return refresh('权限已变更', context());
-    if (!rows.length) return message('没有可选客户，请先建档或核对客户查看范围。', true);
-    const fields = `<label>${required('客户')}<select name="customer" required autofocus>
-      <option value="">请选择客户</option>${rows.map(p =>
-        `<option value="${p.id}">${escape(p.name)} · ${escape(p.code)}</option>`).join('')}</select></label>
-      ${owner}<label>${required('合同日期')}<input type="date" name="date" required></label>
-      <label>${required('合同币种')}<select name="currency" required>
-        ${['CNY', 'USD', 'EUR', 'HKD', 'GBP'].map(c => `<option>${c}</option>`).join('')}</select></label>
-      ${amountField}<label>${required('对人民币汇率')}<input name="rate" type="number" inputmode="decimal"
-        value="1" required min="0.000001" step="0.000001" readonly></label>${description}`;
-    if (dialog.open) return;
-    modal(add, fields, 'add', null, '保存草稿');
-    const form = dialog.querySelector('form');
-    form.dataset.key = crypto.randomUUID();
-    const { currency, rate, date } = form.elements;
-    const today = new Date();
-    date.valueAsDate = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
-    currency.onchange = () => {
-      rate.readOnly = currency.value === 'CNY';
-      rate.value = rate.readOnly ? '1' : '';
-    };
+  async function download(control) {
+    const row = active;
+    const { id, event } = control.dataset;
+    const files = event ? row.events.find(e => e.id === event)?.files : row.files;
+    const file = files?.find(f => f.id === id);
+    if (!file) return;
+    const path = `attachments/sale/${row.id}/contract/` + (event ? 'round/' + event : 'current');
+    const result = await api(path + '/' + id, null, { headers, download: true });
+    const current = await api('sales/' + row.id, null, { headers });
+    if (!control.isConnected) return;
+    if (current.revision !== row.revision || current.accessVersion !== me.accessVersion) return refresh('订单或权限已变更');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(result.blob);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   async function act(control) {
@@ -115,64 +105,90 @@ export function trade({ me, api, app, dialog, showPage, modal, refresh, message,
       filters.elements.query.focus();
       return search(Object.fromEntries(new FormData(filters)));
     }
-    if (action === 'add') return addRecord();
+    if (action === 'add') return editor(options, control);
+    if (action === 'quick-customer') return quickCustomer(control, api, me);
+    if (action === 'original') return download(control);
     const key = action.split('-')[0];
+    const nested = dialog.contains(control);
     const row = await api('sales/' + id);
-    const blocked = key === 'contract' ? !row.contract_files : !Object.hasOwn(row.operations, key) || row.operations[key];
-    // A 200 response can hide fields while still allowing edits. Drop the entire
-    // old view (and its in-flight requests) before showing any part of the new one.
-    if (blocked || row.accessVersion !== me.accessVersion || listedOwners.get(id) !== row.owner_id) {
+    if (!control.isConnected || dialog.open !== nested) return;
+    const blocked = key === 'contract' ? !row.contract_files : key !== 'detail' && row.operations[key] !== '';
+    if (blocked || row.accessVersion !== me.accessVersion || listedOwners.get(id) !== row.owner_id ||
+        nested && active.revision !== row.revision) {
       return refresh(row.operations[key] || '权限或订单已变更', {
-        ...context(control), resume: !blocked && control.isConnected && !dialog.open,
+        ...context(control), resume: !blocked && !nested,
       });
     }
-    return openSale(control, row);
-  }
-
-  async function openSale(control, row) {
-    const { action, id } = control.dataset;
-    const key = action.split('-')[0];
-    const subject = `<p class="full-width"><strong>${escape(row.number)}</strong>&emsp;${escape(row.customer_name || '')}</p>`;
+    active = row;
+    const subject = `<p class="full-width sale-subject"><strong>${escape(row.number)}</strong>&emsp;${escape(row.customer_name || '')}</p>`;
     if (key === 'contract') {
-      if (!control.isConnected || dialog.open) return;
       const state = context(control);
       return attachments({ api, dialog, modal, me, subject, title: '合同附件',
         path: `attachments/sale/${id}/contract`,
         invalidate: () => refresh('登录状态或权限已变更', state),
-        // Any attachment, including an unlinked one, prevents draft deletion.
         onChange: () => {
           const remove = control.closest('tr')?.querySelector('[data-action="delete-sale"]');
           if (remove) remove.replaceWith('已有引用，不能删除');
         },
       });
     }
-    let fields;
-    if (key === 'edit') fields = (row.amount ? amountField + `<div class="read-field">币种 / 汇率
-        <strong>${escape(row.currency + ' / ' + row.rate)}</strong></div>` : '') + description;
-    if (key === 'transfer') fields = `<div class="read-field">原负责人<strong>${escape(row.owner)}</strong></div>` + await ownerField(api, me, row.owner_id, row.owner);
-    if (key === 'delete') fields = '<p class="full-width">删除后将从订单列表移除，系统保留原草稿和操作记录。</p>';
-    if (!control.isConnected || dialog.open) return;
-    modal(controls[key] + (key === 'edit' ? '草稿' : ''), subject + fields, action, null,
-      key === 'delete' ? '确认删除' : '保存');
+    if (key === 'edit' && row.amount && row.customer_id) return editor(options, control, row);
+    if (key === 'detail') return modal(titles.detail, detail(row, key));
+    let content;
+    if (['approve', 'withdraw', 'submit'].includes(key)) content = detail(row, key);
+    if (key === 'edit') content = subject + (row.amount ? amount : '') + note;
+    if (key === 'transfer') content = subject + `<div class="read-field">原负责人<strong>${escape(row.owner)}</strong></div>` +
+      await ownerField(api, me, row.owner_id, row.owner);
+    if (key === 'delete') content = subject + '<p class="full-width">删除后将从订单列表移除，系统保留原草稿和操作记录。</p>';
+    if (key === 'estimate') content = subject + estimateForm(row);
+    if (key === 'renumber') content = subject + impact(row) +
+      `<label class="full-width">${required('新订单号')}<input name="number" required maxlength="128"></label>` + reason;
+    if (key === 'correct') content = subject + impact(row) +
+      `<p class="full-width">原合同 ${escape(row.currency + ' ' + row.amount)} 原定金 ${escape(row.deposit_amount ?? '未约定')}</p>` +
+      correction + reason;
+    if (key === 'void') content = subject + impact(row) +
+      `<p class="full-width">仅限选错客户且确属误录。作废后该单不再计入有效合同额，原单与原件保留。请另建新单并重新审批。</p>
+       <label class="full-width">${required('输入误录订单号确认')}<input name="confirm" required maxlength="128"></label>` + reason;
+    if (!control.isConnected || dialog.open !== nested) return;
+    const submit = { delete: '确认删除', approve: '确认审批', submit: '确认提交', withdraw: '确认撤回',
+      estimate: '保存试算', void: '确认作废', correct: '确认更正', renumber: '确认更正' };
+    modal(key === 'edit' ? '编辑草稿' : titles[key], content, action, null, submit[key] || '保存');
     const form = dialog.querySelector('form');
-    form.dataset.id = id;
-    form.dataset.revision = row.revision;
+    Object.assign(form.dataset, { id, revision: row.revision, key: crypto.randomUUID() });
     if (key === 'edit') {
       form.elements.description.value = row.description || '';
       if (row.amount) form.elements.amount.value = row.amount;
     }
+    if (key === 'correct') bindDeposit(form, row);
+    if (key === 'estimate') bindEstimate(form, row);
+    if (key === 'approve') form.elements.decision.onchange = () => {
+      form.elements.opinion.required = form.elements.decision.value === 'reject';
+    };
   }
 
   async function save(form, data, trigger) {
-    const { form: action, id, revision, key } = form.dataset;
+    const { form: action, id, revision, key, previous } = form.dataset;
     if (action === 'search') return search(data);
-    const state = context(trigger);
-    if (action === 'add') {
-      await api(page, { ...data, key, owner: data.owner || me.id });
-    } else {
-      await api(`sales/${id}/${action.split('-')[0]}`, { ...data, revision: Number(revision) });
+    if (data.clientName?.trim() || data.clientCode?.trim()) {
+      return showFieldError(form.elements.clientName, '请先保存新客户，或清空新增客户资料后再保存订单。');
     }
-    await refresh(action === 'delete-sale' ? '已删除草稿' : '销售草稿已保存', state);
+    const state = context(trigger);
+    const op = data.decision || action.split('-')[0];
+    delete data.decision;
+    if (op === 'submit') data.customer_revision = String(active.customer_revision);
+    if (op === 'estimate') data.previous = previous;
+    if (op === 'add') data.owner ||= me.id;
+    else data.revision = Number(revision);
+    try {
+      await api(op === 'add' ? 'sales' : `sales/${id}/${op}`, { ...formPayload(form, data), key }, { headers });
+    } catch (error) {
+      if (error.status === 409 && error.message.includes('订单号已使用')) return showFieldError(form.elements.number, error.message);
+      throw error;
+    }
+    const messages = { delete: '已删除草稿', approve: '已批准，合同生效', reject: '已驳回', withdraw: '已撤回',
+      submit: '已提交至工作台', correct: '合同已更正', renumber: '订单号已更正', void: '已作废，请新增正确的销售草稿',
+      estimate: '已保存新版预计毛利' };
+    await refresh(messages[op] || '销售草稿已保存', state);
   }
 
   return { show, act, save };

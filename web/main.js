@@ -264,7 +264,7 @@ async function load(note = '', { profile, previous, page, state } = {}) {
         return result;
       };
       const refresh = (note, next) => load(note, { page, state: { ...next, user: account.id } });
-      const module = { permissions, customers: parties, sales: trade }[page];
+      const module = { permissions, customers: parties, sales: trade, workbench: trade }[page];
       area = module({ me, api: current, app, dialog, showPage, refresh, message, page, requestLeave,
         modal: page === 'permissions' ? modal : businessModal });
       await area.show(state?.user === account.id ? state : {});
@@ -316,7 +316,7 @@ function modal(title, content, action = '', target, submit = actions[action]) {
       <div class="form-grid">${subject}${content}</div>${formError}
       <div class="dialog-actions">
         ${button(action ? '取消' : '关闭', 'close', 'quiet')}
-        ${action ? `<button type="submit" class="button ${['disable', 'delete-sale', 'disable-party', 'disable-account', 'disable-category'].includes(action) ? 'danger solid' : 'primary'}">
+        ${action ? `<button type="submit" class="button ${['disable', 'delete-sale', 'void-sale', 'disable-party', 'disable-account', 'disable-category'].includes(action) ? 'danger solid' : 'primary'}">
           ${action === 'password' ? '保存并重新登录' : submit}</button>` : ''}
       </div>
     </form></div>`;
@@ -347,7 +347,7 @@ async function act(control) {
       rows(control.form);
       control.form.elements.query.focus();
       break;
-    case 'customers': case 'sales': case 'permissions':
+    case 'customers': case 'workbench': case 'sales': case 'permissions':
       await load('', { page: key });
       app.querySelector('main')?.focus();
       break;
