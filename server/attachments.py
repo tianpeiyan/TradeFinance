@@ -72,7 +72,7 @@ def retire(db, actor, where, link, reason):
         UPDATE attachment_link l SET removed_at=clock_timestamp(),removed_by=%(actor)s,removal_reason=%(reason)s
         WHERE """ + MATCH + """ AND l.id=%(link)s AND l.removed_at IS NULL RETURNING l.id
     """, dict(where, actor=actor, link=link, reason=reason)).fetchone():
-        abort(409, "原关联已变更，请重新核对附件")
+        abort(409, "原关联已变更，本次操作未生效，请核对最新版本")
 
 
 def advance(db, where):

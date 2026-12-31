@@ -67,6 +67,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   progress.setAttribute('aria-live', 'polite');
   dialog.querySelector('#dialog-title').after(progress);
   const root = dialog.querySelector('[data-attachments]');
+  const queue = root.querySelector('[data-queue]');
   const notice = root.querySelector('.file-notice');
   const current = root.querySelector('[data-current]');
   const history = root.querySelector('details');
@@ -116,6 +117,17 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     notice.hidden = false;
   }
 
+  // A refresh can retire the original row before or after a conflict arrives.
+  // Keep the result in this dialog without retaining the stale row or its controls.
+  function keepFailure(row) {
+    const error = row.querySelector('[data-failed-action]');
+    if (!error) return;
+    error.className = 'file-notice';
+    error.textContent = error.dataset.failedAction;
+    queue.append(error);
+    error.scrollIntoView?.({ block: 'nearest' });
+  }
+
   // Serialize writes and refreshes so later list responses cannot undo earlier
   // saves. Keep each file's retry key until its own operation succeeds.
   let pending = Promise.resolve();
@@ -133,7 +145,9 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     }
     pending = pending.then(async () => {
       try {
-        if (!node.isConnected) return;
+        // A confirmed write belongs to this view and its original link ID.
+        // Only reads depend on the continued presence of the specific row.
+        if (!root.isConnected || (!write && !node.isConnected)) return;
         await task();
       } catch (error) {
         if (!denied(error)) failed(failure(error));
@@ -146,7 +160,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
         }
       }
       // Keep reads ordered, but do not block closing on a list refresh alone.
-      if (write && node.isConnected) {
+      if (write && root.isConnected) {
         node.remove();
         onChange?.();
         await refresh(true);
@@ -172,7 +186,10 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       for (const row of active) {
         if (!known.delete(row.id)) current.prepend(entry(row));
       }
-      for (const old of known.values()) old.remove();
+      for (const old of known.values()) {
+        keepFailure(old);
+        old.remove();
+      }
       root.querySelector('[data-count]').textContent = active.length ? `当前附件（${active.length}）` : '暂无当前附件';
       history.hidden = !past.length;
       history.querySelector('summary').textContent = `历史记录（${past.length}）`;
@@ -189,7 +206,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     node.dataset.upload = '';
     node.innerHTML = `<div>${identity(file)}<p class="muted"></p></div>
       <div class="row-actions">${action('重试')}${action('移除', 'quiet')}</div>`;
-    root.querySelector('[data-queue]').append(node);
+    queue.append(node);
     const status = node.querySelector('p');
     const controls = node.querySelector('.row-actions');
     const key = crypto.randomUUID();
@@ -303,6 +320,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
       choose.onclick = () => fileInput.click();
       fileInput.onchange = () => {
         key = crypto.randomUUID();
+        delete status.dataset.failedAction;
         const file = fileInput.files[0];
         fileInput.nextElementSibling.textContent = file ? file.name + ' · ' + size(file.size) : '未选择文件';
         status.textContent = file ? check(file, limit) || '' : '';
@@ -341,13 +359,16 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
         return;
       }
       busy(true);
+      delete status.dataset.failedAction;
       status.textContent = '正在保存';
       enqueue(node, async () => {
         if (replacing) await request('/upload', file, upload(file, key, id, reason));
         else await request('/' + id + '/remove', { key, reason });
       }, error => {
         busy(false);
+        status.dataset.failedAction = (replacing ? '替换失败 · ' : '解除关联失败 · ') + error;
         status.textContent = '保存失败 · ' + error;
+        if (!node.isConnected) keepFailure(node);
       }, { write: true });
     };
   }
