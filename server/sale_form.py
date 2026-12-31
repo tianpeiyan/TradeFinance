@@ -128,6 +128,13 @@ def edit(db, person, row, data):
             "date", "customer_id", "number", "currency", "rate", "amount", "deposit_basis", "deposit_value",
             "customer_contract_number", "payment_terms", "item_total_reason")})
         previous["items"] = [{k: str(v) for k, v in line.items()} for line in items(db, target)]
+        # Expand unchanged lines from this locked revision before validation and audit.
+        prior = {line["id"]: line for line in previous["items"]}
+        for index, line in enumerate(data["items"]):
+            if isinstance(line, str):
+                if line not in prior:
+                    abort(409, "商品行已变更，请重新核对")
+                data["items"][index] = prior[line]
         db.execute("""
             UPDATE sales_order SET customer_id=%(customer)s,
                 customer_name=CASE WHEN customer_id=%(customer)s THEN customer_name ELSE %(name)s END,

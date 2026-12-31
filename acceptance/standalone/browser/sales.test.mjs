@@ -162,3 +162,45 @@ test('保留重号输入，按版查看预计毛利和未估算', async ({ page 
     await expect(dialog).toContainText(result);
   }
 });
+
+test('90 行商品保存后仍可重排、修改并保留原行', async ({ page }) => {
+  const number = 'LONG-' + globalThis.crypto.randomUUID().slice(0, 8);
+  const dialog = page.getByRole('dialog');
+  const row = page.getByRole('row').filter({ hasText: number });
+  await button(page, '销售订单').click();
+  await button(page, '新增销售草稿').click();
+  await dialog.getByText('新增客户', { exact: true }).click();
+  await field(dialog, 'clientName').fill('合成长单' + number);
+  await button(dialog, '保存客户并选用').click();
+  await expect(field(dialog, 'customer')).not.toHaveValue('');
+  await field(dialog, 'number').fill(number);
+  await field(dialog, 'amount').fill('9000');
+  await dialog.evaluate(el => {
+    const add = el.querySelector('[data-append]');
+    for (let i = 0; i < 90; i++) {
+      add.click();
+      const line = el.querySelector('[data-items]').lastElementChild;
+      line.querySelector('[name=itemName]').value = 'part-' + String(i).padStart(3, '0');
+      line.querySelector('[name=quantity]').value = '1';
+      line.querySelector('[name=itemAmount]').value = '100';
+    }
+  });
+  await button(dialog, '保存草稿').click();
+  await expect(dialog).toHaveCount(0);
+  await button(row, '编辑').click();
+  const ids = () => field(dialog, 'itemId').evaluateAll(nodes => nodes.map(n => n.value));
+  await expect(field(dialog, 'itemId')).toHaveCount(90);
+  const original = await ids();
+  expect(new Set(original).size).toBe(90);
+  await button(dialog, '下移').first().click();
+  await field(dialog, 'itemName').first().fill('part-001B');
+  const saved = page.waitForResponse(r => r.url().endsWith('/edit'));
+  await button(dialog, '保存').click();
+  expect((await saved).status()).toBe(200);
+  await expect(dialog).toHaveCount(0);
+  await button(row, '编辑').click();
+  await expect(field(dialog, 'itemName').first()).toHaveValue('part-001B');
+  await expect(field(dialog, 'itemName').nth(1)).toHaveValue('part-000');
+  expect(await ids()).toEqual([original[1], original[0], ...original.slice(2)]);
+  await expect(dialog.locator('[data-sum]')).toHaveText('明细合计 CNY 9000.00');
+});

@@ -125,6 +125,7 @@ export function trade(options) {
       const state = context(control);
       return attachments({ api, dialog, modal, me, subject, title: '合同附件',
         path: `attachments/sale/${id}/contract`,
+        contextHeaders: { 'X-Sale-Context': encodeURIComponent(row.customer_id + ':' + row.number) },
         invalidate: () => refresh('登录状态或权限已变更', state),
         onChange: () => {
           const remove = control.closest('tr')?.querySelector('[data-action="delete-sale"]');
@@ -182,6 +183,9 @@ export function trade(options) {
     try {
       await api(op === 'add' ? 'sales' : `sales/${id}/${op}`, { ...formPayload(form, data), key }, { headers });
     } catch (error) {
+      if (error.status === 413 && data.items) {
+        error.message = '订单内容过长，尚未保存。请精简文字或分次保存商品明细。';
+      }
       if (error.status === 409 && error.message.includes('订单号已使用')) return showFieldError(form.elements.number, error.message);
       throw error;
     }

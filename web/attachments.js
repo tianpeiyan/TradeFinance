@@ -108,7 +108,7 @@ function fileTransfers(dialog, signal) {
   return receivers;
 }
 
-export function attachments({ api, dialog, modal, me, path, title, subject, back = '', invalidate, onChange }) {
+export function attachments({ api, dialog, modal, me, path, title, subject, back = '', contextHeaders, invalidate, onChange }) {
   modal(title, subject + `<section class="files full-width" data-attachments>
     <div data-picker></div><div data-queue aria-live="polite"></div>
     <div class="file-notice" role="alert" hidden><span></span> ${action('重新加载')}</div>
@@ -133,7 +133,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   // that list to validate its exact relation after a potentially long transfer.
   async function request(suffix = '', data, headers, download = false) {
     const result = await api(path + suffix, data, {
-      headers: { ...headers, 'X-TradeFinance-Access': access }, download,
+      headers: { ...contextHeaders, ...headers, 'X-TradeFinance-Access': access }, download,
     });
     if (!data && (result.accessVersion !== access || !download && (await api('me')).accessVersion !== access)) {
       throw Object.assign(new Error('权限已变更'), { status: 403 });

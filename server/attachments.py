@@ -46,6 +46,11 @@ def authorize(db, person, kind, target, purpose, account=None, *, writing=False,
             abort(403)
         if not active:
             abort(409, "单位、账户或草稿状态已变更，请重新核对")
+    # Bind every queued operation to the subject displayed by the dialog. The
+    # document revision itself changes after each file in a multi-file upload.
+    if kind == "sale" and ("X-Sale-Context" in request.headers or writing and "X-TradeFinance-Access" in request.headers):
+        if "X-Sale-Context" not in request.headers or decoded("X-Sale-Context") != f"{row['customer_id']}:{row['number']}":
+            abort(409, "客户或订单号已变更，请关闭并重新打开合同附件核对")
     return active and allowed
 
 

@@ -82,9 +82,9 @@ function lines(form, items) {
       <button type="button" class="button quiet" data-remove>移除</button></div>`;
     const [identity, name, quantity, cost] = node.querySelectorAll('input');
     identity.value = item.id ?? '';
-    name.value = item.name ?? '';
-    quantity.value = item.quantity ?? '';
-    cost.value = item.amount ?? '';
+    name.defaultValue = item.name ?? '';
+    quantity.defaultValue = item.quantity ?? '';
+    cost.defaultValue = item.amount ?? '';
     list.append(node);
     node.querySelector('[data-up]').onclick = () => { node.previousElementSibling.before(node); drawTotal(); name.focus(); };
     node.querySelector('[data-down]').onclick = () => { node.nextElementSibling.after(node); drawTotal(); name.focus(); };
@@ -100,7 +100,10 @@ function lines(form, items) {
 export function formPayload(form, data) {
   if (form.querySelector('[data-items]')) {
     data.items = [...form.querySelectorAll('.sale-line')].map(node => {
-      const [id, name, quantity, amount] = [...node.querySelectorAll('input')].map(input => input.value);
+      const inputs = [...node.querySelectorAll('input')];
+      const [id, name, quantity, amount] = inputs.map(input => input.value);
+      // Reordering a saved line should cost less than creating it, even with its UUID.
+      if (id && inputs.every(input => input.value === input.defaultValue)) return id;
       return { id, name, quantity, amount };
     });
     for (const key of ['itemId', 'itemName', 'quantity', 'itemAmount', 'clientName', 'clientCode']) delete data[key];

@@ -1,6 +1,7 @@
 """F3.1. Exercise the real service, including racing decisions and old links."""
 import os
 from decimal import Decimal
+from urllib.parse import quote
 from uuid import uuid4
 
 from standalone import ServiceCase
@@ -71,7 +72,8 @@ class Sales(ServiceCase):
         first = image_sample("PNG")
         link = upload(self.files, self.owner, "原件.png", first)
         self.do("submit", opinion="初次提交")
-        self.assertEqual(Decimal(self.read()["deposit_amount"]), 30000)
+        first_round = self.read()
+        self.assertEqual(Decimal(first_round["deposit_amount"]), 30000)
         self.assertEqual(Decimal(self.search(self.number)["effective_cny"]), 0)
         upload(self.files, self.owner, "迟到.png", first, expected=409)
         self.do("reject", opinion=" ", expected=400)
@@ -80,6 +82,10 @@ class Sales(ServiceCase):
         self.do("edit", description="补件完毕")
         self.do("submit", opinion="已签章")
         pending = self.read()
+        for action in ("approve", "reject"):
+            self.post(self.path+"/"+action, {"revision": first_round["revision"], "opinion": "旧页", "key": token()},
+                      expected=409)
+        self.assertEqual(self.read()["events"], pending["events"])
         self.assertEqual([r["id"] for r in self.post("workbench/search", {"query": self.number})["rows"]], [self.sale])
         self.assertEqual(self.read(self.files)["manage"], False)
 
@@ -109,6 +115,28 @@ class Sales(ServiceCase):
         self.assertEqual(file_request(path, self.owner), first)
         file_request(path.replace(rounds[1]["id"], rounds[2]["id"]), self.owner, expected=404)
         self.assert_no_posting()
+
+    def test_contract_dialog_keeps_original_customer_and_number(self):
+        def context(row):
+            return {"X-Sale-Context": quote(f"{row['customer_id']}:{row['number']}")}
+
+        data = image_sample("PNG")
+        original = self.read()
+        form = dict(self.form, items=original["items"], customer=self.client())
+        del form["owner"]
+        self.do("edit", **form)
+        upload(self.files, self.owner, "原客户.png", data, headers=context(original), expected=409)
+        changed = self.read()
+        form["number"] = "新号-%-" + token()
+        self.do("edit", **form)
+        upload(self.files, self.owner, "旧单号.png", data, headers=context(changed), expected=409)
+        self.assertEqual(self.read(self.files)["rows"], [])
+        current = context(self.read())
+        key = token()
+        link = upload(self.files, self.owner, "新合同.png", data, headers=current, key=key)
+        self.assertEqual(upload(self.files, self.owner, "新合同.png", data, headers=current, key=key), link)
+        upload(self.files, self.owner, "附页.png", data, headers=current)
+        self.assertEqual(len(self.read(self.files)["rows"]), 2)
 
     def test_correction_and_dependencies(self):
         rows = self.read()["items"]
@@ -250,3 +278,20 @@ class Sales(ServiceCase):
             SELECT count(*) FROM audit_event WHERE document_id=%s AND action IN ('sale.approve','sale.reject')
         """, (self.sale,)).fetchone()[0], 1)
         self.assert_no_posting()
+
+    def test_unchanged_items_belong_to_this_order(self):
+        original = self.read()
+        another = self.post("sales", dict(self.form, key=token(), number=token(), customer_contract_number=""),
+                            expected=201)
+        foreign = self.read("sales/" + another["id"])["items"][0]["id"]
+        first, second = original["items"]
+        form = self.form.copy()
+        del form["owner"]
+        for invalid in (foreign, first["id"]):
+            self.do("edit", **dict(form, items=[first["id"], invalid]), expected=409)
+        self.assertEqual(self.read()["revision"], original["revision"])
+        self.do("edit", **dict(form, items=[second["id"], first["id"]]))
+        self.assertEqual(self.read()["items"], [second, first])
+        self.assertEqual(self.db.execute("""
+            SELECT after_state->'items' FROM audit_event WHERE document_id=%s AND action='sale.edit'
+        """, (self.sale,)).fetchall(), [([second, first],)])
