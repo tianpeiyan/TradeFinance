@@ -1412,3 +1412,137 @@ scenario('私有附件 · 替换区拖放和粘贴只选新文件，取消不写
   await button(dialog, '关闭').click();
   await expect(dialog).not.toBeVisible();
 });
+
+scenario('私有附件 · 双页签排队替换和解除只作用于原关联，冲突须明确告知', async page => {
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  const owner = (await (await page.request.get(origin + '/api/me')).json()).id;
+  const customer = await submitAs(page, 'customers', {
+    owner, name: '合成双页签客户', code: 'DUAL-86', contact: '', key: crypto.randomUUID(),
+  }, 201);
+  const contract = '同名合同.png';
+  const appendix = '附录.png';
+  // Different bytes under the same name distinguish the two revisions from the original.
+  const [old, first, second, extra] = (await page.evaluate(() => {
+    const canvas = globalThis.document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const ctx = canvas.getContext('2d');
+    return ['black', 'orange', 'blue', 'red'].map(color => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 8, 8);
+      return canvas.toDataURL().split(',')[1];
+    });
+  })).map(data => Buffer.from(data, 'base64'));
+  const file = (name, buffer) => ({ name, buffer, mimeType: 'image/png' });
+  const cases = [
+    ['正常替换', '替换', null],
+    ['直接冲突', '替换', '替换', false],
+    ['排队替换遇替换', '替换', '替换'],
+    ['排队替换遇解除', '替换', '解除关联'],
+    ['排队解除遇替换', '解除关联', '替换'],
+    ['正常解除', '解除关联', null],
+  ];
+  const drafts = [];
+  for (const [description, action, rival, queued = true] of cases) {
+    const sale = await submitAs(page, 'sales', {
+      customer: customer.id, owner, date: '2026-12-01', amount: '100', description,
+      currency: 'CNY', rate: '1', key: crypto.randomUUID(),
+    }, 201);
+    const url = origin + '/api/attachments/sale/' + sale.id + '/contract';
+    const uploaded = await page.request.post(url + '/upload', {
+      data: old, headers: { Origin: origin, 'Content-Type': 'application/octet-stream', 'X-TradeFinance': '1',
+        'X-File-Name': encodeURIComponent(contract), 'X-Request-Id': crypto.randomUUID() },
+    });
+    assert.equal(uploaded.status(), 201);
+    drafts.push({ description, action, rival, queued, url, id: (await uploaded.json()).id });
+  }
+  for (const tab of [page, other]) await button(tab, '销售订单').click();
+  const a = page.getByRole('dialog');
+  const b = other.getByRole('dialog');
+  const conflicts = [];
+  for (const { description, action, rival, queued, url, id } of drafts) {
+    const row = dialog => dialog.locator(`[data-current] [data-file="${id}"]`);
+    async function prepare(dialog, operation, reason, bytes) {
+      await button(row(dialog), operation).click();
+      await field(row(dialog), 'reason').fill(reason);
+      if (operation === '替换') await row(dialog).locator('input[type=file]').setInputFiles(file(contract, bytes));
+      return button(row(dialog), operation === '替换' ? '确认替换' : '确认解除');
+    }
+    for (const tab of [page, other]) {
+      await button(tab.getByRole('row').filter({ hasText: description }), '合同附件').click();
+      await expect(row(tab.getByRole('dialog'))).toBeVisible();
+    }
+    const confirm = await prepare(a, action, '甲页确认', first);
+    const writes = [];
+    const record = response => {
+      if (response.request().method() === 'POST' && response.url().startsWith(url + '/')) writes.push(response);
+    };
+    page.on('response', record);
+    let release;
+    if (queued) {
+      // Only delay delivery. Both tabs commit through the real service.
+      const held = Promise.withResolvers();
+      await page.route(url + '/upload', route => held.resolve(route), { times: 1 });
+      await a.locator('input[multiple]').setInputFiles(file(appendix, extra));
+      const route = await held.promise;
+      const response = await route.fetch();
+      assert.equal(response.status(), 201);
+      release = () => route.fulfill({ response });
+      await confirm.click();
+      await expect(row(a)).toContainText('正在保存');
+    }
+    if (rival) {
+      const otherConfirm = await prepare(b, rival, '乙页确认', second);
+      await otherConfirm.click();
+      await expect(row(b)).toHaveCount(0);
+    }
+    if (queued) await release();
+    else await confirm.click();
+    await expect(a.locator('[aria-busy=true]')).toHaveCount(0);
+    page.off('response', record);
+
+    const { rows } = await (await page.request.get(url)).json();
+    const live = rows.filter(r => !r.removed_at && r.name === contract);
+    const history = rows.filter(r => r.removed_at);
+    const replaced = (rival || action) === '替换';
+    assert.deepEqual(history.map(r => [r.id, r.reason]), [[id, rival ? '乙页确认' : '甲页确认']]);
+    assert.equal(live.length, replaced ? 1 : 0);
+    assert.equal(rows.length, 1 + live.length + Number(queued));
+    async function checkBytes(path, bytes) {
+      const result = await page.request.get(url + '/' + path);
+      assert.equal(result.status(), 200);
+      assert.ok((await result.body()).equals(bytes));
+    }
+    await checkBytes('history/' + id, old);
+    if (replaced) await checkBytes('current/' + live[0].id, rival ? second : first);
+    if (queued) {
+      const extras = rows.filter(r => r.name === appendix);
+      assert.equal(extras.length, 1);
+      await checkBytes('current/' + extras[0].id, extra);
+      assert.equal(writes[0].status(), 201);
+      assert.equal(writes[0].request().headers()['x-replace-id'], undefined);
+      await expect(a.locator('[data-current]')).toContainText(appendix);
+      await expect(a.locator('[data-current] [data-file]')).toHaveCount(1 + live.length);
+      if (replaced) await expect(a.locator(`[data-current] [data-file="${live[0].id}"]`)).toHaveCount(1);
+    } else {
+      await expect(field(row(a), 'reason')).toHaveValue('甲页确认');
+      await expect(row(a)).toContainText('原关联已变更');
+    }
+    if (queued && rival) {
+      const alerts = await a.locator('[role=alert]:visible').allTextContents();
+      const informed = alerts.some(t => t.includes(action) && /未生效.*核对最新版本/.test(t));
+      conflicts.push([description, writes.map(w => w.status()), informed]);
+    } else {
+      assert.deepEqual(writes.map(w => w.status()), queued ? [201, replaced ? 201 : 200] : [409]);
+    }
+    if (writes.length > Number(queued)) {
+      const req = writes.at(-1).request();
+      if (action === '替换') assert.equal(req.headers()['x-replace-id'], id);
+      else assert.equal(req.url(), url + '/' + id + '/remove');
+    }
+    for (const dialog of [a, b]) await button(dialog, '关闭').click();
+  }
+  assert.equal(conflicts.length, 3);
+  for (const [name, statuses, informed] of conflicts) console.log(name, statuses, '冲突提示', informed);
+  assert.deepEqual(conflicts, drafts.filter(d => d.queued && d.rival).map(d => [d.description, [201, 409], true]));
+});
