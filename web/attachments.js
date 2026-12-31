@@ -33,25 +33,79 @@ export function savingAttachments(dialog) {
   return !!dialog.querySelector('[data-attachments][aria-busy="true"]');
 }
 
-// An editor owns its drop and paste events. Never also send these files to
-// the dialog's automatic upload queue. Text pastes retain their native behavior.
-function fileTransfers(host, zone, accept, signal) {
-  host.addEventListener('dragover', event => {
-    event.preventDefault();
-    event.stopPropagation();
-    zone.classList.add('dragging');
-  }, { signal });
-  host.addEventListener('dragleave', () => zone.classList.remove('dragging'), { signal });
-  function receive(event) {
-    const data = event.dataTransfer || event.clipboardData;
-    if (event.type === 'paste' && !data?.files.length && !data?.types.includes('Files')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    zone.classList.remove('dragging');
-    accept(data?.files || []);
+export function unsavedAttachments(dialog) {
+  return !!dialog.querySelector('[data-upload]') ||
+    [...dialog.querySelectorAll('.file-editor input')].some(input => input.value);
+}
+
+function dropArea(replace, help) {
+  const idle = replace ? '选择新文件或拖到这里' : '选择文件或拖到这里';
+  const over = replace ? '松开选为替换文件，确认后生效' : '松开即可上传并自动保存';
+  return `<div data-drop>
+    <input type="file" ${replace ? '' : 'multiple'} accept="${extensions}" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+    </svg>
+    <div><strong aria-live="polite" data-idle="${idle}" data-over="${over}">${idle}</strong>${help}</div>
+    ${replace ? action('选择新文件') : action('选择文件', 'primary')}
+  </div>`;
+}
+
+// Resolve one destination for the entire dialog. An editor owns its files,
+// including pastes in the reason field. Drops elsewhere must never auto-save.
+function fileTransfers(dialog, signal) {
+  const receivers = new WeakMap();
+  let active;
+  function mark(zone, over) {
+    zone.classList.toggle('dragging', over);
+    const hint = zone.querySelector('[data-idle]');
+    hint.textContent = over ? hint.dataset.over : hint.dataset.idle;
   }
-  host.addEventListener('drop', receive, { signal });
-  host.addEventListener('paste', receive, { signal });
+  function highlight(zone) {
+    if (active === zone) return;
+    if (active) mark(active, false);
+    active = zone;
+    if (active) mark(active, true);
+  }
+  const clear = () => highlight(null);
+  function hover(event) {
+    const data = event.dataTransfer;
+    if (!data?.types.includes('Files')) return clear();
+    event.preventDefault();
+    const editor = event.target.closest('.file-editor');
+    const zone = editor ? editor.querySelector('[data-drop]') : event.target.closest('[data-drop]');
+    const allowed = zone && !zone.querySelector('button').disabled;
+    data.dropEffect = allowed ? 'copy' : 'none';
+    highlight(allowed ? zone : null);
+  }
+  dialog.addEventListener('dragenter', hover, { signal });
+  dialog.addEventListener('dragover', hover, { signal });
+  dialog.addEventListener('dragleave', event => {
+    const host = active?.closest('.file-editor') || active;
+    if (host?.contains(event.target) && !host.contains(event.relatedTarget)) clear();
+  }, { signal });
+  window.addEventListener('dragend', clear, { signal });
+  window.addEventListener('blur', clear, { signal });
+  window.addEventListener('keydown', event => {
+    if (active && event.key === 'Escape') {
+      event.preventDefault();
+      clear();
+    }
+  }, { signal });
+  function receive(event) {
+    clear();
+    const data = event.dataTransfer || event.clipboardData;
+    const paste = event.type === 'paste';
+    const fileTransfer = data?.types.includes('Files') || data?.files.length;
+    if (!fileTransfer && (paste || data?.types.includes('text/plain'))) return;
+    event.preventDefault();
+    if (event.target.closest('[role=alertdialog]')) return;
+    const host = event.target.closest('.file-editor') || (paste ? dialog : event.target.closest('[data-drop]'));
+    receivers.get(host)?.(data?.files || []);
+  }
+  dialog.addEventListener('drop', receive, { signal });
+  dialog.addEventListener('paste', receive, { signal });
+  return receivers;
 }
 
 export function attachments({ api, dialog, modal, me, path, title, subject, back = '', invalidate, onChange }) {
@@ -73,7 +127,7 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   const history = root.querySelector('details');
   const picker = root.querySelector('[data-picker]');
   const access = me.accessVersion;
-  let limit, manage;
+  let limit, manage, receivers;
 
   // Recheck the session after receiving the list. A download also re-reads
   // that list to validate its exact relation after a potentially long transfer.
@@ -232,12 +286,9 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   }
 
   function showPicker() {
-    picker.innerHTML = `<div data-drop>
-      <input type="file" multiple accept="${extensions}" hidden>
-      <div><strong>拖入文件或粘贴截图</strong>
-      <p class="muted">支持多选并自动保存 · 单个文件上限 ${size(limit)}</p>
-      <p class="muted">Word (DOCX)、Excel (XLSX)、PDF、PNG、JPEG</p></div>
-      ${action('选择文件', 'primary')}</div><p class="field-error" role="alert"></p>`;
+    picker.innerHTML = dropArea(false, `<p class="muted">可多选或粘贴截图，逐份自动保存</p>
+      <p class="muted">DOCX、XLSX、PDF、PNG、JPEG <span>单个文件上限 ${size(limit)}</span></p>`) +
+      '<p class="field-error" role="alert"></p>';
     const drop = picker.querySelector('[data-drop]');
     const input = drop.querySelector('input');
     function accept(files) {
@@ -247,10 +298,13 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     drop.querySelector('button').onclick = () => input.click();
     drop.querySelector('button').focus({ preventScroll: true });
     input.onchange = () => {
+      if (!input.files.length) return;
       accept(input.files);
       input.value = '';
     };
-    fileTransfers(dialog, drop, accept, events.signal);
+    receivers = fileTransfers(dialog, events.signal);
+    receivers.set(drop, accept);
+    receivers.set(dialog, accept);
   }
 
   function entry(row) {
@@ -302,9 +356,8 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     const panel = document.createElement('div');
     panel.className = 'file-editor';
     panel.innerHTML = `<p>原件会保留在历史记录中。</p>
-      ${replacing ? `<div class="row-actions">
-        ${action('选择新文件')}<input type="file" accept="${extensions}" hidden>
-        <span class="muted" aria-live="polite">可在此拖入或粘贴一份新文件</span></div>` : ''}
+      ${replacing ? dropArea(true, '<p class="muted">仅选一份，也可粘贴截图</p>') +
+        `<div class="row-actions" data-selected hidden><span aria-live="polite"></span>${action('移除', 'quiet')}</div>` : ''}
       <label>${required(replacing ? '替换原因' : '解除原因')}<input name="reason" maxlength="128" autocomplete="off"></label>
       <p class="field-error" role="alert"></p>
       <div class="row-actions">${action('取消', 'quiet')}${replacing ? action('确认替换', 'primary') : action('确认解除', 'danger')}</div>`;
@@ -315,35 +368,46 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
     const fileInput = panel.querySelector('[type=file]');
     let key = crypto.randomUUID();
     reasonInput.oninput = () => { key = crypto.randomUUID(); };
-    const choose = fileInput?.previousElementSibling;
+    const choose = panel.querySelector('[data-drop] button');
     if (fileInput) {
+      const selected = panel.querySelector('[data-selected]');
       choose.onclick = () => fileInput.click();
-      fileInput.onchange = () => {
+      function selectionChanged() {
         key = crypto.randomUUID();
         delete status.dataset.failedAction;
         const file = fileInput.files[0];
-        fileInput.nextElementSibling.textContent = file ? file.name + ' · ' + size(file.size) : '未选择文件';
+        selected.hidden = !file;
+        selected.querySelector('span').textContent = file ? file.name + ' · ' + size(file.size) : '';
         status.textContent = file ? check(file, limit) || '' : '';
+      }
+      fileInput.onchange = selectionChanged;
+      selected.querySelector('button').onclick = () => {
+        fileInput.value = '';
+        selectionChanged();
+        choose.focus();
       };
     }
-    fileTransfers(panel, panel, files => {
+    receivers.set(panel, files => {
       if (confirm.disabled) return;
       if (!replacing) {
         status.textContent = '解除关联无需上传文件';
         return;
       }
+      if (files.length !== 1) {
+        status.textContent = files.length ? '替换时请只选择一份新文件' : '无法读取文件，请使用「选择新文件」';
+        return;
+      }
       // Copy the chosen file while the drag/clipboard data is still readable.
       const selected = new DataTransfer();
-      if (files.length === 1) selected.items.add(files[0]);
+      selected.items.add(files[0]);
       fileInput.files = selected.files;
       fileInput.onchange();
-      if (!files.length) status.textContent = '无法读取文件，请使用「选择新文件」';
-      if (files.length > 1) status.textContent = '替换时请只选择一份新文件';
     });
     (choose || reasonInput).focus();
     cancel.onclick = () => {
       panel.remove();
       for (const button of changes) button.disabled = false;
+      changes[replacing ? 0 : 1].focus();
     };
     function busy(value) {
       download.disabled = value;

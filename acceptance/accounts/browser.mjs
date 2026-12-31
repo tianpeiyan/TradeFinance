@@ -225,17 +225,20 @@ scenario('私有附件 · 老板从单位拖入证照、粘贴截图、多选文
   const badge = page.locator('.brand');
   const jpg = { name: '营业执照.jpg', mimeType: 'image/jpeg', buffer: await badge.screenshot({ type: 'jpeg' }) };
   const png = { name: '年检截图.png', mimeType: 'image/png', buffer: await badge.screenshot() };
-  async function transfer(type, file) {
-    return dialog.locator('[data-drop]').evaluate((el, { type, name, mimeType, bytes }) => {
+  async function transfer(type, file, text) {
+    return dialog.locator('[data-drop]').evaluate((el, { type, name, mimeType, bytes, text }) => {
       const data = new globalThis.DataTransfer();
       if (bytes) data.items.add(new File([new Uint8Array(bytes)], name, { type: mimeType }));
-      else data.setData('text/plain', '普通文字');
+      else if (text) data.setData('text/plain', text);
       const init = { bubbles: true, cancelable: true, dataTransfer: data, clipboardData: data };
       return el.dispatchEvent(type === 'drop' ? new globalThis.DragEvent(type, init) :
         new globalThis.ClipboardEvent(type, init));
-    }, { type, name: file?.name, mimeType: file?.mimeType, bytes: file && [...file.buffer] });
+    }, { type, name: file?.name, mimeType: file?.mimeType, bytes: file && [...file.buffer], text });
   }
-  assert.ok(await transfer('paste'));
+  assert.ok(await transfer('paste', null, '普通文字'));
+  assert.ok(await transfer('drop', null, '普通文字'));
+  await expect(dialog.locator('[role=alert]:visible')).toHaveCount(0);
+  // An unreadable drop has no payload, unlike a plain-text transfer.
   await transfer('drop');
   await expect(dialog).toContainText('无法读取文件，请使用「选择文件」');
   await expect(button(dialog, '选择文件')).toBeEnabled();
@@ -1096,6 +1099,7 @@ scenario('私有附件 · 单独撤销银行资料下载权，旧页面和迟到
   await expect(dialog).toContainText(sensitive);
   await expect(button(dialog, '选择文件')).toHaveCount(0);
   await expect(button(dialog, '替换')).toHaveCount(0);
+  await expect(dialog.locator('[data-drop], input[type=file]')).toHaveCount(0);
   await original(staff, dialog, sample(sensitive, 'scan.pdf'));
   await grant('bank_file.download', false);
   await expect(body).not.toContainText(sensitive);
@@ -1540,9 +1544,273 @@ scenario('私有附件 · 双页签排队替换和解除只作用于原关联，
       if (action === '替换') assert.equal(req.headers()['x-replace-id'], id);
       else assert.equal(req.url(), url + '/' + id + '/remove');
     }
-    for (const dialog of [a, b]) await button(dialog, '关闭').click();
+    await button(a, '关闭').click();
+    // A direct 409 keeps its unsaved file and reason until explicitly discarded.
+    if (!queued) await button(page.getByRole('alertdialog'), '放弃修改').click();
+    await button(b, '关闭').click();
   }
   assert.equal(conflicts.length, 3);
   for (const [name, statuses, informed] of conflicts) console.log(name, statuses, '冲突提示', informed);
   assert.deepEqual(conflicts, drafts.filter(d => d.queued && d.rival).map(d => [d.description, [201, 409], true]));
+});
+
+// Let Chromium cancel its own picker. Clearing the input or dispatching a JS
+// event would not exercise the browser's trusted, bubbling cancel event.
+async function cancelChooser(page, choose, multiple) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true, cancel: true });
+  await page.evaluate(() => {
+    globalThis.pickerCancel = null;
+    globalThis.document.addEventListener('cancel', e => {
+      globalThis.pickerCancel = [e.isTrusted, e.bubbles, e.target.type, e.target.multiple];
+    }, { capture: true, once: true });
+  });
+  await choose.press('Enter');
+  const event = await page.evaluate(() => globalThis.pickerCancel);
+  await cdp.detach();
+  assert.deepEqual(event, [true, true, 'file', multiple]);
+  const stillOpen = await page.locator('#dialog').evaluate(el => el.open);
+  console.log('原生取消', event, '业务窗口保留', stillOpen);
+  assert.ok(stillOpen);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.locator('#dialog [role=alert]:visible')).toHaveCount(0);
+}
+
+scenario('私有附件 · 原生取消后可重选，替换文件与原因可单独保留和移除', async page => {
+  const owner = (await (await page.request.get(origin + '/api/me')).json()).id;
+  const customer = await submitAs(page, 'customers', {
+    owner, name: '海宁五金', code: 'SALE-89', contact: '', key: crypto.randomUUID(),
+  }, 201);
+  const sale = await submitAs(page, 'sales', {
+    customer: customer.id, owner, date: '2026-12-01', amount: '960', description: '签章核对',
+    currency: 'CNY', rate: '1', key: crypto.randomUUID(),
+  }, 201);
+  const url = origin + '/api/attachments/sale/' + sale.id + '/contract';
+  const list = async () => (await (await page.request.get(url)).json()).rows;
+  await button(page, '销售订单').click();
+  const open = button(page.getByRole('row').filter({ hasText: '签章核对' }), '合同附件');
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  const choose = button(dialog, '选择文件');
+  const current = dialog.locator('[data-current] [data-file]');
+  const panel = current.locator('.file-editor');
+  const reason = field(panel, 'reason');
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().startsWith(url)) writes.push(decodeURIComponent(req.headers()['x-file-name']));
+  });
+  await cancelChooser(page, choose, true);
+  assert.deepEqual(writes, []);
+  const first = sample('A.pdf', 'scan.pdf');
+  const picker = page.waitForEvent('filechooser');
+  await choose.click();
+  await (await picker).setFiles(first);
+  await expect(current).toHaveText([/A.pdf/]);
+  const before = await list();
+  await button(current, '替换').click();
+  await reason.fill('补签章');
+  const input = panel.locator('input[type=file]');
+  const next = sample('B.pdf', 'scan.pdf');
+  await input.setInputFiles(next);
+  await cancelChooser(page, button(panel, '选择新文件'), false);
+  await expect(reason).toHaveValue('补签章');
+  await expect(panel).toContainText(next.name);
+  assert.equal(await input.evaluate(el => el.files[0].name), next.name);
+  await page.keyboard.press('Escape');
+  await button(page.getByRole('alertdialog'), '继续编辑').click();
+  await expect(panel).toContainText(next.name);
+  await button(panel, '移除').click();
+  await expect(reason).toHaveValue('补签章');
+  await expect(panel).not.toContainText(next.name);
+  assert.equal(await input.evaluate(el => el.files.length), 0);
+  await button(dialog, '关闭窗口').click();
+  await button(page.getByRole('alertdialog'), '继续编辑').click();
+  await expect(reason).toHaveValue('补签章');
+  await input.setInputFiles(next);
+  await button(panel, '取消').click();
+  await expect(panel).toHaveCount(0);
+  await expect(current).toHaveText([/A.pdf/]);
+  assert.deepEqual(writes, ['A.pdf']);
+  assert.deepEqual(await list(), before);
+  await original(page, current, first);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // The discard prompt must not hold either the old view or its inputs across logout.
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  await open.click();
+  await button(current, '替换').click();
+  await input.setInputFiles(next);
+  await reason.fill('补签章');
+  await button(dialog, '关闭').click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await signOut(other);
+  await expect(field(page, 'login')).toBeVisible();
+  await expect(page.locator('dialog *')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('B.pdf');
+  assert.deepEqual(writes, ['A.pdf']);
+});
+
+scenario('业务表单 · 仅未保存的改动需确认放弃，继续编辑保留内容，保存中不能关闭', async page => {
+  await button(page, '客户管理').click();
+  const add = button(page, '新增客户');
+  const dialog = page.getByRole('dialog');
+  const prompt = page.getByRole('alertdialog');
+  await add.click();
+  const name = field(dialog, 'name');
+  await name.fill('合成客户');
+  await button(dialog, '关闭窗口').click();
+  assert.ok(await prompt.isVisible(), '有输入时需确认放弃');
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveValue('合成客户');
+  await name.fill('');
+  await button(dialog, '取消').click();
+  await expect(add).toBeFocused();
+
+  await add.click();
+  await name.fill('合成客户');
+  await field(dialog, 'code').fill('FORM-89');
+  const held = Promise.withResolvers();
+  await page.route('**/api/parties', route => held.resolve(route), { times: 1 });
+  await button(dialog, '保存客户').click();
+  const route = await held.promise;
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveCount(0);
+  await expect(name).toHaveValue('合成客户');
+  await route.continue();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('searchbox').fill('FORM-89');
+  await button(page, '查询').click();
+  await expect(page.getByRole('row').filter({ hasText: 'FORM-89' })).toContainText('合成客户');
+
+  await button(page, '销售订单').click();
+  const draft = button(page, '新增销售草稿');
+  await draft.click();
+  await expect(field(dialog, 'amount')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(draft).toBeFocused();
+  await draft.click();
+  await field(dialog, 'amount').fill('256.80');
+  await button(dialog, '取消').click();
+  await button(prompt, '继续编辑').click();
+  await expect(field(dialog, 'amount')).toHaveValue('256.80');
+  await page.keyboard.press('Escape');
+  await button(prompt, '放弃修改').click();
+  await expect(draft).toBeFocused();
+});
+
+scenario('私有附件 · 拖入未松手、切换落点、拖出、取消和放下只作用于当前区域', async page => {
+  const { id, base } = await attachmentParty(page, 'DROP-89', '单位证照');
+  const dialog = page.getByRole('dialog');
+  const add = dialog.locator('[data-picker] [data-drop]');
+  const panel = dialog.locator('.file-editor');
+  const replace = panel.locator('[data-drop]');
+  const current = dialog.locator('[data-current] [data-file]');
+  const cdp = await page.context().newCDPSession(page);
+  const sent = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().startsWith(base)) sent.push(decodeURIComponent(req.headers()['x-file-name']));
+  });
+  const files = names => ({ items: [], files: names.map(n => process.env.TF_BROWSER_FILES + '/' + n), dragOperationsMask: 1 });
+  const pair = files(['scan.pdf', 'doc.docx']);
+  const one = files(['sheet.xlsx']);
+  async function drag(type, target, data = pair) {
+    const { x, y, width, height } = await target.boundingBox();
+    await cdp.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data });
+  }
+  const capture = async name => {
+    if (process.env.TF_BROWSER_SCREENSHOTS) {
+      await page.screenshot({ path: process.env.TF_BROWSER_SCREENSHOTS + '/89-' + name + '.png' });
+    }
+  };
+  const colors = zone => zone.evaluate(el => {
+    const style = globalThis.getComputedStyle(el);
+    return [style.borderColor, style.backgroundColor];
+  });
+  const adding = '松开即可上传并自动保存';
+  const replacing = '松开选为替换文件，确认后生效';
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture('before');
+  const normal = await colors(add);
+  const choose = button(add, '选择文件');
+  await drag('dragEnter', choose);
+  await drag('dragOver', choose);
+  await capture('over');
+  assert.ok(await add.getByText(adding).isVisible(), '文件未松手须提示自动保存');
+  assert.deepEqual(sent, []);
+  const active = await colors(add);
+  assert.ok(active.every((color, i) => color !== normal[i]));
+  for (const target of [add.locator('svg'), add.getByText(adding), choose]) {
+    await drag('dragOver', target);
+    await expect(add.getByText(adding)).toBeVisible();
+    assert.deepEqual(await colors(add), active);
+  }
+  await drag('dragOver', dialog.locator('h2'));
+  await expect(add.getByText('选择文件或拖到这里')).toBeVisible();
+  await expect(add).toHaveCSS('border-top-style', 'dashed');
+  assert.deepEqual(await colors(add), normal);
+  assert.deepEqual(sent, []);
+  await drag('dragOver', choose);
+  await expect(add.getByText(adding)).toBeVisible();
+  // CDP dragCancel ends the protocol operation without a DOM key event.
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await colors(add), normal);
+  await drag('dragCancel', choose);
+  await expect(add).toContainText('粘贴截图');
+  const text = { items: [{ mimeType: 'text/plain', data: '普通文字' }], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop']) {
+    await drag(type, choose, text);
+    assert.deepEqual(await colors(add), normal);
+    await expect(dialog.getByText(adding)).toHaveCount(0);
+  }
+  await expect(dialog.locator('[role=alert]:visible')).toHaveCount(0);
+  await drag('dragEnter', choose);
+  await drag('dragOver', choose);
+  assert.deepEqual(sent, []);
+  await drag('drop', choose);
+  await expect(current).toHaveCount(2);
+  assert.deepEqual(sent, ['scan.pdf', 'doc.docx']);
+  for (const name of sent) await expect(current.filter({ hasText: name })).toContainText(/\d (?:B|KiB).*已保存/s);
+  await capture('saved');
+
+  await button(current.filter({ hasText: 'scan.pdf' }), '替换').click();
+  const idle = await colors(replace);
+  await drag('dragEnter', choose, one);
+  await drag('dragOver', choose, one);
+  await expect(add.getByText(adding)).toBeVisible();
+  const reselect = button(panel, '选择新文件');
+  await drag('dragOver', reselect, one);
+  await expect(replace.getByText(replacing)).toBeVisible();
+  assert.ok((await colors(replace)).every((color, i) => color !== idle[i]));
+  assert.deepEqual(await colors(add), normal);
+  await expect(add.getByText(adding)).toHaveCount(0);
+  assert.deepEqual(sent, ['scan.pdf', 'doc.docx']);
+  await capture('replace');
+  await drag('drop', reselect, one);
+  await expect(panel).toContainText('sheet.xlsx');
+  assert.deepEqual(await colors(replace), idle);
+  assert.deepEqual(sent, ['scan.pdf', 'doc.docx']);
+  await button(dialog, '返回单位资料').click();
+  await button(page.getByRole('alertdialog'), '继续编辑').click();
+  await expect(panel).toContainText('sheet.xlsx');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await capture('narrow');
+  await button(panel, '确认替换').scrollIntoViewIfNeeded();
+  await capture('narrow-selected');
+  await button(panel, '取消').click();
+  await cancelChooser(page, choose, true);
+  await expect(current).toHaveCount(2);
+  await submitAs(page, 'parties/' + id + '/accounts', {
+    account_type: 'corporate', holder: '合成单位', bank_name: '合成支行', number: '000012348901',
+    key: crypto.randomUUID(), revision: 1, is_default: true,
+  }, 201);
+  await button(dialog, '返回单位资料').click();
+  await button(dialog.locator('.bank-entry'), '银行资料').click();
+  await cancelChooser(page, button(dialog, '选择文件'), true);
+  await expect(dialog).toContainText('尾号 8901');
+  assert.deepEqual(sent, ['scan.pdf', 'doc.docx']);
 });
