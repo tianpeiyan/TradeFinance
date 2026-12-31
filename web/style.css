@@ -271,3 +271,17 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
   .sale-line label:first-of-type { grid-column: 1 / -1; }
   .sale-history .details { grid-template-columns: minmax(0,1fr); }
 }
+
+/* 采购、关联和待审批合同 */
+.inbox-title { padding: 11px 16px; font-size: 15px; margin: 0; background: #f0f4fb; }
+.vendor-search { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr) auto; align-items: end; gap: 8px; }
+.vendor-search .button { min-height: 37px; }
+.purchase-totals b { white-space: normal; overflow-wrap: anywhere; }
+.purchase-totals:empty { display: none; }
+.sale-history .purchase-totals { padding: 7px 0; }
+[data-review] .bank-default { margin-top: 8px; }
+[data-review] p { margin-bottom: 4px; }
+@media (max-width: 680px) {
+  .vendor-search { grid-template-columns: minmax(0, 1fr) auto; }
+  .vendor-search label:last-of-type:has(+ [hidden]) { grid-column: 1 / -1; }
+}

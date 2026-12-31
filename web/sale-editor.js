@@ -26,6 +26,12 @@ function format(value) {
   return (value < 0n ? '−' : '') + digits.slice(0, -2) + '.' + digits.slice(-2);
 }
 
+export function depositAmount(amount, basis, value) {
+  const total = fixed(amount), input = fixed(value);
+  if (input == null || total == null) return null;
+  return format(basis === 'percent' ? (total * input + 5000n) / 10000n : input);
+}
+
 export function bindDeposit(form, row = {}) {
   const { amount, deposit_basis: basis, deposit_value: value, currency, rate } = form.elements;
   amount.value = row.amount ?? '';
@@ -35,11 +41,11 @@ export function bindDeposit(form, row = {}) {
     const percent = basis.value === 'percent';
     form.querySelector('[data-basis]').textContent = percent ? '定金比例（%）' : '约定定金';
     value.max = percent ? '100' : amount.value;
-    const total = fixed(amount.value), input = fixed(value.value);
+    const total = fixed(amount.value);
     const fx = fixed(rate?.value ?? row.rate, 6);
     const cny = total == null || fx == null ? '—' : format((total * fx + 500000n) / 1000000n);
-    const due = input == null || total == null ? null : percent ? (total * input + 5000n) / 10000n : input;
-    const result = due == null ? '未约定' : (currency?.value || row.currency) + ' ' + format(due);
+    const due = depositAmount(amount.value, basis.value, value.value);
+    const result = due == null ? '未约定' : (currency?.value || row.currency) + ' ' + due;
     form.querySelector('[data-deposit]').textContent = '合同折合人民币 ' + cny + ' 元　·　约定定金 ' + result;
   }
   basis.onchange = () => { value.value = ''; preview(); value.focus(); };
