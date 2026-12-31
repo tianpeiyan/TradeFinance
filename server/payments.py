@@ -14,33 +14,33 @@ COMMANDS = {"edit": form.FORM, "delete": (), "submit": CHECK, "approve": (*CHECK
 
 
 def register(app, signed_in, fields):
-    @app.post("/api/payments/search")
-    @app.post("/api/workbench/payments")
-    @app.get("/api/sales/<uuid:sale>/payments")
-    @app.get("/api/purchases/<uuid:purchase>/payments")
+    @app.post("/api/payment-requests/search")
+    @app.post("/api/workbench/payment-requests")
+    @app.get("/api/sales/<uuid:sale>/payment-requests")
+    @app.get("/api/purchases/<uuid:purchase>/payment-requests")
     @signed_in(business=True, read_only=True)
     def list_payments(db, key, person, sale=None, purchase=None):
         params = fields("query", "status") if request.method == "POST" else {}
         return query.search(db, person, sale=sale, purchase=purchase,
-                            inbox=request.path == "/api/workbench/payments", **params)
+                            inbox=request.path == "/api/workbench/payment-requests", **params)
 
-    @app.get("/api/payments/<uuid:target>")
+    @app.get("/api/payment-requests/<uuid:target>")
     @signed_in(business=True)
     def get_payment(db, key, person, target):
         return jsonify(flow.details(db, person, query.find(db, person, target)))
 
-    @app.post("/api/payments/<uuid:target>/reveal")
+    @app.post("/api/payment-requests/<uuid:target>/reveal")
     @signed_in(business=True, read_only=True)
     def reveal_payment(db, key, person, target):
         fields()
         row = query.find(db, person, target)
         if not query.can_reveal(row):
             abort(403)
-        number = form.number(db, target, row["account"])
+        number = form.number(db, row)
         record(db, person, "payment.reveal", target, None, {"account": row["account"]["id"]})
         return jsonify(number=number)
 
-    @app.post("/api/payments")
+    @app.post("/api/payment-requests")
     @signed_in(business=True)
     def new_payment(db, key, person):
         authorize(db, person, "payment.create")
@@ -53,7 +53,7 @@ def register(app, signed_in, fields):
         target = create_once(db, person, "payment.create", data, create, secret=form.secret(data))
         return jsonify(id=target), 201
 
-    @app.post("/api/payments/<uuid:target>/<action>")
+    @app.post("/api/payment-requests/<uuid:target>/<action>")
     @signed_in(business=True)
     def change_payment(db, key, person, target, action):
         if action not in COMMANDS:

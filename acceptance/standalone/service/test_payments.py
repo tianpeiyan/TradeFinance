@@ -95,7 +95,7 @@ class Payments(ServiceCase):
         return dict(base, **extra)
 
     def create(self, *items, **extra):
-        return "payments/"+self.call("payments", self.form(*items, **extra), 201)["id"]
+        return "payment-requests/"+self.call("payment-requests", self.form(*items, **extra), 201)["id"]
 
     def command(self, path, action, **extra):
         row = self.call(path)
@@ -125,7 +125,7 @@ class Payments(ServiceCase):
         return concurrent(self.db, [lambda args=args: run(*args) for args in commands])
 
     def test_numbers_cost_and_idempotency(self):
-        expense = self.call("payments/search", dict(query="", status=""))["company_expense_cny"]
+        expense = self.call("payment-requests/search", dict(query="", status=""))["company_expense_cny"]
         sale = self.sale()
         purchase = self.purchase(sale)
         order = "sales/"+sale["id"]
@@ -134,14 +134,14 @@ class Payments(ServiceCase):
         estimates = self.call(order)["estimates"]
         self.assertEqual(Decimal(estimates[0]["estimate_cny"]), 1700)
         form = self.form(line(900, purchase))
-        create = ("payments", form, 201)
+        create = ("payment-requests", form, 201)
         first, retry = self.race(create, create)
         self.assertEqual(first, retry)
-        path = "payments/"+first["id"]
+        path = "payment-requests/"+first["id"]
         self.assertEqual(self.call(path)["number"], "FK-"+sale["number"]+"-01")
-        self.call("payments", dict(form, notes="不同请求"), 409)
-        two = self.race(("payments", dict(form, key=key()), 201), ("payments", dict(form, key=key()), 201))
-        self.assertEqual({self.call("payments/"+r["id"])["number"] for r in two},
+        self.call("payment-requests", dict(form, notes="不同请求"), 409)
+        two = self.race(("payment-requests", dict(form, key=key()), 201), ("payment-requests", dict(form, key=key()), 201))
+        self.assertEqual({self.call("payment-requests/"+r["id"])["number"] for r in two},
                          {"FK-"+sale["number"]+"-"+n for n in ("02", "03")})
         self.do(path, "submit")
         self.assertEqual(self.call(path)["status"], "pending")
@@ -150,14 +150,14 @@ class Payments(ServiceCase):
         self.assertEqual(Decimal(self.call("purchases/"+purchase)["unpaid_amount"]), 3000)
         self.assertEqual(Decimal(self.call(order)["amount"]), 5000)
         self.assertEqual(self.call(order)["estimates"], estimates)
-        result = self.call("payments/search", dict(query=sale["number"], status="due"))
+        result = self.call("payment-requests/search", dict(query=sale["number"], status="due"))
         self.assertEqual([item["id"] for item in result["rows"]], [first["id"]])
         self.assertEqual(Decimal(result["due_cny"]), 900)
         self.assertEqual(Decimal(result["paid_cny"]), 0)
         self.assertEqual(result["company_expense_cny"], expense)
         self.do(path, "void", confirm=self.call(path)["number"], reason="误录")
         self.assertEqual(self.call(path)["status"], "void")
-        other = "payments/"+two[0]["id"]
+        other = "payment-requests/"+two[0]["id"]
         self.do(other, "delete")
         self.call(other, status=403)
 
@@ -169,7 +169,7 @@ class Payments(ServiceCase):
         self.assertRegex(self.call(mixed)["number"], r"^FK-[0-9]{8}$")
         self.approve(mixed)
         for sale, expected in ((a, 800), (b, 1200)):
-            own = self.call("sales/"+sale["id"]+"/payments")
+            own = self.call("sales/"+sale["id"]+"/payment-requests")
             self.assertEqual(Decimal(own["due_cny"]), expected)
             self.assertEqual(Decimal(own["rows"][0]["amount"]), expected)
         self.assertEqual(Decimal(self.call(mixed)["due"]), 2000)
@@ -178,7 +178,7 @@ class Payments(ServiceCase):
         company = self.create(line(60), payee="", payee_name="临时收款方")
         self.approve(company)
         self.assertIsNone(self.call(company)["lines"][0]["sale_id"])
-        self.assertEqual(Decimal(self.call("sales/"+a["id"]+"/payments")["due_cny"]), 820)
+        self.assertEqual(Decimal(self.call("sales/"+a["id"]+"/payment-requests")["due_cny"]), 820)
         self.source_action("purchases/"+x, "void", 409, reason="误录", confirm=self.call("purchases/"+x)["number"])
         only = self.sale()
         direct = self.create(line(15, sale=only["id"]))
@@ -186,18 +186,18 @@ class Payments(ServiceCase):
         self.source_action("sales/"+only["id"], "void", 409, reason="误录", confirm=only["number"])
         self.do(direct, "void", reason="误录", confirm=self.call(direct)["number"])
         self.source_action("sales/"+only["id"], "void", reason="误录", confirm=only["number"])
-        self.call("payments", self.form(first, second, amount="1999.99"), 400)
+        self.call("payment-requests", self.form(first, second, amount="1999.99"), 400)
         for amount in ("0", "-1", "0.001"):
-            self.call("payments", self.form(first, line(amount, y)), 400)
+            self.call("payment-requests", self.form(first, line(amount, y)), 400)
         same_name = self.purchase(b, supplier=self.party())
         for options in ({}, dict(payee="", payee_name="合成供应商")):
-            self.call("payments", self.form(first, line(10, same_name), **options), 400)
-        self.call("payments", self.form(first, payee="", payee_name="非供货方"), 400)
-        self.call("payments", self.form(first, line(10, self.purchase(currency="USD", rate="7"))), 400)
+            self.call("payment-requests", self.form(first, line(10, same_name), **options), 400)
+        self.call("payment-requests", self.form(first, payee="", payee_name="非供货方"), 400)
+        self.call("payment-requests", self.form(first, line(10, self.purchase(currency="USD", rate="7"))), 400)
         voided = self.purchase()
         self.source_action("purchases/"+voided, "void", confirm=self.call("purchases/"+voided)["number"], reason="误录")
         for item in (line(1, self.purchase(approved=False)), line(1, voided), line(1, sale=self.sale(False)["id"])):
-            self.call("payments", self.form(first, item), 409)
+            self.call("payment-requests", self.form(first, item), 409)
         early = self.purchase(self.sale(False))
         self.approve(self.create(line(100, early)))
         independent = self.purchase()
@@ -213,7 +213,7 @@ class Payments(ServiceCase):
         after = self.call(request)
         self.assertEqual((after["number"], after["events"]), (before["number"], before["events"]))
         self.assertEqual((after["lines"][0]["sale_id"], Decimal(after["due"])), (b["id"], 1200))
-        self.assertEqual(Decimal(self.call("sales/"+b["id"]+"/payments")["due_cny"]), 2400)
+        self.assertEqual(Decimal(self.call("sales/"+b["id"]+"/payment-requests")["due_cny"]), 2400)
 
     def test_risk_currency_concurrency_and_stale_basis(self):
         po = self.purchase(currency="USD", rate="7", amount="1000")
@@ -225,7 +225,7 @@ class Payments(ServiceCase):
         self.assertEqual([Decimal(risk[k]) for k in ("projected", "excess", "pending", "due", "paid")],
                          [Decimal("1000.01"), Decimal("0.01"), 300, 700, 0])
         self.assertEqual(Decimal(self.call("purchases/"+po)["unpaid_cny"]), 7000)
-        self.assertEqual(Decimal(self.call("purchases/"+po+"/payments")["due_cny"]), 5040)
+        self.assertEqual(Decimal(self.call("purchases/"+po+"/payment-requests")["due_cny"]), 5040)
         self.do(last, "submit", 400, confirmed=False)
         stale = self.command(last, "submit")
         self.do(other, "withdraw", opinion="调整")
@@ -244,7 +244,7 @@ class Payments(ServiceCase):
                 targets = [self.create(line(50, po), line(30, po), currency="USD") for _ in range(2)]
             results = self.race(*[(path+"/"+step, self.command(path, step), 200) for path in targets])
             self.assertEqual(results.count(409), 1)
-            self.assertTrue(any(isinstance(r, dict) and "payments/"+r["id"] in targets for r in results))
+            self.assertTrue(any(isinstance(r, dict) and "payment-requests/"+r["id"] in targets for r in results))
             blocked = self.call(targets[results.index(409)])
             self.assertTrue(blocked["risks"][0]["warning"])
             if step == "submit":
@@ -352,7 +352,7 @@ class Payments(ServiceCase):
             winner = next(result for result in race if isinstance(result, dict))
             self.assertEqual(self.call(path+"/close", attempts[race.index(winner)]), winner)
             first = self.call(path)
-            second_path = "payments/"+winner["id"]
+            second_path = "payment-requests/"+winner["id"]
             second = self.call(second_path)
             self.assertEqual([Decimal(first[k]) for k in ("amount", "paid", "due", "closed")],
                              [3000, paid, 0, 3000-paid])
@@ -365,7 +365,7 @@ class Payments(ServiceCase):
             self.assertEqual(Decimal(second["risks"][0]["projected"]), 3000)
             self.do(second_path, "delete", 409)
             self.approve(second_path)
-            self.assertEqual(Decimal(self.call("purchases/"+po+"/payments")["due_cny"]), 3000-paid)
+            self.assertEqual(Decimal(self.call("purchases/"+po+"/payment-requests")["due_cny"]), 3000-paid)
             if paid:
                 self.assertEqual(self.voucher(entry), original)
                 self.assertEqual(Decimal(self.call(second_path)["risks"][0]["paid"]), paid)
@@ -450,14 +450,14 @@ class Payments(ServiceCase):
         self.staff, _, session = employee(self.owner, "approve96", "finance")
         url = "attachments/payment/"+hidden["id"]+"/application"
         search = dict(query="", status="pending")
-        self.call("payments/search", search, 403, cookie=session)
+        self.call("payment-requests/search", search, 403, cookie=session)
         self.grant("sale.read", "granted", a["id"])
         for action in ("purchase.read", "purchase.amount", "party.read", "payee.select", "purchase.reference"):
             self.grant(action, "all")
         self.call(mixed, status=403, cookie=session)
         self.grant("payment.read", "granted", x, status=409)
         self.grant("payment.read", "granted", hidden["id"], self.call(own)["id"])
-        summary = self.call("payments/search", search, cookie=session)
+        summary = self.call("payment-requests/search", search, cookie=session)
         self.assertEqual([item["id"] for item in summary["rows"]], [self.call(own)["id"]])
         self.assertNotIn("due_cny", summary)
         self.assertNotIn("amount", summary["rows"][0]["lines"][0])
@@ -468,14 +468,14 @@ class Payments(ServiceCase):
         file_request(url+"/current/"+link, session, expected=403)
         self.call(mixed+"/approve", self.command(mixed, "approve"), 403, cookie=session)
         self.call(own+"/approve", self.command(own, "approve"), 403, cookie=session)
-        results = [self.call("payments/search", search, cookie=session),
-                   self.call("sales/"+a["id"]+"/payments", cookie=session),
-                   self.call("workbench/payments", search, cookie=session), self.call(own, cookie=session)]
+        results = [self.call("payment-requests/search", search, cookie=session),
+                   self.call("sales/"+a["id"]+"/payment-requests", cookie=session),
+                   self.call("workbench/payment-requests", search, cookie=session), self.call(own, cookie=session)]
         for result in results:
             for text in (hidden["number"], b["number"], "跨单原件", "000012345631", "company_expense_cny"):
                 self.assertNotIn(text, str(result))
         self.assertNotIn("risks", results[-1])
-        self.assertEqual(self.call("payments/search", dict(search, query=b["number"]), cookie=session)["count"], 0)
+        self.assertEqual(self.call("payment-requests/search", dict(search, query=b["number"]), cookie=session)["count"], 0)
         self.grant("sale.read", "granted", a["id"], b["id"])
         review = self.call(mixed, cookie=session)
         self.assertEqual(review["operations"]["approve"], "")
@@ -500,7 +500,7 @@ class Payments(ServiceCase):
         self.grant("sale.read", "granted", a["id"])
         self.call(mixed+"/close", self.command(mixed, "close", **account(self.bank("000012345699"))),
                   403, cookie=session)
-        due = self.call("workbench/payments", dict(search, status="due"), cookie=session)
+        due = self.call("workbench/payment-requests", dict(search, status="due"), cookie=session)
         self.assertEqual(due["count"], 0)
         self.assertNotIn("due_cny", due)
         self.assertNotIn(hidden["number"], str(self.call(own, cookie=session)))
@@ -555,6 +555,77 @@ class Payments(ServiceCase):
         for action in ("payment.read", "payment.amount", "party.read", "payee.select"):
             self.grant(action, "all")
         self.grant("sale.read", "granted", a["id"])
-        self.assertEqual(self.call("payments/search", dict(query=b["number"], status=""), cookie=session)["count"], 0)
-        self.assertNotIn(original, str(self.call("sales/"+a["id"]+"/payments", cookie=session)))
+        self.assertEqual(self.call("payment-requests/search", dict(query=b["number"], status=""), cookie=session)["count"], 0)
+        self.assertNotIn(original, str(self.call("sales/"+a["id"]+"/payment-requests", cookie=session)))
         self.call(path, status=403, cookie=session)
+
+    def test_known_numbers_stay_out_of_free_text_and_evidence(self):
+        number = "00982300554123"
+        separated = "00 9823-0055 4123"
+        fields = dict(method="bank", account_type="personal", bank_name="测试银行", holder="合成出纳",
+                      account_number=number)
+        self.call("payment-requests", self.form(line(120), purpose="转至"+number, **fields), 400)
+        path = self.create(line(120), **fields)
+        for key_name in ("purpose", "notes"):
+            edit = self.form(line(120), method="bank", account="keep")
+            edit[key_name] = "转至"+separated
+            self.do(path, "edit", 400, **edit)
+        self.do(path, "edit", 400, **self.form(dict(line(120), notes=number)))
+        self.do(path, "edit", **self.form(line(120), method="bank", account="keep", notes="只留尾号 4123"))
+        self.attach(path, "附件"+number, status=400)
+        original = self.attach(path, "不含号码")
+        self.attach(path, "替换原件", replace=original, reason=number, status=400)
+        self.do(path, "submit", 400, opinion=number)
+        self.do(path, "submit", 400, supplement=number)
+        self.do(path, "submit")
+        self.attach(path, "水单"+separated, True, status=400)
+        for action in ("withdraw", "reject", "approve"):
+            self.do(path, action, 400, opinion="请核对 "+number)
+        self.do(path, "approve", 400, supplement=separated)
+        self.do(path, "approve", opinion="已核对尾号 4123")
+        self.do(path, "void", 400, confirm=self.call(path)["number"], reason=number)
+        registered = self.bank(number)
+        self.call("payment-requests", self.form(line(180), method="bank", account=registered,
+                                               purpose="汇至 "+number), 400)
+        directory = self.create(line(180), method="bank", account=registered)
+        self.do(directory, "submit", 400, opinion=separated)
+        self.approve(directory)
+        successor_number = "00982300554124"
+        successor = self.bank(successor_number)
+        for reason in (number, successor_number):
+            self.do(directory, "close", 400, reason=reason, **account(successor))
+        self.assertIsNone(self.call(directory)["closed_at"])
+        self.staff, _, session = employee(self.owner, "observer96", "finance")
+        self.grant("party.read", "all")
+        self.grant("payment.read", "granted", self.call(path)["id"])
+        listed = self.call("payment-requests/search", dict(query=self.call(path)["number"], status="approved"),
+                           cookie=session)
+        self.assertEqual(listed["count"], 1)
+        self.assertNotIn(number, str(listed))
+        for table in ("payment_request", "approval_event", "audit_event", "attachment", "attachment_link"):
+            self.assertTrue(all(number not in str(row) and separated not in str(row)
+                                for row in self.db.execute(f"SELECT * FROM {table}")))
+
+    def test_reissue_advances_already_paid_source(self):
+        a, b = self.sale(), self.sale()
+        p, q = self.purchase(a), self.purchase(b)
+        former, current = self.bank("11220903001"), self.bank("11220903002")
+        path = self.create(line(1200, p), line(1800, q), method="bank", account=former)
+        self.approve(path)
+        entry = self.paid(p, 1200, self.call(path))
+        voucher = self.voucher(entry)
+        self.disable(former)
+
+        def versions():
+            return [self.db.execute("SELECT finance_revision FROM sales_order WHERE id=%s", (s["id"],)).fetchone()[0]
+                    for s in (a, b)]
+
+        before = versions()
+        successor = self.do(path, "close", **account(current))
+        after = versions()
+        self.assertGreater(after[0], before[0])
+        self.assertGreater(after[1], before[1])
+        new = self.call("payment-requests/"+successor["id"])
+        self.assertEqual([item["purchase_id"] for item in new["lines"]], [q])
+        self.assertEqual((new["number"], Decimal(new["amount"])), ("FK-"+b["number"]+"-01", 1800))
+        self.assertEqual(self.voucher(entry), voucher)

@@ -9,6 +9,7 @@ from . import (
     accounts,
     parties,
     payment_flow,
+    payment_form,
     payment_query,
     payment_risk,
     purchase_flow,
@@ -231,9 +232,12 @@ def register(app, signed_in, fields):
             abort(400)
         token = str(identifier(request.headers.get("X-Request-Id")))
         actor = person["id"]
+        name = decoded("X-File-Name")
+        if params["kind"] == "payment":
+            payment_form.protect_text(db, payment, name, reason)
         with ExitStack() as pending:
             temp, file = pending.enter_context(
-                storage.staged(decoded("X-File-Name"), request.stream, request.content_length))
+                storage.staged(name, request.stream, request.content_length))
 
             def bind():
                 if replace:
@@ -272,6 +276,8 @@ def register(app, signed_in, fields):
         where = scope(**params)
         data = fields("key", "reason")
         reason = explanation(data["reason"])
+        if params["kind"] == "payment":
+            payment_form.protect_text(db, payment_query.find(db, person, params["target"]), reason)
 
         def remove():
             retire(db, person["id"], where, link, reason)

@@ -1,10 +1,13 @@
 """Validate the whole request before assigning one number. Never merge a typed payee by name."""
 import hmac
+import re
+import unicodedata
 from datetime import date
 from uuid import uuid4
 
 from flask import abort
 from psycopg.types.json import Jsonb
+from werkzeug.exceptions import ServiceUnavailable
 
 from . import bank, payees, purchase_form, sale_form
 from .accounts import Invalid
@@ -133,10 +136,6 @@ def choose_account(db, data, values, previous=None):
     if manual:
         holder, name = data["holder"].strip(), data["bank_name"].strip()
         number = bank.validate_number(data["account_number"], data["account_type"], holder, name)
-        if any(number in (v or "").replace(" ", "").replace("-", "") for v in
-               [values["payee_name"], values["purpose"], values["notes"], data.get("reason"),
-                *(line["notes"] for line in values["lines"])]):
-            raise Invalid("请勿在收款方、用途、备注或原因中填写完整账号")
         return dict(id=str(uuid4()), temporary=True, holder=holder, bank_name=name,
                     account_type=data["account_type"], last_four=number[-4:])
     if values["method"] == "bank":
@@ -144,7 +143,8 @@ def choose_account(db, data, values, previous=None):
     return None
 
 
-def number(db, target, account):
+def number(db, request):
+    target, account = request.get("id"), request["account"]
     identity = identifier(account["id"])
     if account["temporary"]:
         row = db.execute("""
@@ -152,14 +152,40 @@ def number(db, target, account):
         """, (target, identity)).fetchone()
         context = b"payment:" + target.bytes + identity.bytes
     else:
+        # Existing requests must still match the immutable account reference in
+        # the header. New selections have already passed directory_account().
+        if target and request["account_id"] != identity:
+            abort(409, "账户与申请不符，请重新核对")
         row = db.execute("""
-            SELECT a.party_id,a.key_ref,a.number_encrypted FROM party_account a JOIN payment_request r
-            ON a.id=r.account_id AND a.party_id=r.payee_id WHERE a.id=%s AND r.id=%s
-        """, (identity, target)).fetchone()
+            SELECT party_id,key_ref,number_encrypted FROM party_account WHERE id=%s AND party_id=%s
+        """, (identity, request["payee_id"])).fetchone()
         if not row:
             abort(409, "账户资料不完整，请重新核对")
         context = row["party_id"].bytes + identity.bytes
     return bank.decrypt(row, context)
+
+
+def protect_text(db, request, *fields, typed=""):
+    """Check only the chosen account, after scope checks. Never send a candidate to SQL."""
+    account = request.get("account")
+    if not account:
+        return
+
+    def compact(value):
+        return re.sub("[^a-z0-9]", "", unicodedata.normalize("NFKC", value or "").casefold())
+
+    # The tail alone is displayable. A normal withdrawal or rejection must also
+    # work with a retired account or while the offline bank key is unavailable.
+    tail = compact(account["last_four"])
+    texts = [compact(field) for field in fields]
+    if not any(tail in text[1:] for text in texts):
+        return
+    try:
+        expected = compact(typed or number(db, request))
+    except ServiceUnavailable:
+        raise Invalid("暂时无法核对收款账号，请从文字或文件名移除疑似账号后重试") from None
+    if any(expected in text for text in texts):
+        raise Invalid("请勿在文字或文件名中填写完整收款账号，请只保留尾号")
 
 
 def advance(db, *requests):
@@ -172,8 +198,17 @@ def origins(row):
     return {(item["purchase_id"], item["sale_id"]) for item in row["lines"]}
 
 
-def save(db, person, data, values, previous=None):
+def save(db, person, data, values, previous=None, *, predecessor=None):
     account = choose_account(db, data, values, previous)
+    texts = [values["payee_name"], values["purpose"], values["notes"], data.get("reason"),
+             *(line["notes"] for line in values["lines"])]
+    if account:
+        texts.extend((account.get("holder"), account.get("bank_name")))
+    prior = previous or predecessor
+    if prior:
+        protect_text(db, prior, *texts)
+    if account and data["account"] != "keep":
+        protect_text(db, dict(values, account=account), *texts, typed=data["account_number"])
     args = dict(values, actor=person["id"], account_id=account["id"] if account and not account["temporary"] else None,
                 snapshot=Jsonb(account) if account else None)
     if previous:
@@ -229,7 +264,9 @@ def save(db, person, data, values, previous=None):
                 INSERT INTO payment_request_line(line_no,nature,sale_id,purchase_id,line_amount,notes,request_id)
                 VALUES(%s,%s,%s,%s,%s,%s,%s)
             """, fields)
-    advance(db, previous or values, values)
+    # Closing changes the original request on every source, including a fully
+    # paid sale with no remaining line in the successor.
+    advance(db, prior or values, values)
     before = {"revision": previous["revision"], "amount": str(previous["amount"])} if previous else None
     record(db, person, "payment.edit" if previous else "payment.create", target, before,
            dict(revision=previous["revision"]+1 if previous else 1, amount=str(values["amount"]),

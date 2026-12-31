@@ -37,6 +37,7 @@ def events(db, person, target, event=None):
 
 def details(db, person, row):
     result = query.visible(row)
+    result["payee_disabled"] = row["disabled"]
     if not row["complete"]:
         return result
     for key in ("account", "notes", "void_reason", "close_reason", "closed_by"):
@@ -94,7 +95,7 @@ def validate(db, row, *, replacing=False):
         if dict(current, disabled=False) != row["account"]:
             abort(409, "账户与申请不符，请重新选择")
     elif row["account"]:
-        form.number(db, row["id"], row["account"])
+        form.number(db, row)
     elif row["method"] == "bank":
         abort(409, "请先选择收款账户")
 
@@ -148,6 +149,7 @@ def review_files(db, person, row, selected):
 
 def approval(db, person, row, action, data):
     target, opinion = row["id"], data["opinion"].strip()
+    form.protect_text(db, row, opinion, data.get("supplement"))
     if action in ("withdraw", "reject") and not opinion:
         raise Invalid("请填写撤回或驳回原因")
     submission = db.execute("""
@@ -205,13 +207,15 @@ def close(db, person, row, data):
                   lines=[dict(item, id=None, amount=item["due"]) for item in row["lines"] if item["due"]])
     if not (data["account_number"] or data["account"]) or data["account"] == "keep":
         raise Invalid("请核对并选择新账户")
+    successor = form.save(db, person, data, values, predecessor=row)
     db.execute("""
         UPDATE payment_request SET closed_by=%s,closed_at=clock_timestamp(),close_reason=%s WHERE id=%s
     """, (person["id"], reason, target))
-    successor = form.save(db, person, data, values)
     if row["account"]:
-        account = db.execute("SELECT account_snapshot FROM payment_request WHERE id=%s", (successor,)).fetchone()
-        if form.number(db, successor, account["account_snapshot"]) == form.number(db, target, row["account"]):
+        replacement = db.execute("""
+            SELECT id,payee_id,account_id,account_snapshot AS account FROM payment_request WHERE id=%s
+        """, (successor,)).fetchone()
+        if form.number(db, replacement) == form.number(db, row):
             raise Invalid("新账户与原账号相同，请重新选择")
     db.execute("INSERT INTO request_successor(previous_id,next_id) VALUES(%s,%s)", (target, successor))
     record(db, person, "payment.reissue", target, dict(revision=row["revision"], due=str(row["due"])),
@@ -223,6 +227,7 @@ def retire(db, person, row, action, data):
     target = row["id"]
     if action == "void":
         reason = data["reason"].strip()
+        form.protect_text(db, row, reason)
         if not reason or data["confirm"] != row["number"]:
             raise Invalid("请核对申请号并填写作废原因")
     else:
