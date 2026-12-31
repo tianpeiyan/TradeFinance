@@ -8,7 +8,7 @@ const personName = p => escape(p.display_name) + ' · ' + escape(p.login);
 const specific = value => ['granted', 'own_granted'].includes(value);
 const options = entries => entries.map(([key, text]) => `<option value="${key}">${text}</option>`).join('');
 const pending = `<div class="unavailable muted"><strong>未开放</strong>
-  <span>提交、审批、导出、作废、更正、查看成本、查看利润、下载付款凭证</span></div>`;
+  <span>导出、查看实际成本与利润、下载付款凭证</span></div>`;
 
 export function permissions({ api, app, dialog, showPage, modal, refresh }) {
   let config, subjects, kind, target, current;

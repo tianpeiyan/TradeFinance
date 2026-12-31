@@ -249,3 +249,25 @@ main.signin { grid-column: 1 / -1; align-self: center; width: min(400px, 92%); p
   .files [data-drop] p span { display: block; }
   .files [data-drop] p span::before { content: none; }
 }
+
+/* 销售合同、审批和试算共享同一份单据摘要。 */
+.sale-actions { max-width: 300px; }
+.sale-subject, .sale-history, .sale-lines, .sale-files { min-width: 0; overflow-wrap: anywhere; }
+.sale-section, .sale-files { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.sale-history + .sale-history { border-top: 1px solid var(--border); padding-top: 12px; }
+.sale-history h3 { font-size: 15px; margin: 5px 0 9px; }
+.sale-history p, .sale-history .row-actions, .sale-files { margin-block: 7px; }
+.sale-history .details { gap: 8px 16px; }
+.sale-history article:last-child { border: 0; }
+.sale-files .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.sale-history summary, .quick-customer summary { color: var(--blue); cursor: pointer; font-weight: 600; padding-block: 6px; }
+.sale-line { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 6px 10px; margin-block: 10px; }
+.sale-line .row-actions { grid-column: 1 / -1; justify-content: end; }
+.sale-line .button { padding: 2px 6px; min-height: 30px; }
+.sale-lines [data-sum] { margin-top: 8px; }
+.quick-customer[open] { padding: 10px; border-radius: 6px; background: #f4f7fb; }
+@media (max-width: 680px) {
+  .sale-line { grid-template-columns: 1fr 1fr; }
+  .sale-line label:first-of-type { grid-column: 1 / -1; }
+  .sale-history .details { grid-template-columns: minmax(0,1fr); }
+}

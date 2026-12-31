@@ -2,7 +2,7 @@
 
 **F2.3 往来档案 · 单公司、多人协作 · PostgreSQL 16**
 
-这份设计覆盖从销售、采购、出运、结汇到收付款、出口结算的业务。[版本 0001](../../../database/migrations/0001/) 是七份 SQL 的唯一执行来源，建立 36 张业务和支撑表、10 个视图。[版本 0002](../../../database/migrations/0002/accounts.sql) 新增 3 张登录表和 1 个人员视图，收回对身份及岗位的直接写权限。[版本 0003](../../../database/migrations/0003/permissions.sql) 新增个人例外、授权版本及 3 个权限视图，按操作限定单笔授权。[版本 0004](../../../database/migrations/0004/parties.sql) 复用往来与账户表，扩展分类和银行权限。[版本 0005](../../../database/migrations/0005/attachments.sql) 接入附件权限和关联前的可用状态检查。正式版从空账启用。见[安装、升级与回退](#operations)及[隔离验收](#verification)。
+这份设计覆盖从销售、采购、出运、结汇到收付款、出口结算的业务。[版本 0001](../../../database/migrations/0001/) 是七份 SQL 的唯一执行来源，建立 36 张业务和支撑表、10 个视图。[版本 0002](../../../database/migrations/0002/accounts.sql) 新增 3 张登录表和 1 个人员视图，收回对身份及岗位的直接写权限。[版本 0003](../../../database/migrations/0003/permissions.sql) 新增个人例外、授权版本及 3 个权限视图，按操作限定单笔授权。[版本 0004](../../../database/migrations/0004/parties.sql) 复用往来与账户表，扩展分类和银行权限。[版本 0005](../../../database/migrations/0005/attachments.sql) 接入附件权限和关联前的可用状态检查。[版本 0006](../../../database/migrations/0006/sales.sql) 增加销售流程和毛利权限，保护按审批事件留存的原件关联。正式版从空账启用。见[安装、升级与回退](#operations)及[隔离验收](#verification)。
 
 [字段字典](dictionary.md) · [出运与结汇](30_shipping.md) · [资金与核销](40_cash.md) · [现行业务口径](../../business-model.md)
 
@@ -62,7 +62,7 @@ flowchart TD
 
 当前索引覆盖档案编码、分类、常用列表与关联键。任意位置模糊匹配须用接近实际规模的隔离数据测试，按查询计划决定是否增加全文或三元组索引。
 
-换户、更正和例外采购等决策见 [F0 审查原文](https://github.com/tianpeiyan/TradeFinance/blob/e317fb6e1d26e0f0c4ba8ccdc4ed47d22d59a811/docs/database/v1/review.md)和[回归用例](tests/review.sql)。[登录与人员管理](../../../README.md#正式版登录与人员管理)已接入服务，[权限配置、客户与销售草稿](../../../README.md#权限与销售草稿)已接入。F2.3 接入往来档案搜索及银行资料权限。F2.4 接入[私有附件与授权下载](../../../README.md#私有附件)。F3 验收换户重审、跨单重复申请提示、流水更正及附件追溯。F4 验收认领、重分配和核销联动。F5 验收历史结算和数据库、附件联合恢复。
+换户、更正和例外采购等决策见 [F0 审查原文](https://github.com/tianpeiyan/TradeFinance/blob/e317fb6e1d26e0f0c4ba8ccdc4ed47d22d59a811/docs/database/v1/review.md)和[回归用例](tests/review.sql)。[登录与人员管理](../../../README.md#正式版登录与人员管理)已接入服务，[权限配置、客户与销售草稿](../../../README.md#权限与销售草稿)已接入。F2.3 接入往来档案搜索及银行资料权限。F2.4 接入[私有附件与授权下载](../../../README.md#私有附件)。F3.1 接入[销售审批、错单更正和预计毛利](../../../README.md#sales)。F3 后续验收换户重审、跨单重复申请提示、流水更正及附件追溯。F4 验收认领、重分配和核销联动。F5 验收历史结算和数据库、附件联合恢复。
 
 ## 3. 数据分层与脚本顺序
 
@@ -79,6 +79,7 @@ flowchart TD
 | [0003/permissions.sql](../../../database/migrations/0003/permissions.sql) | 权限与可见范围 | 操作白名单、岗位与个人设置、单笔授权、冲突检查、改岗收回和审计 |
 | [0004/parties.sql](../../../database/migrations/0004/parties.sql) | 往来档案与收款账户 | 单位和采购引用授权、类别解除与停用、负责人变更后刷新访问范围 |
 | [0005/attachments.sql](../../../database/migrations/0005/attachments.sql) | 私有附件 | 单位证照、银行资料及授权书、销售合同分别授权，限制关联并保留历史 |
+| [0006/sales.sql](../../../database/migrations/0006/sales.sql) | 销售审批 | 追加销售、错单与毛利操作，不预授员工。每轮提交以 `purpose=approval` 另建原件关联，后续替换只解除 `contract` 关联 |
 
 所有单据用 `document.id` 关联同一身份的业务表。客户、订单、申请、银行流水和文件均不以名称或可改的业务编号作为关联键。合同、申请、实收付和结算金额各有独立口径。工作台和看板使用查询结果，避免另存多套可编辑总额。
 
