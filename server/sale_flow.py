@@ -81,8 +81,11 @@ def details(db, person, row):
     """, (target,)).fetchall()
 
 
-def snapshot(db, row):
+def snapshot(db, row, customer_name):
     contract = {key: str(row[key]) if row[key] is not None else None for key in SNAPSHOT}
+    # A round freezes the directory name at submission. Neither a later rename nor
+    # a decision changes this value or the original name kept on the order.
+    contract["customer_name"] = customer_name
     contract["items"] = [{k: str(v) for k, v in item.items()} for item in items(db, row["id"])]
     return contract
 
@@ -103,12 +106,12 @@ def approval(db, person, row, action, data):
         """, (row["customer_id"],)).fetchone()
         if not customer or str(customer["revision"]) != data["customer_revision"]:
             abort(409, "客户资料已变更或已停用，请重新打开后核对")
-        db.execute("UPDATE sales_order SET customer_name=%s WHERE id=%s", (customer["name"], target))
         number += 1
-        basis = {"contract": snapshot(db, row)}
+        basis = {"contract": snapshot(db, row, customer["name"])}
     else:
-        if (not last or last["revision"] + 1 != row["revision"]
-                or last["basis"].get("contract") != snapshot(db, row)):
+        original = last and last["basis"].get("contract")
+        if (not original or last["revision"] + 1 != row["revision"]
+                or original != snapshot(db, row, original.get("customer_name"))):
             abort(409, "当前合同与申请版本不一致，请核对")
         basis = last["basis"]
     event = db.execute("""

@@ -219,6 +219,7 @@ class Sales(ServiceCase):
                 "categories": [], "revision": profile["revision"]})
 
         rename("档案更名甲")
+        self.assertEqual(self.read()["customer_name"], pending["customer_name"])
         self.post(self.path+"/submit", submit, expected=409)
         self.assertEqual(self.read()["events"], [])
         submit["customer_revision"] = str(self.read()["customer_revision"])
@@ -228,6 +229,7 @@ class Sales(ServiceCase):
         rename("档案更名乙")
         submitted = self.read()
         event, = submitted["events"]
+        self.assertEqual(submitted["customer_name"], pending["customer_name"])
         self.assertEqual(event["contract"]["customer_name"], "档案更名甲")
         self.assertEqual(submitted["current_customer_name"], "档案更名乙")
 

@@ -129,7 +129,8 @@ def edit(db, person, row, data):
             "customer_contract_number", "payment_terms", "item_total_reason")})
         previous["items"] = [{k: str(v) for k, v in line.items()} for line in items(db, target)]
         db.execute("""
-            UPDATE sales_order SET customer_id=%(customer)s, customer_name=%(name)s,
+            UPDATE sales_order SET customer_id=%(customer)s,
+                customer_name=CASE WHEN customer_id=%(customer)s THEN customer_name ELSE %(name)s END,
                 currency=%(currency)s,rate=%(rate)s,contract_amount=%(amount)s,description=%(description)s,
                 payment_terms=%(terms)s,deposit_basis=%(basis)s,deposit_value=%(value)s,
                 customer_contract_number=%(reference)s,item_total_reason=%(reason)s,

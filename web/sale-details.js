@@ -31,7 +31,7 @@ function contract(row) {
     ${row.customer_name ? pair('客户', row.customer_name) + pair('客户合同号', row.customer_contract_number) : ''}
     ${money}${pair('负责人', row.owner)}${pair('货物概述', row.description)}</dl>
     ${row.current_customer_name && row.current_customer_name !== row.customer_name ?
-      `<p>当前档案名称 · ${escape(row.current_customer_name)}</p>` : ''}
+      `<p>当前档案名称 · ${escape(row.current_customer_name)}${['draft', 'rejected'].includes(row.status) ? '（新申请采用此名称）' : ''}</p>` : ''}
     ${row.items.length ? `<h3>商品明细</h3>${row.items.map(item => `<p>${escape(item.name)} × ${escape(item.quantity)}
       ${item.amount == null ? '' : escape(row.currency + ' ' + item.amount)}</p>`).join('')}` : ''}
     ${row.items.length && row.amount ? `<p class="rule-preview">${escape(itemSummary(row))}</p>` : ''}

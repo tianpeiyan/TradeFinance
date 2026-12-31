@@ -24,9 +24,8 @@ def customers(db, person, query):
 SALES = """
     SELECT d.id,d.number,d.biz_date::text AS date,d.status,d.revision,s.description,
            s.owner_id,u.display_name AS owner,
-           CASE WHEN permits(%(actor)s,'customer.read',p.owner_id,p.id) THEN
-                CASE WHEN d.status IN ('draft','rejected') THEN p.name ELSE s.customer_name END
-           END AS customer_name,p.name AS current_customer_name,p.revision AS customer_revision,
+           CASE WHEN permits(%(actor)s,'customer.read',p.owner_id,p.id) THEN s.customer_name END AS customer_name,
+           p.name AS current_customer_name,p.revision AS customer_revision,
            s.customer_id,s.customer_contract_number,s.payment_terms,s.deposit_basis,s.deposit_value,
            s.deposit_amount,s.item_total_reason,s.currency,s.rate,s.contract_amount AS amount,s.contract_cny,
            ARRAY(SELECT k.action_key FROM permission_action k

@@ -59,6 +59,19 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
   await expect(page.locator('.facts')).toContainText('其中已批准有效合同额人民币 0.00 元');
   await review('reject');
   await expect(row).toContainText('已驳回');
+  await button(page, '客户管理').click();
+  await page.getByRole('searchbox').fill(number);
+  await button(page, '查询').click();
+  await button(row, '查看').click();
+  await button(dialog, '编辑资料').click();
+  await field(dialog, 'name').fill('北港机电' + number);
+  await button(dialog, '保存修改').click();
+  await expect(row).toContainText('北港机电' + number);
+  await button(page, '销售订单').click();
+  await expect(row).toContainText('北港机械' + number);
+  await button(row, '详情').click();
+  await expect(dialog).toContainText('当前档案名称 · 北港机电' + number);
+  await page.keyboard.press('Escape');
   await button(row, '合同附件').click();
   await dialog.locator('[data-picker] input[type=file]').setInputFiles({
     name: '签章.png', mimeType: 'image/png', buffer: await page.locator('.brand').screenshot(),
@@ -84,6 +97,11 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
   }
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const old = dialog.locator('article').filter({ hasText: '第 2 轮 · 申请' });
+  const first = dialog.locator('article').filter({ hasText: '第 1 轮 · 申请' });
+  await first.locator('summary').click();
+  await expect(first).toContainText('北港机械' + number);
+  await old.locator('summary').click();
+  await expect(old).toContainText('北港机电' + number);
   const download = page.waitForEvent('download');
   await button(old, '下载 · 签章.png').click();
   expect((await download).suggestedFilename()).toBe('签章.png');
