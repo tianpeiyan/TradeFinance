@@ -47,11 +47,19 @@ export function trade(options) {
 
   async function search(values) {
     const version = ++searchVersion;
-    const result = await api(page + '/search', values);
+    const container = app.querySelector('[data-list]');
+    container.innerHTML = '<div class="empty" role="status">正在查询…</div>';
+    let result;
+    try {
+      result = await api(page + '/search', values);
+    } catch (error) {
+      if (version !== searchVersion && ![401, 403].includes(error.status)) return;
+      container.innerHTML = '<div class="empty">查询失败，请重新查询。</div>';
+      throw error;
+    }
     if (result.accessVersion !== me.accessVersion) return refresh('权限已变更', context());
     if (version !== searchVersion) return;
     listedOwners = new Map(result.rows.map(row => [row.id, row.owner_id]));
-    const container = app.querySelector('[data-list]');
     container.innerHTML = saleList(result, inbox);
     markScrollableTables(container);
     return result.rows;

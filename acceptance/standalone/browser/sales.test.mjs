@@ -11,6 +11,12 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
   const number = 'F31-' + globalThis.crypto.randomUUID().slice(0, 8);
   const dialog = page.getByRole('dialog');
   const row = page.getByRole('row').filter({ hasText: number });
+  const search = async query => {
+    await page.getByRole('searchbox').fill(query);
+    const control = button(page, '查询');
+    await control.click();
+    await expect(control).toBeEnabled();
+  };
   const submit = async (op, confirm) => {
     await button(row, op).click();
     await expect(dialog).toContainText('30000');
@@ -28,6 +34,7 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
     else await expect(dialog).toContainText('签章.png');
     await button(dialog, '确认审批').click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-list] .facts')).toBeVisible();
     await expect(row).toHaveCount(0);
     await button(page, '销售订单').click();
   };
@@ -53,15 +60,13 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
   await capture(page, 'form');
   await button(dialog, '保存草稿').click();
   await submit('提交审批', '确认提交');
-  await page.getByRole('searchbox').fill(number);
-  await button(page, '查询').click();
+  await search(number);
   await expect(row).toContainText('待审批');
   await expect(page.locator('.facts')).toContainText('其中已批准有效合同额人民币 0.00 元');
   await review('reject');
   await expect(row).toContainText('已驳回');
   await button(page, '客户管理').click();
-  await page.getByRole('searchbox').fill(number);
-  await button(page, '查询').click();
+  await search(number);
   await button(row, '查看').click();
   await button(dialog, '编辑资料').click();
   await field(dialog, 'name').fill('北港机电' + number);
@@ -81,14 +86,12 @@ test('老板自提、驳回补件、工作台批准、窄屏回查原件及更�
   await expect(button(row, '合同附件')).toBeFocused();
   await submit('提交审批', '确认提交');
   await review('approve');
-  await page.getByRole('searchbox').fill(number);
-  await button(page, '查询').click();
+  await search(number);
   await expect(row).toContainText('已批准');
   await expect(page.locator('.facts')).toContainText('其中已批准有效合同额人民币 100000.00 元');
   await capture(page, 'approved');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('searchbox').fill('外部合同号' + number);
-  await button(page, '查询').click();
+  await search('外部合同号' + number);
   await expect(row).toContainText('CNY 100000');
   await capture(page, 'narrow');
   await button(row, '详情').click();
