@@ -65,7 +65,7 @@ function details(row) {
     </div>` : ''}${accountList(row)}`;
 }
 
-export function parties({ me, api, app, dialog, showPage, modal, refresh, message }) {
+export function parties({ me, api, app, dialog, showPage, modal, refresh, message, requestLeave }) {
   const has = key => me.access.includes(key);
   const canRead = has('customer.read') || has('party.read');
   const otherKinds = { supplier: kinds.supplier, forwarder: kinds.forwarder, other: kinds.other };
@@ -162,9 +162,12 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh, messag
   async function openParty(control, id) {
     if (savingAttachments(dialog)) return;
     const row = await read('parties/' + id, undefined, id);
-    if (!row || !control.isConnected || savingAttachments(dialog)) return;
-    current = row;
-    modal('单位资料', details(row));
+    if (!row || !control.isConnected) return;
+    // Recheck after the read: a file or a reason may have been added meanwhile.
+    requestLeave(() => {
+      current = row;
+      modal('单位资料', details(row));
+    });
   }
 
   function editor(title, content, action, submit, id = '') {
@@ -250,8 +253,8 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh, messag
       case 'categories': return manageCategories(control);
       case 'disable-category': {
         const name = dictionary.find(item => item.id === id).name;
-        return editor('停用供货类别', `<p class="full-width">停用「${escape(name)}」后不再推荐该类别，保留原有关联。</p>`,
-          action, '确认停用', id);
+        return requestLeave(() => editor('停用供货类别', `<p class="full-width">停用「${escape(name)}」后不再推荐该类别，保留原有关联。</p>`,
+          action, '确认停用', id));
       }
       case 'add-customer': return profile(control, 'customer');
       case 'add-party': return profile(control, 'supplier');

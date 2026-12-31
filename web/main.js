@@ -5,7 +5,7 @@ import { refreshFieldError, showFieldError, validateForm } from '../src/form-val
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { playMotion } from '../src/ui-motion.mjs';
-import { savingAttachments } from './attachments.js';
+import { savingAttachments, unsavedAttachments } from './attachments.js';
 import { parties } from './parties.js';
 import { permissions } from './permissions.js';
 import { trade } from './trade.js';
@@ -179,6 +179,52 @@ function rows(form) {
   return filtered.length;
 }
 
+const initialValues = new WeakMap();
+const values = form => JSON.stringify([...new FormData(form)]);
+
+function businessModal(...args) {
+  modal(...args);
+  const form = dialog.querySelector('form');
+  // Editors prefill dates, owners, amounts and checkboxes immediately after opening.
+  if (form.dataset.form) queueMicrotask(() => initialValues.set(form, values(form)));
+}
+
+function requestLeave(leave) {
+  if (savingAttachments(dialog) || dialog.querySelector('[role=alertdialog]')) return;
+  const form = dialog.querySelector('form');
+  if (initialValues.has(form)) {
+    if (form.querySelector('[type=submit]:disabled')) return message('正在保存，请稍后再关闭', true);
+    if (initialValues.get(form) === values(form)) return leave();
+  } else if (!unsavedAttachments(dialog)) return leave();
+
+  // Keep the original form mounted. A forced session refresh removes both dialogs.
+  const prompt = document.createElement('dialog');
+  prompt.setAttribute('role', 'alertdialog');
+  prompt.setAttribute('aria-labelledby', 'discard-title');
+  prompt.className = 'discard';
+  prompt.innerHTML = `<h2 id="discard-title">放弃未保存的修改？</h2>
+    <div class="dialog-actions">
+      <button type="button" class="button primary" autofocus>继续编辑</button>
+      <button type="button" class="button danger">放弃修改</button>
+    </div>`;
+  const [keep, discard] = prompt.querySelectorAll('button');
+  function dismiss() {
+    prompt.close();
+    prompt.remove();
+  }
+  prompt.oncancel = event => {
+    event.preventDefault();
+    dismiss();
+  };
+  keep.onclick = dismiss;
+  discard.onclick = () => {
+    dismiss();
+    leave();
+  };
+  dialog.append(prompt);
+  prompt.showModal();
+}
+
 function close({ reset = false } = {}) {
   if (savingAttachments(dialog)) {
     if (!reset) return;
@@ -219,7 +265,8 @@ async function load(note = '', { profile, previous, page, state } = {}) {
       };
       const refresh = (note, next) => load(note, { page, state: { ...next, user: account.id } });
       const module = { permissions, customers: parties, sales: trade }[page];
-      area = module({ me, api: current, app, dialog, showPage, modal, refresh, message, page });
+      area = module({ me, api: current, app, dialog, showPage, refresh, message, page, requestLeave,
+        modal: page === 'permissions' ? modal : businessModal });
       await area.show(state?.user === account.id ? state : {});
       if (version === generation) message(note);
       return;
@@ -295,7 +342,6 @@ async function act(control) {
       control.setAttribute('aria-label', control.textContent + input.labels[0].querySelector('.field-name').textContent);
       break;
     }
-    case 'close': close(); break;
     case 'clear-filters':
       control.form.reset();
       rows(control.form);
@@ -390,6 +436,7 @@ async function run(control, task) {
 
 document.addEventListener('click', event => {
   const control = event.target.closest('button[data-action]');
+  if (control?.dataset.action === 'close') return requestLeave(close);
   if (control) run(control, () => act(control));
 });
 document.addEventListener('submit', event => {
@@ -397,7 +444,12 @@ document.addEventListener('submit', event => {
   run(event.submitter, () => save(event.target));
 });
 document.addEventListener('input', event => refreshFieldError(event.target));
-dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+dialog.addEventListener('cancel', event => {
+  // A native file picker also emits a bubbling cancel on its input.
+  if (event.target !== dialog) return;
+  event.preventDefault();
+  requestLeave(close);
+});
 window.addEventListener('pagehide', clear);
 window.addEventListener('pageshow', () => load());
 channel.onmessage = () => load();
