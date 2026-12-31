@@ -5,6 +5,7 @@ import { refreshFieldError, showFieldError, validateForm } from '../src/form-val
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { playMotion } from '../src/ui-motion.mjs';
+import { savingAttachments } from './attachments.js';
 import { parties } from './parties.js';
 import { permissions } from './permissions.js';
 import { trade } from './trade.js';
@@ -22,16 +23,24 @@ let people = [];
 let trigger;
 let area;
 let noticeTimer;
+let interrupted = false;
 
-async function api(path, data) {
+async function api(path, data, { headers, download } = {}) {
+  const upload = data instanceof File;
   const response = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET', cache: 'no-store',
-    headers: data ? { 'Content-Type': 'application/json', 'X-TradeFinance': '1' } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    headers: data ? { ...headers, 'X-TradeFinance': '1',
+      'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : headers,
+    body: upload ? data : data ? JSON.stringify(data) : undefined,
   });
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  if (!response.ok) {
+    const fallback = response.status === 413 ? '文件超过服务上限' : '请求失败，请重试';
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(error?.error || fallback), { status: response.status });
+  }
   const accessVersion = response.headers.get('X-TradeFinance-Access');
+  if (download) return { blob: await response.blob(), accessVersion };
+  const result = await response.json();
   if (accessVersion && !Array.isArray(result)) result.accessVersion = accessVersion;
   return result;
 }
@@ -170,7 +179,12 @@ function rows(form) {
   return filtered.length;
 }
 
-function close() {
+function close({ reset = false } = {}) {
+  if (savingAttachments(dialog)) {
+    if (!reset) return;
+    // Never keep a queue or its filenames alive across a session/access refresh.
+    interrupted = true;
+  }
   dialog.close();
   dialog.replaceChildren();
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -184,7 +198,7 @@ function clear() {
   people = [];
   area = undefined;
   trigger = undefined;
-  close();
+  close({ reset: true });
   app.replaceChildren();
   markScrollableTables(app);
 }
@@ -224,6 +238,17 @@ async function load(note = '', { profile, previous, page, state } = {}) {
     login();
     if (err.status === 401) message(note);
     else message('暂时无法读取账号，请重新登录。', true);
+  } finally {
+    if (interrupted && version === generation) {
+      interrupted = false;
+      // A resumed party may have a long account list. Show this warning first.
+      if (dialog.open) {
+        const alert = dialog.querySelector('.form-error');
+        alert.classList.add('full-width');
+        dialog.querySelector('.form-grid').prepend(alert);
+      }
+      message('附件保存已中断，请重新打开原记录核对保存结果。', true);
+    }
   }
 }
 

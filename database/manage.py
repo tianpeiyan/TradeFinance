@@ -17,6 +17,7 @@ VERSIONS = [
     ("0002", "7b93516a4613d381a040bd57a7398afe97c5da82b859bc806d5dd965c74d9ae3", ("accounts.sql",)),
     ("0003", "a317fd92d2ceaff18d18b3a1c77e4bbff914900490bb3de2298af9b61d4350dd", ("permissions.sql",)),
     ("0004", "c8803b939eb1762fcb217fc62320332feb7dbe1c9311228b090b16c37231998e", ("parties.sql",)),
+    ("0005", "e711bb336627983d4bfe3ec093febe85553f9697927787f05180906af91c526b", ("attachments.sql",)),
 ]
 LOCK = 670016
 
@@ -130,6 +131,8 @@ def apply(db, scripts, migrate):
                             AND indexrelid=to_regclass(idx) AND indisvalid AND indisunique)
         ) AND NOT EXISTS (
           SELECT FROM (VALUES ('tf.audit_event','permission_audit'),
+                             ('tf.attachment','file_immutable'), ('tf.attachment_link','link_immutable'),
+                             ('tf.attachment_link','link_ready'), ('tf.sales_order','sale_access'),
                              ('tf.party','party_access'), ('tf.party_account','account_guard'),
                              ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
                              ('tf.payment_match','cash_match'),
@@ -161,6 +164,10 @@ def apply(db, scripts, migrate):
           AND has_column_privilege('tf_runtime','tf.supply_category','disabled_at','UPDATE')
           AND NOT has_column_privilege('tf_runtime','tf.supply_category','name','UPDATE')
           AND NOT has_table_privilege('tf_runtime','tf.supply_category','DELETE')
+          AND NOT has_table_privilege('tf_runtime','tf.attachment','DELETE')
+          AND NOT has_column_privilege('tf_runtime','tf.attachment','storage_key','UPDATE')
+          AND NOT has_table_privilege('tf_runtime','tf.attachment_link','DELETE')
+          AND NOT has_column_privilege('tf_runtime','tf.attachment_link','attachment_id','UPDATE')
           AND NOT has_table_privilege('tf_runtime','tf.party_account','DELETE')
           AND NOT has_column_privilege('tf_runtime','tf.party_account','number_encrypted','UPDATE')
           AND NOT has_table_privilege('tf_runtime','tf.settlement','DELETE')

@@ -1,6 +1,7 @@
 import { showFieldError } from '../src/form-validation.mjs';
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
+import { attachments, savingAttachments } from './attachments.js';
 import { button, escape, ownerField, panel, required, table } from './ui.js';
 
 const kinds = { customer: '客户', supplier: '供应商', forwarder: '货代', other: '其他' };
@@ -26,7 +27,7 @@ function accountList(row) {
   const items = row.accounts.map(item => {
     const active = !row.disabled && !item.disabled;
     const action = (text, key, style = 'secondary') => button(text, key + '-account', style, item.id);
-    return `<article class="bank-row">
+    return `<div class="bank-entry"><article class="bank-row">
       <p><strong>${escape(item.holder)}</strong> · ${types[item.account_type]}
         ${item.disabled ? retired : item.is_default ? '<span class="badge active">默认</span>' : ''}</p>
       <p>${escape(item.bank_name || '—')} · <b data-tail="${item.last_four}">•••• ${item.last_four}</b></p>
@@ -34,7 +35,11 @@ function accountList(row) {
         ${active && row.reveal ? action('查看完整账号', 'reveal') : ''}
         ${active && manage ? (item.is_default ? '' : action('设为默认', 'default')) +
           action('换号', 'replace') + action('停用账户', 'disable', 'danger') : ''}
-      </div></article>`;
+      </div></article>
+      ${row.bank_files ? `<div class="row-actions">
+        ${button('银行资料', 'bank_record', 'quiet', item.id)}
+        ${button('授权书', 'mandate', 'quiet', item.id)}</div>` : ''}
+      </div>`;
   });
   return `<section class="full-width bank-list">
     <header><strong>收款账户</strong>${manage ? button('新增账户', 'add-account') : ''}</header>
@@ -53,7 +58,11 @@ function details(row) {
       ${row.disabled ? retired : row.edit ? button('编辑资料', 'edit-party', 'primary') : ''}
       ${button('刷新资料', 'reload-party')}
       ${!row.disabled && row.disable ? button('停用单位', 'disable-party', 'danger') : ''}
-    </div>${accountList(row)}`;
+    </div>
+    ${row.license_files || row.bank_files ? `<div class="row-actions full-width party-files">
+      ${row.license_files ? button('单位证照', 'party_license') : ''}
+      ${row.bank_files ? button('单位银行资料', 'bank_record') + button('单位授权书', 'mandate') : ''}
+    </div>` : ''}${accountList(row)}`;
 }
 
 export function parties({ me, api, app, dialog, showPage, modal, refresh, message }) {
@@ -151,8 +160,9 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh, messag
   }
 
   async function openParty(control, id) {
+    if (savingAttachments(dialog)) return;
     const row = await read('parties/' + id, undefined, id);
-    if (!row || !control.isConnected) return;
+    if (!row || !control.isConnected || savingAttachments(dialog)) return;
     current = row;
     modal('单位资料', details(row));
   }
@@ -247,6 +257,16 @@ export function parties({ me, api, app, dialog, showPage, modal, refresh, messag
       case 'add-party': return profile(control, 'supplier');
       case 'open-party': return openParty(control, id);
       case 'reload-party': return openParty(control, current.id);
+      case 'party_license': case 'bank_record': case 'mandate': {
+        const item = current.accounts?.find(account => account.id === id);
+        const subject = heading(current) + (item ? `<p class="full-width">
+          ${escape(item.holder)} · ${escape(item.bank_name)} · 尾号 ${item.last_four}</p>` : '');
+        return attachments({ api, dialog, modal, me, subject, title: control.textContent,
+          path: `attachments/party/${current.id}/${action}` + (item ? '/' + item.id : ''),
+          back: button('返回单位资料', 'reload-party'),
+          invalidate: () => refresh('登录状态或权限已变更', { filters: criteria(), resume: current.id }),
+        });
+      }
       case 'edit-party': return profile(control, current.kind, current);
       case 'disable-party':
         return editor('停用往来单位', heading(current) +
