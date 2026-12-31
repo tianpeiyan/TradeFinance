@@ -1,7 +1,7 @@
 """One visibility rule for the directory, workbench, source totals, files and commands."""
 import json
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from flask import abort, jsonify
 

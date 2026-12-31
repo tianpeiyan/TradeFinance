@@ -5,7 +5,10 @@ from datetime import date
 from flask import abort
 from psycopg.types.json import Jsonb
 
-from . import payment_form as form, payment_query as query, payment_risk as risk, sale_flow, storage
+from . import payment_form as form
+from . import payment_query as query
+from . import payment_risk as risk
+from . import sale_flow, storage
 from .accounts import Invalid
 from .operations import record
 from .permissions import identifier

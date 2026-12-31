@@ -9,7 +9,16 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts, attachments, parties, payments, permissions, purchases, storage, trade
+from . import (
+    accounts,
+    attachments,
+    parties,
+    payments,
+    permissions,
+    purchases,
+    storage,
+    trade,
+)
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 

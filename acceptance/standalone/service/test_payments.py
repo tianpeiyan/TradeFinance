@@ -6,7 +6,16 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from standalone import ServiceCase
-from test_accounts import APP, UnexpectedStatus, concurrent, connect, employee, file_request, image_sample, upload
+from test_accounts import (
+    APP,
+    UnexpectedStatus,
+    concurrent,
+    connect,
+    employee,
+    file_request,
+    image_sample,
+    upload,
+)
 
 
 def key():
@@ -351,7 +360,7 @@ class Payments(ServiceCase):
             self.assertEqual((second["status"], second["previous"]["id"], first["next"]["id"]),
                              ("draft", first["id"], second["id"]))
             self.assertNotEqual(second["number"], first["number"])
-            self.assertEqual([Decimal(l["amount"]) for l in second["lines"]], [1200-paid, 1800])
+            self.assertEqual([Decimal(item["amount"]) for item in second["lines"]], [1200-paid, 1800])
             self.assertEqual(second["account"]["id"], new)
             self.assertEqual(Decimal(second["risks"][0]["projected"]), 3000)
             self.do(second_path, "delete", 409)
@@ -511,7 +520,8 @@ class Payments(ServiceCase):
         current = self.attach(path, "新原件", replace=link, reason="更换原件")
         self.do(path, "edit", **self.form(line(66, sale=b["id"], id=draft["lines"][1]["id"]),
                                          line(8, sale=a["id"], id=draft["lines"][0]["id"])))
-        self.assertEqual([l["id"] for l in self.call(path)["lines"]], [l["id"] for l in draft["lines"]][::-1])
+        self.assertEqual([item["id"] for item in self.call(path)["lines"]],
+                         [item["id"] for item in draft["lines"]][::-1])
         self.staff, _, session = employee(self.owner, "history96", "finance")
         for action in ("payment.read", "payment.amount", "payment.download", "payment.handle",
                        "party.read", "payee.select", "sale.read"):

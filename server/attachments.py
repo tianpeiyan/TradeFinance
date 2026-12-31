@@ -5,8 +5,17 @@ from urllib.parse import unquote
 from flask import abort, jsonify, request, send_file
 from psycopg.types.json import Jsonb
 
-from . import accounts, parties, purchase_flow, purchases, storage, trade
-from . import payment_flow, payment_query, payment_risk
+from . import (
+    accounts,
+    parties,
+    payment_flow,
+    payment_query,
+    payment_risk,
+    purchase_flow,
+    purchases,
+    storage,
+    trade,
+)
 from .operations import create_once, record
 from .permissions import identifier
 

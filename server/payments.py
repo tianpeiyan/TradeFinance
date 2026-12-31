@@ -1,7 +1,10 @@
 """Payment application API. An idempotency receipt is never an authorization."""
 from flask import abort, jsonify, request
 
-from . import payment_flow as flow, payment_form as form, payment_query as query, payment_risk as risk
+from . import payment_flow as flow
+from . import payment_form as form
+from . import payment_query as query
+from . import payment_risk as risk
 from .operations import authorize, create_once, record
 
 CHECK = ("opinion", "preview", "confirmed", "supplement")

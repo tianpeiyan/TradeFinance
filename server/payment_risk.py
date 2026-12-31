@@ -4,7 +4,8 @@ from decimal import Decimal
 
 from flask import abort
 
-from . import payment_form, payment_query as query
+from . import payment_form
+from . import payment_query as query
 from .accounts import Invalid
 
 
@@ -96,7 +97,7 @@ def preview(db, person, row, risks):
         LEFT JOIN payment_match m ON c.id=m.share_id AND m.reversed_at IS NULL
         LEFT JOIN payment_request_line l ON l.id=m.line_id
         WHERE c.reversed_at IS NULL AND (l.request_id=%s OR c.purchase_id=ANY(%s::uuid[])) ORDER BY c.id
-    """, (row["id"], [l["purchase_id"] for l in row["lines"] if l["purchase_id"]])).fetchall()
+    """, (row["id"], [line["purchase_id"] for line in row["lines"] if line["purchase_id"]])).fetchall()
     return query.stamp(person["id"], query.snapshot(row), row["live_name"], row["disabled"], paid, risks)
 
 
