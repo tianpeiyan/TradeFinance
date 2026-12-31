@@ -9,7 +9,7 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts, attachments, parties, permissions, storage, trade
+from . import accounts, attachments, parties, permissions, purchases, storage, trade
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 
@@ -25,11 +25,16 @@ def fields(*names):
         elif key in ("categories", "items"):
             if not isinstance(value, list):
                 abort(400)
-        elif key == "is_default":
+        elif key in ("is_default", "invoice_required"):
             if type(value) is not bool:
                 abort(400)
-        elif not isinstance(value, str) or len(value) > 128 or "\0" in value:
-            abort(400)
+        else:
+            long_number = (key in ("number", "confirm") and request.endpoint in ("new_purchase", "change_purchase")
+                           or key == "query" and (request.endpoint == "list_purchases"
+                                                 or request.path == "/api/workbench/search"))
+            limit = 160 if long_number else 128
+            if not isinstance(value, str) or len(value) > limit or "\0" in value:
+                abort(400)
     return data
 
 
@@ -100,6 +105,10 @@ def application():
         if isinstance(error, psycopg.IntegrityError):
             if request.endpoint == "save_rule":
                 return jsonify(error="请核对授权方式、数据范围和所选对象"), 409
+            if request.endpoint in ("new_purchase", "change_purchase"):
+                if error.diag.constraint_name == "document_number_key":
+                    return jsonify(error="采购合同号已使用，请更换合同号"), 409
+                return jsonify(error="请核对采购状态、合同金额与关联单据"), 409
             if error.diag.constraint_name == "document_number_key":
                 return jsonify(error="订单号已使用，请更换订单号"), 409
             if error.diag.constraint_name == "party_code_key":
@@ -256,5 +265,6 @@ def application():
     permissions.register(app, signed_in)
     parties.register(app, signed_in, fields)
     trade.register(app, signed_in, fields)
+    purchases.register(app, signed_in, fields)
     attachments.register(app, signed_in, fields)
     return app

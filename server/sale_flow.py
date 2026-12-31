@@ -54,6 +54,13 @@ def details(db, person, row):
             WHERE e.document_id=%s AND permits(%s,'customer.read',p.owner_id,p.id)
             ORDER BY e.round_no DESC, e.revision
         """, (target, person["id"])).fetchall()
+    originals_and_changes(db, row)
+
+
+def originals_and_changes(db, row):
+    # Both contract types pin originals to the submission. Only group files into
+    # events that survived the caller's historical party and order scope checks.
+    target = row["id"]
     if row["contract_files"]:
         files = db.execute("""
             SELECT l.id,l.approval_id,f.original_name AS name FROM attachment_link l
@@ -76,7 +83,7 @@ def details(db, person, row):
                a.before_state->>'deposit_value' AS old_value,a.after_state->>'deposit_value' AS new_value,
                a.before_state->>'revision' AS revision
         FROM audit_event a JOIN app_user u ON u.id=a.actor_id
-        WHERE a.document_id=%s AND a.action IN ('document.renumber','contract.correct','sale.void')
+        WHERE a.document_id=%s AND a.action IN ('document.renumber','contract.correct','sale.void','purchase.void')
         ORDER BY a.occurred_at DESC
     """, (target,)).fetchall()
 
@@ -114,36 +121,53 @@ def approval(db, person, row, action, data):
                 or original != snapshot(db, row, original.get("customer_name"))):
             abort(409, "当前合同与申请版本不一致，请核对")
         basis = last["basis"]
+    decide(db, person, row, action, opinion, number, basis)
+
+
+def advance(db, sale):
+    if sale is not None:
+        db.execute("UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id=%s", (sale,))
+
+
+def decide(db, person, row, action, opinion, number, basis, *, purchase=False, exception=None):
+    target = row["id"]
     event = db.execute("""
-        INSERT INTO approval_event(document_id,round_no,revision,action,actor_id,opinion,basis)
-        VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id
-    """, (target, number, row["revision"], action, person["id"], opinion, Jsonb(basis))).fetchone()
+        INSERT INTO approval_event(document_id,round_no,revision,action,actor_id,opinion,basis,exception_reason)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+    """, (target, number, row["revision"], action, person["id"], opinion, Jsonb(basis), exception)).fetchone()
     if action == "submit":
+        # A purchase pins exactly the links verified for this round. A new
+        # submission must not pin a quarantined copy from an earlier round.
+        links = basis["links"] if purchase else None
         db.execute("""
             INSERT INTO attachment_link(attachment_id,document_id,purpose,approval_id,created_by)
             SELECT attachment_id,document_id,'approval',%s,%s FROM attachment_link
             WHERE document_id=%s AND purpose='contract' AND removed_at IS NULL
-        """, (event["id"], person["id"], target))
-    db.execute("UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id=%s", (target,))
-    record(db, person, "sale."+action, target, {"revision": row["revision"], "status": row["status"]},
+              AND (%s::uuid[] IS NULL OR id=ANY(%s::uuid[]))
+        """, (event["id"], person["id"], target, links, links))
+    advance(db, row.get("sale_id") if purchase else target)
+    record(db, person, ("purchase." if purchase else "sale.")+action, target,
+           {"revision": row["revision"], "status": row["status"]},
            {"revision": row["revision"]+1, "status": APPROVAL[action], "round": number, "event": str(event["id"])})
 
 
-def correct(db, person, row, action, data):
+def correct(db, person, row, action, data, *, purchase_dependencies=None):
+    purchase = purchase_dependencies is not None
     target, reason = row["id"], data["reason"].strip()
     if not reason:
         raise Invalid("请填写更正或作废原因")
-    args = dict(id=target, actor=person["id"], reason=reason, revision=row["revision"])
+    args = dict(id=target, actor=person["id"], reason=reason, revision=row["revision"],
+                kind="purchase" if purchase else "sale")
     if action == "void":
         if data["confirm"] != row["number"]:
-            raise Invalid("请核对并输入误录订单号")
-        blocked = dependencies(db, target)
+            raise Invalid("请核对并输入误录采购合同号" if purchase else "请核对并输入误录订单号")
+        blocked = purchase_dependencies if purchase else dependencies(db, target)
         if blocked:
             abort(409, "不能作废，仍有" + "、".join(blocked))
         db.execute("""
             INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,reason,
                                     before_state,after_state)
-            SELECT %(actor)s,gen_random_uuid(),'sale.void','sale',id,id,%(reason)s,
+            SELECT %(actor)s,gen_random_uuid(),%(kind)s::text||'.void',%(kind)s,id,id,%(reason)s,
                    jsonb_build_object('number',number,'revision',revision,'status',status),'{"status":"void"}'
             FROM document WHERE id=%(id)s
         """, args)
@@ -154,12 +178,12 @@ def correct(db, person, row, action, data):
     elif action == "renumber":
         number = data["number"].strip()
         if not number or number == row["number"]:
-            raise Invalid("请填写新的订单号")
+            raise Invalid("请填写新的采购合同号" if purchase else "请填写新的订单号")
         args["number"] = number
         db.execute("""
             INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,reason,
                                     before_state,after_state)
-            SELECT %(actor)s,gen_random_uuid(),'document.renumber','sale',id,id,%(reason)s,
+            SELECT %(actor)s,gen_random_uuid(),'document.renumber',%(kind)s,id,id,%(reason)s,
                    jsonb_build_object('number',number,'revision',revision),
                    jsonb_build_object('number',%(number)s::text) FROM document WHERE id=%(id)s
         """, args)
@@ -171,22 +195,23 @@ def correct(db, person, row, action, data):
             raise Invalid("合同金额和定金没有变化")
         args.update(amount=amount, basis=basis, value=value)
         # The existing guard checks numeric JSON, including nulls, and advances both revisions.
-        db.execute("""
+        table = "purchase_contract" if purchase else "sales_order"
+        db.execute(f"""
             INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,reason,
                                     before_state,after_state)
-            SELECT %(actor)s,gen_random_uuid(),'contract.correct','sale',id,id,%(reason)s,
+            SELECT %(actor)s,gen_random_uuid(),'contract.correct',%(kind)s,id,id,%(reason)s,
                    jsonb_build_object('revision',%(revision)s::int,'contract_amount',contract_amount,
                                       'deposit_basis',deposit_basis,'deposit_value',deposit_value),
                    jsonb_build_object('contract_amount',%(amount)s::numeric,'deposit_basis',%(basis)s::text,
                                       'deposit_value',%(value)s::numeric)
-            FROM sales_order WHERE id=%(id)s
+            FROM {table} WHERE id=%(id)s
         """, args)
-        db.execute("""
-            UPDATE sales_order SET contract_amount=%(amount)s,deposit_basis=%(basis)s,deposit_value=%(value)s
+        db.execute(f"""
+            UPDATE {table} SET contract_amount=%(amount)s,deposit_basis=%(basis)s,deposit_value=%(value)s
             WHERE id=%(id)s
         """, args)
         return
-    db.execute("UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id=%s", (target,))
+    advance(db, row.get("sale_id") if purchase else target)
 
 
 def estimate(db, person, row, data):
