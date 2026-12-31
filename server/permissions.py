@@ -47,6 +47,12 @@ def register(app, signed_in):
                 WHERE p.disabled_at IS NULL AND (%s='party' OR (%s='customer')=(p.kind='customer'))
                 ORDER BY p.code
             """, (kind, kind))
+        elif kind == "payment":
+            rows = db.execute("""
+                SELECT d.id,d.number AS label,p.payee_name AS owner
+                FROM payment_request p JOIN document d ON p.id=d.id
+                WHERE d.status<>'void' ORDER BY d.biz_date DESC,d.number
+            """)
         elif kind == "purchase":
             rows = db.execute("""
                 SELECT d.id,d.number AS label,p.supplier_name AS owner

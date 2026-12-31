@@ -37,7 +37,8 @@ export function purchases({ api, me, modal, dialog, refresh, headers, context, d
       if ([401, 403].includes(error.status)) invalidate();
     }
   }
-  if (me.role !== 'owner' && (me.access.includes('purchase.read') || me.access.includes('purchase.create'))) {
+  if (me.role !== 'owner' &&
+      ['purchase.read', 'purchase.create', 'payment.read', 'payment.create'].some(key => me.access.includes(key))) {
     window.addEventListener('focus', recheck, { signal: watch.signal });
     const timer = setInterval(() => { if (dialog.open) recheck(); }, 2000);
     watch.signal.onabort = () => clearInterval(timer);
@@ -70,9 +71,10 @@ export function purchases({ api, me, modal, dialog, refresh, headers, context, d
     };
   }
 
-  async function act(control, source) {
+  async function act(control, source, related) {
     const { action, id } = control.dataset;
-    const key = action.split('-')[0];
+    const fromPayment = action === 'related-purchase';
+    const key = fromPayment ? 'detail' : action.split('-')[0];
     if (key === 'find' || key === 'more') return findSuppliers(control, read);
     if (key === 'vendor') return quickSupplier(control, { me, api, headers, read });
     if (key === 'original') return download(control, active, 'purchase');
@@ -86,7 +88,7 @@ export function purchases({ api, me, modal, dialog, refresh, headers, context, d
       key === 'approve' ? ['approve', 'reject', 'early'].some(op => row.operations[op] === '') : row.operations[key] === '');
     const changed = key === 'approve' && shown?.revision !== String(row.revision) ||
       key === 'contract' && shown?.contract !== fileContext(row) ||
-      nested && !shown && active?.revision !== row.revision;
+      nested && !shown && !fromPayment && active?.revision !== row.revision;
     if (!allowed || changed) {
       const notice = row.operations[key] || '采购或权限已变更，请重新打开核对';
       if (key === 'submit' && row.operations.submit) throw Object.assign(new Error(notice), { status: 409 });
@@ -101,7 +103,11 @@ export function purchases({ api, me, modal, dialog, refresh, headers, context, d
         } });
     }
     if (key === 'edit') return purchaseEditor(options, control, row);
-    if (key === 'detail') return modal(titles.detail, purchaseDetail(row, key));
+    if (key === 'detail') {
+      const requests = await related(row, 'purchase');
+      if (control.isConnected && nested === dialog.open) modal(titles.detail, purchaseDetail(row, key, requests));
+      return;
+    }
     let content = subject(row);
     if (['approve', 'withdraw', 'submit'].includes(key)) content = purchaseDetail(row, key);
     if (key === 'delete') content += '<p class="full-width">删除后将从采购列表移除，保留原草稿和操作记录。</p>';

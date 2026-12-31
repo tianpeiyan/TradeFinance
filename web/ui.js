@@ -50,6 +50,13 @@ export function workspace({ title, manager, access, name, role, primary = '', co
   if (access.includes('sale.read') || access.includes('sale.create') && access.includes('customer.read')) {
     trade.push(['销售订单', 'sales', 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4']);
   }
+  const documents = [];
+  if (access.includes('purchase.read') || newPurchase(access)) {
+    documents.push(['采购管理', 'purchases', 'M3 5h3l2 10h10l3-7H7M9 19h1m7 0h1']);
+  }
+  if (access.includes('payment.read') || access.includes('payment.create')) {
+    documents.push(['付款管理', 'payments', 'M3 5h18v14H3zM3 10h18M7 15h3']);
+  }
   const shield = 'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6';
   document.title = title + ' · 外贸财务';
   const users = 'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8v-1a7 7 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a7 7 0 0 1 4 6';
@@ -57,11 +64,10 @@ export function workspace({ title, manager, access, name, role, primary = '', co
   return `<a class="skip-link" href="#main-content">跳到主要内容</a>
     <aside class="sidebar">${brand}
       <nav aria-label="模块导航">
-        ${reviewSales(access) || reviewPurchases(access)
+        ${reviewSales(access) || reviewPurchases(access) || access.includes('payment.read')
           ? group('待办', [['工作台', 'workbench', 'M3 4h18v16H3zM3 9h18M8 9v11M12 14l2 2 4-4']], title) : ''}
         ${group('销售管理', trade, title)}
-        ${access.includes('purchase.read') || newPurchase(access)
-          ? group('业务单据', [['采购管理', 'purchases', 'M3 5h3l2 10h10l3-7H7M9 19h1m7 0h1']], title) : ''}
+        ${group('业务单据', documents, title)}
         ${manager ? group('系统管理', [['人员管理', 'directory', users], ['权限管理', 'permissions', shield]], title) : ''}
         ${group('个人中心', [[title === '设置登录密码' ? title : '我的账号', 'personal', profile]], title)}
       </nav>

@@ -99,7 +99,7 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
     }
     current = key;
     const selected = direct?.scope || (personal ? 'follow' : 'deny');
-    const available = extent === 'purchase' ? (personal ? ['granted', 'all'] : ['all']) :
+    const available = ['purchase', 'payment'].includes(extent) ? (personal ? ['granted', 'all'] : ['all']) :
       records ? personal ? ['own', 'granted', 'own_granted', 'all'] : ['own', 'all'] : [extent];
     const affected = who.length ? who.map(personName).join('、') : '当前没有跟随该设置的员工';
     const modeOptions = personal ? [['follow', '跟随岗位'], ['allow', '单独允许'], ['deny', '单独禁止']] :
@@ -133,6 +133,16 @@ export function permissions({ api, app, dialog, showPage, modal, refresh }) {
       'purchase.manage': '须能下载该采购合同。草稿或已驳回时可上传、替换和解除关联。',
       'purchase.delivery': '仅按销售订单范围查询产品、数量和交期。',
       'purchase.reference': '仅限推荐有权选择的供应商。合同按单笔或全公司授权。',
+      'payment.create': '可新增付款草稿。每行须能核对来源单据。新增不自动取得查看权。',
+      'payment.read': '须能查看每行涉及的采购及销售订单。跨单申请按整单授权。',
+      'payment.amount': '仅对可查看的付款申请显示各行金额、余额和汇率。',
+      'payment.handle': '可编辑、提交、撤回及删除无引用的初次草稿。货款还须能查看采购金额。',
+      'payment.approve': '可明确批准或驳回，须核对申请金额、全部来源和原件。批准不产生支出。',
+      'payment.close': '可关闭整单余款并换户另建申请。须核对所有未付明细，重新提交审批。',
+      'payment.void': '仅可作废误录且没有有效下游的申请，保留历史。',
+      'payment.download': '可查阅申请附件和有权查看的历次原件，包括审批时的水单或说明。',
+      'payment.manage': '须同时能下载附件。可维护申请附件，审批时可附水单或说明。',
+      'payment.reveal': '须单独按笔查看完整账号。在册账户还需该单位的完整账号查看权。',
       'sale.create': '新建时须能查看所选客户。',
       'sale.edit': '仅对可查看的草稿生效。修改合同金额还需金额查看权。',
       'sale.delete': '仅可删除能查看、无引用且从未提交的草稿。',

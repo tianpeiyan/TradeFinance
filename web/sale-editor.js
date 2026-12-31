@@ -14,14 +14,14 @@ export const correction = amount + deposit;
 export const reason = `<label class="full-width">${required('原因')}<input name="reason" required maxlength="128"></label>`;
 
 // Use integer cents even in the preview. PostgreSQL computes the persisted amounts.
-function fixed(value, scale = 2) {
+export function fixed(value, scale = 2) {
   if (!/^\d+(\.\d+)?$/.test(value)) return null;
   const [whole, digits = ''] = value.split('.');
   if (digits.length > scale || whole.length > 16) return null;
   return BigInt(whole + digits.padEnd(scale, '0'));
 }
 
-function format(value) {
+export function format(value) {
   const digits = String(value < 0n ? -value : value).padStart(3, '0');
   return (value < 0n ? '−' : '') + digits.slice(0, -2) + '.' + digits.slice(-2);
 }

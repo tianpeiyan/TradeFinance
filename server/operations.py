@@ -54,8 +54,10 @@ def create_once(db, actor, action, data, create, *, secret=None):
 
 def record(db, actor, action, target, before, after):
     kind = action.split(".")[0]
+    if kind == "payment":
+        kind = "payment_request"
     db.execute("""
         INSERT INTO audit_event(actor_id,operation_id,action,entity_type,entity_id,document_id,before_state,after_state)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (actor["id"], uuid4(), action, kind, target, target if kind in ("sale", "purchase") else None,
+    """, (actor["id"], uuid4(), action, kind, target, target if kind in ("sale", "purchase", "payment_request") else None,
           Jsonb(before) if before else None, Jsonb(after)))

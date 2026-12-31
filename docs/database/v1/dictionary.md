@@ -1,15 +1,15 @@
 # 表和字段字典
 
-[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 41 张表，14 个视图
+[返回设计总览](README.md) · PostgreSQL 16 · `tf` · 44 张表，14 个视图
 
-按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 41 张表。
+按空库实际建表结果整理。字段右侧的“必填”指数据库不接受空值，默认值或计算列由数据库生成。业务上还需结合状态校验。视图只列输出口径。约束列出主键、唯一约束及外键，条件唯一索引、触发器、枚举范围和跨行规则以[版本化迁移](../../../database/migrations/)为准。环境标记 `tf_control.target` 与版本记录 `tf_release.history` 位于独立模式，不计入 44 张表。
 
 | 模块 | 对象 |
 | --- | --- |
 | 身份权限 | [app_user](#app_user) · [app_role](#app_role) · [user_role](#user_role) · [role_permission](#role_permission) · [登录与会话](#登录与会话) · [权限设置](#权限设置) |
 | 往来档案 | [party](#party) · [supply_category](#supply_category) · [supplier_category](#supplier_category) · [party_account](#party_account) |
 | 单据和审计 | [document](#document) · [document_grant](#document_grant) · [party_grant](#party_grant) · [approval_event](#approval_event) · [request_dedup](#request_dedup) · [audit_event](#audit_event) |
-| 销售、采购与申请 | [sales_order](#sales_order) · [sales_item](#sales_item) · [margin_estimate](#margin_estimate) · [purchase_contract](#purchase_contract) · [payment_request](#payment_request) · [payment_request_line](#payment_request_line) · [number_counter](#number_counter) |
+| 销售、采购与申请 | [sales_order](#sales_order) · [sales_item](#sales_item) · [margin_estimate](#margin_estimate) · [purchase_contract](#purchase_contract) · [payment_request](#payment_request) · [payment_request_line](#payment_request_line) · [request_account](#request_account) · [request_successor](#request_successor) · [request_review_file](#request_review_file) · [number_counter](#number_counter) |
 | 出运与结汇 | [shipment](#shipment) · [shipment_line](#shipment_line) · [receivable](#receivable) · [receivable_line](#receivable_line) · [receivable_source](#receivable_source) · [receivable_adjustment](#receivable_adjustment) |
 | 资金和归属 | [cash_entry](#cash_entry) · [cash_share](#cash_share) · [payment_match](#payment_match) · [receipt_writeoff](#receipt_writeoff) |
 | 结算与附件 | [settlement](#settlement) · [settlement_source](#settlement_source) · [settlement_adjustment](#settlement_adjustment) · [attachment](#attachment) · [attachment_link](#attachment_link) |
@@ -430,7 +430,9 @@
 | `closed_by` | 关闭未付余额的经办人 | `uuid` | 可空 | — |
 | `closed_at` | 关闭时间 | `timestamp with time zone` | 可空 | — |
 | `close_reason` | 关闭原因 | `required_text` | 可空 | — |
+| `number_sale_id` | 原申请号所含的销售订单，取号后固定，当前归属另查申请行 | `uuid` | 可空 | — |
 
+- `FOREIGN KEY (number_sale_id) REFERENCES sales_order(id)`
 - `FOREIGN KEY (account_id, payee_id) REFERENCES party_account(id, party_id)`
 - `FOREIGN KEY (closed_by) REFERENCES app_user(id)`
 - `FOREIGN KEY (id, kind) REFERENCES document(id, kind)`
@@ -458,6 +460,36 @@
 - `PRIMARY KEY (id)`
 - `UNIQUE (id, request_id)`
 - `UNIQUE (request_id, line_no) DEFERRABLE INITIALLY DEFERRED`
+
+## request_account
+
+手填账户独立加密。旧版本保留，申请或审批快照只引用 `id` 和脱敏摘要。
+
+| 字段 | 业务含义 | 类型 | 空值要求 |
+| --- | --- | --- | --- |
+| `id` | 本次账户版本，主键 | `uuid` | 必填 |
+| `request_id` | 关联 `payment_request.id`，参与密文认证 | `uuid` | 必填 |
+| `number_encrypted` | 随机数、密文和认证标签 | `bytea` | 必填 |
+| `key_ref` | 密钥标识 | `required_text` | 必填 |
+
+## request_successor
+
+换户前后单一对一关联，均引用 `payment_request.id`。旧单的实付和审批不变。
+
+| 字段 | 业务含义 | 类型 | 空值要求 |
+| --- | --- | --- | --- |
+| `previous_id` | 原申请，主键 | `uuid` | 必填 |
+| `next_id` | 新申请，唯一 | `uuid` | 必填 |
+
+## request_review_file
+
+审批待用件按提交版本隔离，上传人、时间及状态见 `attachment`。生效原件从 `attachment_link.approval_id` 查回。
+
+| 字段 | 业务含义 | 类型 | 空值要求 |
+| --- | --- | --- | --- |
+| `attachment_id` | 引用 `attachment.id`，主键 | `uuid` | 必填 |
+| `request_id` | 所属申请，引用 `payment_request.id` | `uuid` | 必填 |
+| `revision` | 待审批的单据版本 | `integer` | 必填 |
 
 ## number_counter
 
@@ -835,6 +867,7 @@
 | `removed_by` | 解除人 | `uuid` | 可空 | — |
 | `removed_at` | 解除时间 | `timestamp with time zone` | 可空 | — |
 | `removal_reason` | 解除原因 | `required_text` | 可空 | — |
+| `request_scope` | 付款申请附件上传时的收款方、采购及销售 ID，供复核当时来源的访问权 | `jsonb` | 可空 | — |
 
 - `FOREIGN KEY (account_id, party_id) REFERENCES party_account(id, party_id)`
 - `FOREIGN KEY (adjustment_id, document_id) REFERENCES settlement_adjustment(id, settlement_id)`

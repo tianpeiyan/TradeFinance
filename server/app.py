@@ -9,7 +9,16 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts, attachments, parties, permissions, purchases, storage, trade
+from . import (
+    accounts,
+    attachments,
+    parties,
+    payments,
+    permissions,
+    purchases,
+    storage,
+    trade,
+)
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 
@@ -22,14 +31,15 @@ def fields(*names):
         if key == "revision":
             if type(value) is not int or not 0 < value < 2**31:
                 abort(400)
-        elif key in ("categories", "items"):
+        elif key in ("categories", "items", "files"):
             if not isinstance(value, list):
                 abort(400)
-        elif key in ("is_default", "invoice_required"):
+        elif key in ("is_default", "invoice_required", "confirmed"):
             if type(value) is not bool:
                 abort(400)
         else:
-            long_number = (key in ("number", "confirm") and request.endpoint in ("new_purchase", "change_purchase")
+            long_number = (key in ("query", "confirm") and request.endpoint in ("list_payments", "change_payment")
+                           or key in ("number", "confirm") and request.endpoint in ("new_purchase", "change_purchase")
                            or key == "query" and (request.endpoint == "list_purchases"
                                                  or request.path == "/api/workbench/search"))
             limit = 160 if long_number else 128
@@ -75,6 +85,8 @@ def application():
                 request.max_content_length = app.config["FILE_LIMIT"]
             elif request.mimetype != "application/json":
                 abort(403)
+            elif request.endpoint in ("new_payment", "change_payment"):
+                request.max_content_length = 65536
             if request.content_length and request.content_length > request.max_content_length:
                 abort(413)
 
@@ -103,6 +115,8 @@ def application():
                                       503: "银行账号暂不可用，请联系管理员核对密钥配置"}
                            .get(error.code, "请核对请求内容")), error.code
         if isinstance(error, psycopg.IntegrityError):
+            if request.endpoint in ("new_payment", "change_payment"):
+                return jsonify(error="申请、账户或来源已变更，请重新核对"), 409
             if request.endpoint == "save_rule":
                 return jsonify(error="请核对授权方式、数据范围和所选对象"), 409
             if request.endpoint in ("new_purchase", "change_purchase"):
@@ -266,5 +280,6 @@ def application():
     parties.register(app, signed_in, fields)
     trade.register(app, signed_in, fields)
     purchases.register(app, signed_in, fields)
+    payments.register(app, signed_in, fields)
     attachments.register(app, signed_in, fields)
     return app

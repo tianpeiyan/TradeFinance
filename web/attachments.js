@@ -30,7 +30,7 @@ function upload(file, key, replace, reason) {
 // The dialog can be replaced while a return-to-record request is in flight.
 // Keep the guard local to the current attachment view, including queued writes.
 export function savingAttachments(dialog) {
-  return !!dialog.querySelector('[data-attachments][aria-busy="true"]');
+  return !!dialog.querySelector(':is([data-attachments],[data-review-files])[aria-busy="true"]');
 }
 
 export function unsavedAttachments(dialog) {
@@ -38,9 +38,9 @@ export function unsavedAttachments(dialog) {
     [...dialog.querySelectorAll('.file-editor input')].some(input => input.value);
 }
 
-function dropArea(replace, help) {
+function dropArea(replace, help, stage = false) {
   const idle = replace ? '选择新文件或拖到这里' : '选择文件或拖到这里';
-  const over = replace ? '松开选为替换文件，确认后生效' : '松开即可上传并自动保存';
+  const over = replace ? '松开选为替换文件，确认后生效' : stage ? '松开暂存，确认审批后归档' : '松开即可上传并自动保存';
   return `<div data-drop>
     <input type="file" ${replace ? '' : 'multiple'} accept="${extensions}" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -439,4 +439,102 @@ export function attachments({ api, dialog, modal, me, path, title, subject, back
   const reload = () => enqueue(root, refresh, warn);
   notice.querySelector('button').onclick = reload;
   reload();
+}
+
+// Approval evidence stays in the current form until that decision succeeds.
+// A staged ID never becomes an application attachment or a payment record.
+export function stageApprovalFiles(dialog, limit, send, invalidate) {
+  const root = dialog.querySelector('[data-review-files]');
+  const form = root.closest('form');
+  root.innerHTML = `<h3>审批附件（选填）</h3>
+    ${dropArea(false, `<p class="muted">可多选或粘贴截图，水单或说明仅归本次审批。</p>
+      <p class="muted">DOCX、XLSX、PDF、PNG、JPEG <span>单个文件上限 ${size(limit)}</span></p>`, true)}
+    <div data-queue aria-live="polite"></div><p class="field-error"></p>`;
+  const drop = root.querySelector('[data-drop]');
+  const input = drop.querySelector('input');
+  const queue = root.querySelector('[data-queue]');
+  const error = root.querySelector('.field-error');
+  const controller = new AbortController();
+  const observer = new MutationObserver(() => {
+    if (root.isConnected) return;
+    controller.abort();
+    observer.disconnect();
+  });
+  observer.observe(dialog, { childList: true });
+  let pending = Promise.resolve(), saving = 0;
+  function prevent(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  function add(file) {
+    const node = document.createElement('article');
+    node.dataset.upload = '';
+    node.innerHTML = `<div>${identity(file)}<p></p></div>
+      <div class="row-actions">${action('重试')}${action('移除', 'quiet')}</div>`;
+    const [retry, remove] = node.querySelectorAll('button');
+    const status = node.querySelector('p');
+    const key = crypto.randomUUID();
+    queue.append(node);
+    function failed(text) {
+      status.textContent = '暂存失败 · ' + text;
+      status.className = 'field-error';
+      retry.hidden = remove.disabled = false;
+    }
+    function submit() {
+      const invalid = check(file, limit);
+      if (invalid) return failed(invalid);
+      retry.hidden = remove.disabled = true;
+      status.className = 'muted';
+      status.textContent = '等待暂存';
+      if (++saving === 1) {
+        root.setAttribute('aria-busy', 'true');
+        window.addEventListener('beforeunload', prevent, { signal: controller.signal });
+      }
+      pending = pending.then(async () => {
+        if (!root.isConnected) return;
+        try {
+          status.textContent = '正在暂存';
+          const result = await send(file, upload(file, key));
+          if (!node.isConnected) return;
+          node.dataset.staged = result.id;
+          status.textContent = '已暂存，确认审批后归档';
+          remove.disabled = false;
+        } catch (err) {
+          if (!root.isConnected) return;
+          if ([401, 403].includes(err.status)) return invalidate();
+          failed(failure(err));
+        } finally {
+          if (--saving === 0) {
+            root.removeAttribute('aria-busy');
+            window.removeEventListener('beforeunload', prevent);
+          }
+        }
+      });
+    }
+    remove.onclick = () => node.remove();
+    retry.onclick = submit;
+    submit();
+  }
+  function accept(files) {
+    if (form.querySelector('[type=submit]').disabled) return;
+    error.textContent = files.length ? '' : '无法读取文件，请使用「选择文件」';
+    for (const file of files) add(file);
+  }
+  const receivers = fileTransfers(dialog, controller.signal);
+  receivers.set(drop, accept);
+  receivers.set(dialog, accept);
+  drop.querySelector('button').onclick = () => input.click();
+  input.onchange = () => {
+    if (input.files.length) accept(input.files);
+    input.value = '';
+  };
+  return () => {
+    const nodes = [...queue.children];
+    const incomplete = nodes.find(node => !node.dataset.staged);
+    if (incomplete) {
+      incomplete.scrollIntoView({ block: 'center' });
+      throw Object.assign(new Error(saving ? '请等待审批附件暂存完成。' : '请重试或移除失败的审批附件。'), { status: 400 });
+    }
+    return nodes.map(node => node.dataset.staged);
+  };
 }

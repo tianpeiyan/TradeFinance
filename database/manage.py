@@ -20,6 +20,7 @@ VERSIONS = [
     ("0005", "e711bb336627983d4bfe3ec093febe85553f9697927787f05180906af91c526b", ("attachments.sql",)),
     ("0006", "9bb85649ced3ef5757503e64f8709ef6b6ceb9574b433227d8016498a7eba38a", ("sales.sql",)),
     ("0007", "b393f3c7b21610c664524c49522261f415296bdd8e0908558bd14ff4b7d71e13", ("purchases.sql",)),
+    ("0008", "3cf7b053e4947b8e139ab8e55136ac9b3dc6262106aba8e457c8ee31e587ac3b", ("permissions.sql", "payments.sql")),
 ]
 LOCK = 670016
 
@@ -138,6 +139,8 @@ def apply(db, scripts, migrate):
                              ('tf.party','party_access'), ('tf.party_account','account_guard'),
                              ('tf.audit_event','identity_audit'), ('tf.document','document_body'),
                              ('tf.payment_match','cash_match'), ('tf.attachment_link','preserve_approval_file'),
+                             ('tf.payment_request','request_number_source'), ('tf.payment_request','request_lock'),
+                             ('tf.payment_request_line','request_line_lock'), ('tf.payment_request','payment_closed'),
                              ('tf.approval_event','approval_transition'), ('tf.purchase_contract','live_purchase'),
                              ('tf.purchase_contract','guard_purchase_basis'), ('tf.purchase_contract','purchase_revision'),
                              ('tf.audit_event','audit_immutable'), ('tf.approval_event','approval_immutable'),
@@ -161,10 +164,14 @@ def apply(db, scripts, migrate):
             AND relkind='r' AND has_table_privilege('tf_runtime',oid,'TRUNCATE')
         ) AND NOT EXISTS (
           SELECT FROM pg_class WHERE relnamespace='tf'::regnamespace
-            AND relname IN ('audit_event','approval_event','settlement_source','settlement_adjustment')
+            AND relname IN ('audit_event','approval_event','settlement_source','settlement_adjustment',
+                            'request_account','request_successor','request_review_file')
             AND (has_any_column_privilege('tf_runtime',oid,'UPDATE')
                  OR has_table_privilege('tf_runtime',oid,'DELETE'))
         ) AND has_table_privilege('tf_runtime','tf.supplier_category','DELETE')
+          AND has_table_privilege('tf_runtime','tf.request_account','SELECT')
+          AND has_table_privilege('tf_runtime','tf.request_successor','SELECT')
+          AND has_table_privilege('tf_runtime','tf.request_review_file','SELECT')
           AND has_column_privilege('tf_runtime','tf.supply_category','disabled_at','UPDATE')
           AND NOT has_column_privilege('tf_runtime','tf.supply_category','name','UPDATE')
           AND NOT has_table_privilege('tf_runtime','tf.supply_category','DELETE')
@@ -200,6 +207,8 @@ def apply(db, scripts, migrate):
             AND (has_any_column_privilege('tf_runtime',oid,'INSERT,UPDATE')
                  OR has_table_privilege('tf_runtime',oid,'DELETE')))
           AND has_function_privilege('tf_runtime','tf.permits(uuid,text,uuid,uuid)','EXECUTE')
+          AND has_function_privilege('tf_runtime','tf.payment_visible(uuid,uuid)','EXECUTE')
+          AND has_function_privilege('tf_runtime','tf.payment_scope_visible(uuid,jsonb)','EXECUTE')
           AND has_function_privilege('tf_runtime',
               'tf.save_permission(bytea,integer,text,uuid,text,text,uuid[])','EXECUTE')
     """).fetchone()[0]
