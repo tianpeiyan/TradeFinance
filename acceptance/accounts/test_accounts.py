@@ -1575,6 +1575,31 @@ PARTIES = (
 )
 
 
+def browser_progress(output, *, timed_out=False):
+    """Use only static test titles and timings. TAP failures can contain page data."""
+    source = (ROOT / "acceptance/accounts/browser.mjs").read_text()
+    titles = set(re.findall(r"^(?:(?:scenario|test)\(|  \['[a-z]+', )'([\u4e00-\u9fffA-Za-z0-9 ·、，]+)'", source, re.M))
+    starts = {name: int(stamp) for stamp, name in re.findall(r"^TF_BROWSER_START ([0-9]{13}) (.+)$", output, re.M)
+              if name in titles}
+    command = "python -B -u acceptance/accounts/test_accounts.py --suite browser --case"
+    results = re.findall(r"^(ok|not ok) [0-9]+ - (.+)\n  ---\n  duration_ms: ([0-9]+(?:\.[0-9]+)?)$", output, re.M)
+    lines = []
+    for status, name, duration in results:
+        starts.pop(name, None)
+        if name in titles:
+            lines.append(f"{status} · {name} · {duration} ms")
+            if status == "not ok":
+                lines.append(f"{command} '^{name}$'")
+    if timed_out:
+        lines.append(f"浏览器套件 100 秒超时，已结束 {len(results)} 项。未完成的场景仅供定位，原因待核实。")
+        for name, stamp in starts.items():
+            lines.append(f"未完成 · {name} · {max(0, round(time.time() * 1000) - stamp)} ms")
+            lines.append(f"{command} '^{name}$'")
+        if not starts:
+            lines.append("无可核对的未完成场景")
+    return "\n".join(lines)
+
+
 def browser(*, parties=False, pattern=None):
     command = ["node", "--test-reporter=tap"]
     if parties:
@@ -1590,12 +1615,16 @@ def browser(*, parties=False, pattern=None):
         for name, sample in (("doc.docx", office_sample("docx")), ("sheet.xlsx", office_sample("xlsx")),
                              ("scan.pdf", image_sample("PDF"))):
             (Path(folder) / name).write_bytes(sample)
-        result = subprocess.run([*command, "acceptance/accounts/browser.mjs"],
-                                env={**os.environ, "TF_BROWSER_FILES": folder, "NODE_OPTIONS": ""},
-                                input=password, text=True, capture_output=True, timeout=100, check=False)
+        try:
+            result = subprocess.run([*command, "acceptance/accounts/browser.mjs"],
+                                    env={**os.environ, "TF_BROWSER_FILES": folder, "NODE_OPTIONS": ""},
+                                    input=password, text=True, capture_output=True, timeout=100, check=False)
+        except subprocess.TimeoutExpired as error:
+            # TimeoutExpired.stdout is bytes even in text mode and may end mid-character.
+            partial = (error.stdout or b"").decode("utf-8", errors="replace")
+            raise AssertionError(browser_progress(partial, timed_out=True)) from None
         require(password not in result.stdout + result.stderr, "credential exposed in browser output")
-        # Never echo generated inputs from a failed locator call or an HTTP header.
-        print(re.sub(r"[A-Za-z0-9_-]{32,}", "[redacted]", result.stdout + result.stderr), flush=True)
+        print(browser_progress(result.stdout), flush=True)
         require(result.returncode == 0, "browser failed")
         counts = dict(re.findall(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$", result.stdout, re.M))
         require(int(counts["tests"]) > 0 and counts["pass"] == counts["tests"]

@@ -67,6 +67,41 @@ def specs(suites):
         yield from specs(suite.get("suites", []))
 
 
+def browser_failures(path, suites):
+    # Never copy test titles, exception text, attachments or reported paths into CI.
+    # Only positions within the selected file can identify a failure in that test.
+    lines = len(path.read_text().splitlines())
+
+    def line(value):
+        return type(value) is int and 0 < value <= lines
+
+    failures = []
+    for index, spec in enumerate(specs(suites), 1):
+        if spec["file"] != path.name:
+            continue
+        for test in spec["tests"]:
+            for result in test["results"]:
+                status = result["status"]
+                if status == "passed":
+                    continue
+                error = result.get("error") or {}
+                message = error.get("message", "")
+                category = {"skipped": "skipped", "interrupted": "interrupted"}.get(status, "failure")
+                if status == "timedOut" or re.search(r"timed out|timeout", message, re.I):
+                    category = "timeout"
+                elif "expect(" in message:
+                    category = "assertion"
+                location = error.get("location") or result.get("errorLocation") or {}
+                if location.get("file") == str(path.resolve()) and line(location.get("line")):
+                    where = f"error line {location['line']}"
+                elif line(spec.get("line")):
+                    where = f"definition line {spec['line']}"
+                else:
+                    where = "line unknown"
+                failures.append(f"{path} · case #{index} · {category} · {where}")
+    return "\n".join(failures) or f"{path} · incomplete report or run · line unknown"
+
+
 def browser(path, password):
     # Playwright counts a generator callback as passed without running its body.
     # Check syntax before loading this file, including for targeted local runs.
@@ -83,8 +118,9 @@ def browser(path, password):
         ], env={**os.environ, "TF_TEST_PASSWORD": password})
     stats = report["stats"]
     total = sum(stats[key] for key in ("expected", "skipped", "flaky", "unexpected"))
-    tf.require(status == 0 and not report["errors"] and total > 0 and stats["expected"] == total,
-               f"{stats['expected']}/{total} passed, {stats['skipped']} skipped (exit {status})")
+    if status != 0 or report["errors"] or total <= 0 or stats["expected"] != total:
+        details = browser_failures(path, report["suites"])
+        raise AssertionError(f"{stats['expected']}/{total} passed, {stats['skipped']} skipped (exit {status})\n{details}")
     count = 0
     for spec in specs(report["suites"]):
         tf.require(spec["file"] == path.name and spec["ok"], "unexpected test source or failure")
@@ -135,7 +171,7 @@ def main():
         try:
             count = run_file(check_file(name, blob))
         except Exception:
-            tf.report(f"{name} · FAILED")
+            tf.report(f"{name} · FAILED · local retry `python -IB -u scripts/run_acceptance.py {name}`")
             raise
         tf.report(f"{name} · {count}/{count} passed")
         total += count
