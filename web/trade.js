@@ -70,9 +70,9 @@ export function trade(options) {
       [sales, contracts, requests, due] = await Promise.all([
         salesVisible && (purchasesVisible || paymentsVisible ? read : api)(page + '/search', values),
         purchasesVisible && read(inbox ? 'workbench/purchases' : 'purchases/search', values),
-        paymentsVisible && (inbox ? canReviewPayments && read('workbench/payments', { ...values, status: 'pending' }) :
-          read('payments/search', values)),
-        inbox && paymentsVisible && read('workbench/payments', { ...values, status: 'due' }),
+        paymentsVisible && (inbox ? canReviewPayments && read('workbench/payment-requests', { ...values, status: 'pending' }) :
+          read('payment-requests/search', values)),
+        inbox && paymentsVisible && read('workbench/payment-requests', { ...values, status: 'due' }),
       ]);
     } catch (error) {
       if (version !== searchVersion && ![401, 403].includes(error.status)) return;

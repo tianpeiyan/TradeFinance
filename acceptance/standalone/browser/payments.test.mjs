@@ -102,13 +102,13 @@ async function open(page, number) {
 }
 
 async function create(page) {
-  const response = page.waitForResponse(r => r.url().endsWith('/api/payments') && r.request().method() === 'POST');
+  const response = page.waitForResponse(r => r.url().endsWith('/api/payment-requests') && r.request().method() === 'POST');
   await button(modal(page), '保存草稿').click();
   const saved = await response;
   expect(saved.status()).toBe(201);
   const { id } = await saved.json();
   await expect(modal(page)).toHaveAccessibleName('付款申请详情');
-  const result = await page.request.get(origin + '/api/payments/' + id);
+  const result = await page.request.get(origin + '/api/payment-requests/' + id);
   expect(result.status()).toBe(200);
   const data = await result.json();
   await expect(modal(page)).toContainText(data.number);
@@ -313,11 +313,11 @@ test('窄屏独立采购两行，申请批准后旧补关联预览失效，重�
 });
 
 async function request(f, contract, amount, status = 'draft') {
-  const { id } = await f.post('payments', { date: '2026-12-30', due_date: '', purpose: '合成货款',
+  const { id } = await f.post('payment-requests', { date: '2026-12-30', due_date: '', purpose: '合成货款',
     method: 'bank', currency: contract.currency, rate: contract.currency === 'USD' ? '7.2' : '1', notes: '',
     payee: f.vendor.id, payee_name: '', amount, account: f.personal, account_type: '', holder: '', bank_name: '',
     account_number: '', items: [{ nature: 'goods', purchase: contract.id, sale: '', amount, notes: '' }] }, 201);
-  const path = 'payments/' + id;
+  const path = 'payment-requests/' + id;
   for (const op of status === 'approved' ? ['submit', 'approve'] : status === 'pending' ? ['submit'] : []) {
     const { revision, preview } = await f.get(path);
     await f.post(path + '/' + op, { revision, preview, confirmed: true, supplement: '', opinion: '',
@@ -539,7 +539,7 @@ test('员工仅能核对有权来源，审批中撤销来源权限后迟到的�
     'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(filename), 'X-Request-Id': key(),
     'X-Payment-Context': encodeURIComponent(visible.file_context),
   });
-  const path = 'payments/' + visible.id;
+  const path = 'payment-requests/' + visible.id;
   const draft = await f.get(path);
   await f.post(path + '/submit', { revision: draft.revision, preview: draft.preview,
     confirmed: false, opinion: '请核对附件', supplement: '' });
@@ -592,4 +592,97 @@ test('员工仅能核对有权来源，审批中撤销来源权限后迟到的�
   await expect(body).not.toContainText(hidden.number);
   expect(events).toEqual([]);
   await staff.close();
+});
+
+test('最后一行货款改运费或移除时清除合同带入的收款资料，保留主动选择的收款方', async ({ page }) => {
+  const f = await fixture(page), order = await f.sale(), contract = await f.purchase(order);
+  const dialog = modal(page), payee = field(dialog, 'payee'), account = field(dialog, 'account');
+  await source(page, order.number, true);
+  await button(dialog, '申请付款').click();
+  await field(dialog, 'nature').selectOption('goods');
+  await field(dialog, 'target').selectOption(contract.id);
+  await account.selectOption(f.personal);
+  await field(dialog, 'target').selectOption(contract.id);
+  await expect(account).toHaveValue(f.personal);
+  await field(dialog, 'nature').selectOption('direct');
+  await field(dialog, 'line_amount').fill('140');
+  await field(dialog, 'purpose').fill('委托承运商运费');
+  await expect(payee).toHaveValue('');
+  await expect(account).toHaveValue('');
+  await expect(dialog.locator('[data-account-summary]')).not.toContainText('7890');
+  await button(dialog, '保存草稿').click();
+  await expect(dialog.locator('.form-error')).toBeVisible();
+
+  const addGoods = async () => {
+    await button(dialog, '添加付款明细').click();
+    const line = dialog.locator('.payment-line').last();
+    await field(line, 'nature').selectOption('goods');
+    await field(line, 'target').selectOption(contract.id);
+  };
+  await addGoods();
+  await account.selectOption(f.personal);
+  await addGoods();
+  await button(dialog, '移除').last().click();
+  await expect(account).toHaveValue(f.personal);
+  await button(dialog, '移除').click();
+  await expect(payee).toHaveValue('');
+  await expect(account).toHaveValue('');
+  await dialog.getByRole('searchbox').fill(f.vendor.code);
+  await dialog.locator('[data-choices]').selectOption(f.vendor.id);
+  await account.selectOption(f.corporate);
+  await addGoods();
+  await button(dialog, '移除').click();
+  await expect(payee).toHaveValue(f.vendor.id);
+  await expect(account).toHaveValue(f.corporate);
+  const saved = await create(page);
+  expect(saved.lines).toHaveLength(1);
+  expect(saved.lines[0].nature).toBe('direct');
+  expect(saved.lines[0].sale_id).toBe(order.id);
+  expect(saved.account.id).toBe(f.corporate);
+});
+
+test('停用原收款单位后驳回，编辑时重选在用货代并重提，第一轮仍是原单位', async ({ page }) => {
+  const f = await fixture(page), order = await f.sale();
+  const old = await f.party(code('原货代'), 'forwarder'), next = await f.party(code('新货代'), 'forwarder');
+  const dialog = modal(page);
+  await source(page, order.number, true);
+  await button(dialog, '申请付款').click();
+  await field(dialog, 'nature').selectOption('direct');
+  await field(dialog, 'line_amount').fill('60');
+  await field(dialog, 'purpose').fill('运费');
+  await field(dialog, 'method').selectOption('cash');
+  await dialog.getByRole('searchbox').fill(old.code);
+  await dialog.locator('[data-choices]').selectOption(old.id);
+  const saved = await create(page);
+  await submit(page);
+  await f.post('parties/' + old.id + '/disable', { revision: (await f.get('parties/' + old.id)).revision });
+  await review(page, saved.number, 'reject');
+  await field(dialog, 'opinion').fill('请重选在用货代');
+  await button(dialog, '确认审批').click();
+  await expect(dialog).toHaveCount(0);
+  await visit(page, '付款管理', saved.number, 'rejected');
+  const requested = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/payees/' + old.id + '/accounts')) requested.push('retired');
+  });
+  await button(row(page, saved.number), '编辑申请').click();
+  await expect(dialog.locator('[data-selected]')).toContainText('已停用');
+  await expect(field(dialog, 'payee')).toHaveValue('');
+  await expect(field(dialog, 'line_amount')).toHaveValue('60');
+  await expect(field(dialog, 'method')).toHaveValue('cash');
+  await dialog.getByRole('searchbox').fill(next.code);
+  await dialog.locator('[data-choices]').selectOption(next.id);
+  await button(dialog, '保存修改').click();
+  await expect(dialog).toHaveCount(0);
+  expect(requested).toEqual([]);
+  await open(page, saved.number);
+  await submit(page);
+  await review(page, saved.number);
+  await approve(page, saved.number);
+  await open(page, saved.number);
+  const event = i => dialog.getByRole('article').filter({ hasText: '第 ' + i + ' 轮 · 申请' });
+  await event(1).getByText('当时的申请和核对依据').click();
+  await expect(event(1)).toContainText(old.name);
+  await event(2).getByText('当时的申请和核对依据').click();
+  await expect(event(2)).toContainText(next.name);
 });

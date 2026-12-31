@@ -311,6 +311,8 @@ dialog:has([data-form$="-payment"], .payment-risk) { width: min(740px, calc(100v
 .payment-risk .details { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 8px; }
 .payment-risk dd, .payment-totals b, [data-total], [data-revealed] { font-variant-numeric: tabular-nums; }
 .payment-totals:empty { display: none; }
+.inbox-title .payment-totals { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; font-weight: 400; }
+.inbox-title .payment-totals b { margin-left: 5px; }
 .payment-totals b, [data-total], [data-revealed] { white-space: normal; overflow-wrap: anywhere; }
 [data-total] { color: var(--blue-dark); font-size: 16px; }
 [data-revealed] { display: block; }

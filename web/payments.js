@@ -22,7 +22,7 @@ export function payments(options) {
   const canRead = me.access.includes('payment.read');
 
   async function related(row, kind) {
-    const result = canRead ? await read(`${kind}s/${row.id}/payments`) : null;
+    const result = canRead ? await read(`${kind}s/${row.id}/payment-requests`) : null;
     return linkedPayments(row, kind, result, me.access);
   }
 
@@ -32,7 +32,7 @@ export function payments(options) {
     const find = data => (event ? data.events?.find(e => e.id === event)?.files : data.files)?.find(f => f.id === id);
     const path = filePath(row) + '/' + (event ? 'round/' + event : 'current') + '/' + id;
     const result = await api(path, null, { headers, download: true });
-    const current = await read('payments/' + row.id);
+    const current = await read('payment-requests/' + row.id);
     if (!control.isConnected) return;
     const file = find(current);
     if (!file || current.revision !== row.revision || result.accessVersion !== me.accessVersion) return invalidate();
@@ -58,8 +58,8 @@ export function payments(options) {
     const row = active;
     const controller = revealed = new AbortController();
     window.addEventListener('blur', conceal, { once: true, signal: controller.signal });
-    const result = await api('payments/' + row.id + '/reveal', {}, { headers });
-    const current = await read('payments/' + row.id);
+    const result = await api('payment-requests/' + row.id + '/reveal', {}, { headers });
+    const current = await read('payment-requests/' + row.id);
     if (!text.isConnected || controller.signal.aborted) return;
     if (!current.can_reveal || current.revision !== row.revision || current.account?.id !== row.account.id) return invalidate();
     text.textContent = result.number;
@@ -110,7 +110,7 @@ export function payments(options) {
 
   async function openCreated(id) {
     if (!id || !canRead || dialog.open) return;
-    const row = await read('payments/' + id);
+    const row = await read('payment-requests/' + id);
     if (!dialog.open) showDetail(row);
   }
 
@@ -124,7 +124,7 @@ export function payments(options) {
     if (['sale', 'purchase', 'add'].includes(key)) {
       return paymentEditor(editor, control, null, key === 'add' ? null : key);
     }
-    const row = await read('payments/' + id);
+    const row = await read('payment-requests/' + id);
     if (!control.isConnected || dialog.open !== nested) return;
     if (key === 'detail') return showDetail(row);
     if (key === 'back') return requestLeave(() => showDetail(row));
@@ -168,7 +168,7 @@ export function payments(options) {
     if (form.elements.confirmed) form.elements.confirmed.checked = false;
     if (form.elements.verified) form.elements.verified.checked = false;
     if (!['submit', 'approve'].includes(op) || !form.isConnected) return;
-    const row = await read('payments/' + active.id);
+    const row = await read('payment-requests/' + active.id);
     if (!form.isConnected || row.revision !== active.revision || row.review_files !== active.review_files ||
         row.preview === active.preview || row.operations[op] !== '') return;
     const { opinion, supplement } = form.elements;
@@ -208,7 +208,7 @@ export function payments(options) {
     }
     const state = context(trigger);
     try {
-      const result = await api(op === 'add' ? 'payments' : `payments/${id}/${op}`, body, { headers });
+      const result = await api(op === 'add' ? 'payment-requests' : `payment-requests/${id}/${op}`, body, { headers });
       if (['add', 'close'].includes(op) && me.role === 'owner') state.openPayment = result.id;
     } catch (error) {
       if (error.status === 413) error.message = '申请内容过长，请精简文字或拆分申请。';

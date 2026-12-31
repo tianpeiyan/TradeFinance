@@ -69,9 +69,11 @@ function summary(data) {
 
 export function paymentList(data, view) {
   const caption = view === 'pending' ? '付款审批' : view === 'due' ? '已批待付' : '付款申请';
-  const heading = view ? `<h3 class="inbox-title">${caption} · ${data.count} 笔</h3>` : '';
-  const totals = view === 'pending' ? '' : `<div class="facts payment-totals">
-    ${view ? '' : `<span>共 ${data.count} 笔</span>`}${summary(data)}
+  const remaining = view === 'due' && data.due_cny != null ?
+    `<span class="payment-totals">${summary(data)}</span>` : '';
+  const heading = view ? `<h3 class="inbox-title sale-section">${caption} · ${data.count} 笔${remaining}</h3>` : '';
+  const totals = view ? '' : `<div class="facts payment-totals">
+    <span>共 ${data.count} 笔</span>${summary(data)}
     ${data.company_expense_cny == null ? '' : `<span>公司实付（全部流水，含手续费）<b>人民币 ${escape(data.company_expense_cny)} 元</b></span>`}</div>`;
   return heading + totals + table(caption, ['申请号', '收款方 / 用途', '来源单据', '申请金额', '状态', '操作'],
     data.rows.map(row => `<tr><th scope="row">${escape(row.number)}

@@ -62,9 +62,11 @@ export function bindAccount(form, { read, invalidate }, row, close = false) {
   let choices = [];
   function toggle() {
     const selected = choices.find(a => a.id === account.value);
-    temporary.hidden = mode.value !== 'manual';
+    const missing = !close && !form.elements.payee.value && form.elements.payee_name.disabled;
+    mode.disabled = form.querySelector('[data-bank]').hidden = missing;
+    temporary.hidden = missing || mode.value !== 'manual';
     for (const input of temporary.querySelectorAll('input,select')) input.disabled = temporary.hidden;
-    account.disabled = directory.hidden = mode.value !== 'directory';
+    account.disabled = directory.hidden = missing || mode.value !== 'directory';
     summary.textContent = mode.value === 'keep' ? accountLabel(previous) :
       mode.value === 'directory' ? (selected ? accountLabel(selected) : account.options[0]?.text) : '';
     summary.hidden = !summary.textContent;
@@ -140,7 +142,11 @@ export function bindPayee(form, options, row) {
   const bank = bindAccount(form, options, row);
   let version = 0, timer, context, list = [], pages = [], cursor = '', more;
   const personal = () => !manual || manual.checked;
+  // Only a payee taken from a purchase follows that purchase. A user-picked
+  // payee can predate the first goods line and outlive the last one.
+  let carried;
   function choose(party, initial = false, changed = false) {
+    carried = undefined;
     payee.value = party?.id || '';
     selected.textContent = party ? '本单收款方 · ' + label(party) : '请从候选单位选择收款方。';
     bank(payee.value, initial, changed);
@@ -199,7 +205,7 @@ export function bindPayee(form, options, row) {
     manual.onchange = () => mode();
   }
   mode(true);
-  name.oninput = () => bank('', false, true);
+  name.oninput = () => { carried = undefined; bank('', false, true); };
   choices.onchange = () => choose(list.find(p => p.id === choices.value));
   input.oninput = () => { reset(); timer = setTimeout(() => search(), 200); };
   input.onkeydown = event => {
@@ -217,11 +223,23 @@ export function bindPayee(form, options, row) {
     context = { scene, purchase: reference };
     const registered = first && row?.payee_id ? { id: row.payee_id, code: row.payee_code, name: row.payee_name } : null;
     if (first && personal()) name.value = row?.payee_name || purchase?.current_supplier_name || '';
-    if (registered) choose(registered, true);
-    else if (!personal() && purchase?.selectable && purchase.supplier_id !== original &&
-      (!payee.value || payee.value === original)) {
+    if (carried && carried !== purchase?.supplier_id) {
+      name.value = input.value = choices.value = '';
+      choose(null, false, true);
+    }
+    if (registered && row.payee_disabled) {
+      choose(null, false, true);
+      selected.textContent = '原收款方 ' + label(registered) + ' 已停用，请重新选择。';
+    } else if (registered) {
+      choose(registered, true);
+      if (purchase?.supplier_id === registered.id) carried = registered.id;
+    } else if (!personal() && purchase?.selectable && purchase.supplier_id !== original && !payee.value) {
       choose({ id: purchase.supplier_id, name: purchase.current_supplier_name, code: purchase.supplier_code }, first);
-    } else if (first) choose(null, true);
+      carried = purchase.supplier_id;
+    } else if (first) {
+      choose(null, true);
+      if (personal() && purchase) carried = purchase.supplier_id;
+    }
     original = purchase?.supplier_id;
     first = false;
     if (changed) search();
