@@ -172,9 +172,15 @@ scenario('老板区分同名供应商、保留冲突输入、调整供货类别�
   const old = dialog.locator('article').filter({ hasText: '6677' });
   await expect(old).toContainText('已停用');
   await expect(old.getByRole('button')).toHaveCount(0);
+  const screenshots = process.env.TF_BROWSER_SCREENSHOTS;
+  if (screenshots) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: screenshots + '/accounts-1440.png' });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
   await expect(dialog.locator('article').filter({ hasText: '2222' })).toContainText('默认');
+  if (screenshots) await page.screenshot({ path: screenshots + '/accounts-390.png' });
   await button(dialog, '查看完整账号').click();
   await expect(dialog).toContainText('0000555544442222');
   await page.keyboard.press('Escape');
@@ -1022,6 +1028,7 @@ scenario('首屏迟到不能把旧游标带进新筛选，翻页时末行改名�
   assert.deepEqual(await page.locator('tbody td:first-of-type').allTextContents(), matching.map(n => 'PAGE-' + n));
   await button(page, '清除筛选').click();
   await expect(next).toBeVisible();
+  await expect(filter).toBeFocused();
   await submitAs(manager, 'parties/' + anchor.id + '/edit', {
     ...anchor.data, name: 'A0295', key: crypto.randomUUID(), revision: 1,
   });

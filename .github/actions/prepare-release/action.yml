@@ -1,0 +1,37 @@
+name: Prepare a private release test worker
+description: Use the same built release in separate PostgreSQL 16 workers
+inputs:
+  bundle:
+    required: true
+    description: Artifact name from the build job
+  checksum:
+    required: true
+    description: SHA-256 of the exact release archive
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.bundle }}
+        path: ${{ runner.temp }}/release
+    - shell: bash
+      env:
+        CHECKSUM: ${{ inputs.checksum }}
+      run: |
+        set -euo pipefail
+        [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]] || exit 1
+        echo "$CHECKSUM  $RUNNER_TEMP/release/site.tar" | sha256sum -c -
+        tar -xf "$RUNNER_TEMP/release/site.tar"
+        test -s dist/index.html
+        chmod -R a-w dist
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - shell: bash
+      run: |
+        if ! test -x /usr/lib/postgresql/16/bin/initdb; then
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+        fi
+        echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+        python -m pip install -r server/requirements.txt

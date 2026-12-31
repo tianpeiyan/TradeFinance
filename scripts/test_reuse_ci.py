@@ -32,12 +32,29 @@ class ReuseTests(unittest.TestCase):
             f"commits/{MERGE}/pulls": [self.pr],
             f"actions/runs?head_sha={HEAD}&per_page=100": dict(total_count=3, workflow_runs=self.runs),
         }
+        for number, name in enumerate(("demo-gate", "database", "acceptance-integrity"), 1):
+            self.payloads[f"actions/runs/{number}/jobs?filter=latest&per_page=100"] = dict(
+                total_count=1, jobs=[dict(name=name, status="completed", conclusion="success")])
 
     def mode(self):
         return decide(self.event, REPO, MERGE, self.payloads.__getitem__)[0]
 
     def test_matching_successful_pr(self):
         self.assertEqual(self.mode(), "reuse")
+
+    def test_required_job_must_have_run(self):
+        for run in self.runs:
+            receipt = self.payloads[f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100"]
+            job, = receipt["jobs"]
+            for status in ("skipped", "cancelled", "failure", None):
+                with self.subTest(workflow=run["name"], conclusion=status):
+                    job["conclusion"] = status
+                    self.assertEqual(self.mode(), "full")
+            job["conclusion"] = "success"
+            receipt["jobs"] = []
+            receipt["total_count"] = 0
+            self.assertEqual(self.mode(), "full")
+            receipt.update(jobs=[job], total_count=1)
 
     def test_fallbacks(self):
         for item, field, values in [
