@@ -37,7 +37,7 @@ export function trade(options) {
   const canRead = me.access.includes('sale.read');
   const canCreate = !inbox && me.access.includes('sale.create') && me.access.includes('customer.read');
   const headers = { 'X-TradeFinance-Access': me.accessVersion };
-  let filters, searchVersion = 0;
+  let filters, listedFilters, searchVersion = 0;
   let listedOwners = new Map();
   let active;
 
@@ -48,17 +48,22 @@ export function trade(options) {
   async function search(values) {
     const version = ++searchVersion;
     const container = app.querySelector('[data-list]');
-    container.innerHTML = '<div class="empty" role="status">正在查询…</div>';
+    if (values.query !== listedFilters?.query || values.status !== listedFilters?.status) {
+      listedFilters = undefined;
+      container.innerHTML = '<div class="empty" role="status">正在查询…</div>';
+    }
     let result;
     try {
       result = await api(page + '/search', values);
     } catch (error) {
       if (version !== searchVersion && ![401, 403].includes(error.status)) return;
+      listedFilters = undefined;
       container.innerHTML = '<div class="empty">查询失败，请重新查询。</div>';
       throw error;
     }
     if (result.accessVersion !== me.accessVersion) return refresh('权限已变更', context());
     if (version !== searchVersion) return;
+    listedFilters = values;
     listedOwners = new Map(result.rows.map(row => [row.id, row.owner_id]));
     container.innerHTML = saleList(result, inbox);
     markScrollableTables(container);
@@ -118,6 +123,8 @@ export function trade(options) {
     if (action === 'original') return download(control);
     const key = action.split('-')[0];
     const nested = dialog.contains(control);
+    // A same-filter refresh must not detach the opener while we recheck this order.
+    if (!nested) searchVersion++;
     const row = await api('sales/' + id);
     if (!control.isConnected || dialog.open !== nested) return;
     const blocked = key === 'contract' ? !row.contract_files : key !== 'detail' && row.operations[key] !== '';
