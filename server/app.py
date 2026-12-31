@@ -9,7 +9,7 @@ import psycopg
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from . import accounts, parties, permissions, trade
+from . import accounts, attachments, parties, permissions, storage, trade
 
 BUILD = Path(__file__).resolve().parents[1] / "dist"
 
@@ -55,16 +55,23 @@ def application():
         raise accounts.manage.Refused("请先运行 npm run build")
     cookie = "__Host-tf_session" if secure else "tf_session"
     app = Flask(__name__, static_folder=None)
-    app.config.update(MAX_CONTENT_LENGTH=8192, TRUSTED_HOSTS=[parsed.hostname])
+    app.config.update(MAX_CONTENT_LENGTH=8192, FILE_LIMIT=storage.size_limit(), TRUSTED_HOSTS=[parsed.hostname])
 
     @app.before_request
     def require_origin():
         if request.headers.get("Host") != parsed.netloc or request.query_string:
             abort(400)
-        if request.method == "POST" and (request.headers.get("Origin") != origin
-                                         or request.headers.get("X-TradeFinance") != "1"
-                                         or request.mimetype != "application/json"):
-            abort(403)
+        if request.method == "POST":
+            if request.headers.get("Origin") != origin or request.headers.get("X-TradeFinance") != "1":
+                abort(403)
+            if request.endpoint == "upload_file":
+                if request.content_type != "application/octet-stream" or "Content-Encoding" in request.headers:
+                    abort(403)
+                request.max_content_length = app.config["FILE_LIMIT"]
+            elif request.mimetype != "application/json":
+                abort(403)
+            if request.content_length and request.content_length > request.max_content_length:
+                abort(413)
 
     @app.after_request
     def headers(response):
@@ -81,11 +88,14 @@ def application():
 
     @app.errorhandler(Exception)
     def failure(error):
+        if isinstance(error, storage.Unavailable):
+            return jsonify(error=str(error)), 503
         if isinstance(error, accounts.Invalid):
             return jsonify(error=str(error)), 400
         if isinstance(error, HTTPException):
             return jsonify(error={401: "请重新登录", 403: "无权执行此操作", 404: "未找到记录",
-                                      409: error.description, 503: "银行账号暂不可用，请联系管理员核对密钥配置"}
+                                      409: error.description, 413: "请求内容过大",
+                                      503: "银行账号暂不可用，请联系管理员核对密钥配置"}
                            .get(error.code, "请核对请求内容")), error.code
         if isinstance(error, psycopg.IntegrityError):
             if request.endpoint == "save_rule":
@@ -131,12 +141,15 @@ def application():
                     if manager and (person["role"] != "owner" or person["must_change"]):
                         abort(403)
                     revision = person.pop("access_revision")
+                    version = accounts.digest(f"{person['id']}:{revision}").hex()
+                    if request.headers.get("X-TradeFinance-Access", version) != version:
+                        abort(403)
                     response = handler(db, key, person, **kwargs)
                     if reading:
                         # Same lock and transaction as the authorized read. This is
                         # a view invalidation hint, never input to authorization.
                         response = app.make_response(response)
-                        response.headers["X-TradeFinance-Access"] = accounts.digest(f"{person['id']}:{revision}").hex()
+                        response.headers["X-TradeFinance-Access"] = version
                     return response
             return verified
         return decorate
@@ -241,4 +254,5 @@ def application():
     permissions.register(app, signed_in)
     parties.register(app, signed_in, fields)
     trade.register(app, signed_in, fields)
+    attachments.register(app, signed_in, fields)
     return app

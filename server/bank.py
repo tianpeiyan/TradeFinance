@@ -10,6 +10,7 @@ from uuid import uuid4
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import abort, jsonify
+from werkzeug.exceptions import ServiceUnavailable
 
 from .accounts import Invalid
 from .operations import create_once, record
@@ -122,3 +123,22 @@ def change(db, person, party, account, action, fields):
     payload = {**data, "party": str(target), "account": str(account) if account else None}
     digest_key = hmac.digest(key, b"bank.request.v1", "sha256") if key else None
     return jsonify(id=create_once(db, person, operation, payload, save, secret=digest_key)), 201 if inserting else 200
+
+
+def verify(db):
+    """Offline restore check. Authenticate each stored account without returning its number."""
+    rows = db.execute("SELECT id,party_id,key_ref,number_encrypted FROM party_account").fetchall()
+    if not rows:
+        return
+    try:
+        key, ref = key_material()
+        cipher = AESGCM(key)
+        for row in rows:
+            if row["key_ref"] != ref:
+                raise Invalid("银行账号密钥与备份不符")
+            sealed = row["number_encrypted"]
+            cipher.decrypt(sealed[:12], sealed[12:], row["party_id"].bytes + row["id"].bytes)
+    except ServiceUnavailable:
+        raise Invalid("请核对银行账号密钥文件及权限") from None
+    except (InvalidTag, ValueError):
+        raise Invalid("银行账号密钥或密文与备份不符") from None

@@ -1,0 +1,187 @@
+"""One command stores and links one authorized original. No independent file-ID endpoint."""
+from contextlib import ExitStack
+from urllib.parse import unquote
+
+from flask import abort, jsonify, request, send_file
+
+from . import accounts, parties, storage, trade
+from .operations import create_once, record
+from .permissions import identifier
+
+BASE = "/api/attachments/<kind>/<uuid:target>/<purpose>"
+ACCOUNT = BASE + "/<uuid:account>"
+
+
+def authorize(db, person, kind, target, purpose, account=None, *, writing=False):
+    if kind == "sale" and purpose == "contract" and account is None:
+        row = trade.find_sale(db, person, target, lock=writing)
+        if not row["contract_files"]:
+            abort(403)
+        action = "contract.manage"
+        active = db.execute("SELECT FROM approval_event WHERE document_id=%s", (target,)).fetchone() is None
+    elif kind == "party" and purpose in ("party_license", "bank_record", "mandate"):
+        row = parties.find(db, person, target, lock=writing)
+        active = not row["disabled"]
+        if purpose == "party_license":
+            if account or not row["license_files"]:
+                abort(403)
+            action = "license.manage"
+        else:
+            if not row["bank_files"]:
+                abort(403)
+            action = "bank_file.manage"
+            if account:
+                bank = db.execute("""
+                    SELECT disabled_at FROM party_account WHERE party_id=%s AND id=%s
+                """, (target, account)).fetchone()
+                if not bank:
+                    abort(403)
+                active = active and bank["disabled_at"] is None
+    else:
+        abort(404)
+    allowed = db.execute("SELECT permits(%s,%s,%s,%s) AS allowed",
+                         (person["id"], action, row["owner_id"], target)).fetchone()["allowed"]
+    if writing:
+        if not allowed:
+            abort(403)
+        if not active:
+            abort(409, "单位、账户或草稿状态已变更，请重新核对")
+    return active and allowed
+
+
+# Every read and retirement matches the complete relation, never just the UUID of a file.
+MATCH = """
+    l.party_id IS NOT DISTINCT FROM %(party)s::uuid AND l.document_id IS NOT DISTINCT FROM %(sale)s::uuid
+    AND l.account_id IS NOT DISTINCT FROM %(account)s::uuid AND l.purpose=%(purpose)s
+"""
+
+
+def scope(kind, target, purpose, account=None):
+    return {"party": None, "sale": None, kind: str(target), "purpose": purpose,
+            "account": str(account) if account else None}
+
+
+def explanation(value):
+    if not value.strip() or len(value) > 128 or not value.isprintable():
+        raise accounts.Invalid("请填写 1 至 128 字的操作原因")
+    return value.strip()
+
+
+def retire(db, actor, where, link, reason):
+    if not db.execute("""
+        UPDATE attachment_link l SET removed_at=clock_timestamp(),removed_by=%(actor)s,removal_reason=%(reason)s
+        WHERE """ + MATCH + """ AND l.id=%(link)s AND l.removed_at IS NULL RETURNING l.id
+    """, dict(where, actor=actor, link=link, reason=reason)).fetchone():
+        abort(409, "原关联已变更，本次操作未生效，请核对最新版本")
+
+
+def advance(db, where):
+    if where["sale"]:
+        db.execute("UPDATE sales_order SET finance_revision=finance_revision+1 WHERE id=%s", (where["sale"],))
+        db.execute("UPDATE document SET revision=revision+1 WHERE id=%s", (where["sale"],))
+
+
+def decoded(header):
+    try:
+        return unquote(request.headers[header], errors="strict")
+    except (KeyError, UnicodeError):
+        abort(400)
+
+
+def register(app, signed_in, fields):
+    @app.get(BASE)
+    @app.get(ACCOUNT)
+    @signed_in(business=True)
+    def list_files(db, key, person, **params):
+        manage = authorize(db, person, **params)
+        rows = db.execute("""
+            SELECT l.id,f.original_name AS name,f.byte_size AS size,f.mime_type AS mime,f.sha256_hex AS sha256,
+                   u.display_name AS actor,l.created_at,l.removed_at,r.display_name AS removed_by,l.removal_reason AS reason
+            FROM attachment_link l JOIN attachment f ON f.id=l.attachment_id
+            JOIN app_user u ON u.id=l.created_by LEFT JOIN app_user r ON r.id=l.removed_by
+            WHERE """ + MATCH + """ AND f.state='ready' ORDER BY l.created_at,l.id
+        """, scope(**params)).fetchall()
+        return jsonify(limit=app.config["FILE_LIMIT"], manage=manage, rows=rows)
+
+    @app.get(BASE + "/<any(current,history):view>/<uuid:link>")
+    @app.get(ACCOUNT + "/<any(current,history):view>/<uuid:link>")
+    @signed_in(business=True)
+    def download_file(db, key, person, view, link, **params):
+        authorize(db, person, **params)
+        where = scope(**params)
+        row = db.execute("""
+            SELECT f.storage_key,f.byte_size,f.sha256_hex,f.original_name FROM attachment_link l
+            JOIN attachment f ON f.id=l.attachment_id
+            WHERE """ + MATCH + """ AND l.id=%(id)s AND f.state='ready'
+            AND (l.removed_at IS NOT NULL)=%(history)s
+        """, dict(where, id=link, history=view == "history")).fetchone()
+        if not row:
+            abort(404)
+        stream = storage.original(row)
+        try:
+            record(db, person, "attachment.download", link, None, dict(where, view=view))
+            response = send_file(stream, mimetype="application/octet-stream", as_attachment=True,
+                                 download_name=row["original_name"], conditional=False, etag=False)
+            response.content_length = row["byte_size"]
+            return response
+        except BaseException:
+            stream.close()
+            raise
+
+    @app.post(BASE + "/upload")
+    @app.post(ACCOUNT + "/upload")
+    @signed_in(business=True)
+    def upload_file(db, key, person, **params):
+        authorize(db, person, **params, writing=True)
+        where = scope(**params)
+        replace = request.headers.get("X-Replace-Id")
+        reason = None
+        if replace is not None:
+            replace = str(identifier(replace))
+            reason = explanation(decoded("X-Reason"))
+        elif "X-Reason" in request.headers:
+            abort(400)
+        token = str(identifier(request.headers.get("X-Request-Id")))
+        actor = person["id"]
+        with ExitStack() as pending:
+            temp, file = pending.enter_context(
+                storage.staged(decoded("X-File-Name"), request.stream, request.content_length))
+
+            def bind():
+                if replace:
+                    retire(db, actor, where, replace, reason)
+                # Keep cleanup armed until the idempotency result is written too.
+                storage_key = pending.enter_context(storage.publish(temp))
+                item = db.execute("""
+                    INSERT INTO attachment(storage_key,original_name,mime_type,byte_size,sha256_hex,created_by,state)
+                    VALUES(%(storage)s,%(name)s,%(mime)s,%(size)s,%(sha256)s,%(actor)s,'ready') RETURNING id
+                """, dict(file, storage=storage_key, actor=actor)).fetchone()["id"]
+                link = db.execute("""
+                    INSERT INTO attachment_link(attachment_id,document_id,party_id,purpose,account_id,created_by)
+                    VALUES(%(item)s,%(sale)s,%(party)s,%(purpose)s,%(account)s,%(actor)s) RETURNING id
+                """, dict(where, item=item, actor=actor)).fetchone()["id"]
+                advance(db, where)
+                record(db, person, "attachment.replace" if replace else "attachment.add", link,
+                       {"link": replace} if replace else None, where)
+                return link
+
+            data = dict(where, **file, key=token, replace=replace, reason=reason)
+            return jsonify(id=create_once(db, person, "attachment.upload", data, bind)), 201
+
+    @app.post(BASE + "/<uuid:link>/remove")
+    @app.post(ACCOUNT + "/<uuid:link>/remove")
+    @signed_in(business=True)
+    def remove_file(db, key, person, link, **params):
+        authorize(db, person, **params, writing=True)
+        where = scope(**params)
+        data = fields("key", "reason")
+        reason = explanation(data["reason"])
+
+        def remove():
+            retire(db, person["id"], where, link, reason)
+            advance(db, where)
+            record(db, person, "attachment.remove", link, where, {"removed": True})
+            return link
+
+        payload = dict(data, **where, link=str(link))
+        return jsonify(id=create_once(db, person, "attachment.remove", payload, remove))

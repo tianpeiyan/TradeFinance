@@ -5,6 +5,7 @@ import { refreshFieldError, showFieldError, validateForm } from '../src/form-val
 import { markScrollableTables } from '../src/table-layout.mjs';
 import { captureContext, restoreContext } from '../src/ui-context.mjs';
 import { playMotion } from '../src/ui-motion.mjs';
+import { savingAttachments, unsavedAttachments } from './attachments.js';
 import { parties } from './parties.js';
 import { permissions } from './permissions.js';
 import { trade } from './trade.js';
@@ -22,16 +23,24 @@ let people = [];
 let trigger;
 let area;
 let noticeTimer;
+let interrupted = false;
 
-async function api(path, data) {
+async function api(path, data, { headers, download } = {}) {
+  const upload = data instanceof File;
   const response = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET', cache: 'no-store',
-    headers: data ? { 'Content-Type': 'application/json', 'X-TradeFinance': '1' } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    headers: data ? { ...headers, 'X-TradeFinance': '1',
+      'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : headers,
+    body: upload ? data : data ? JSON.stringify(data) : undefined,
   });
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  if (!response.ok) {
+    const fallback = response.status === 413 ? '文件超过服务上限' : '请求失败，请重试';
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(error?.error || fallback), { status: response.status });
+  }
   const accessVersion = response.headers.get('X-TradeFinance-Access');
+  if (download) return { blob: await response.blob(), accessVersion };
+  const result = await response.json();
   if (accessVersion && !Array.isArray(result)) result.accessVersion = accessVersion;
   return result;
 }
@@ -170,7 +179,58 @@ function rows(form) {
   return filtered.length;
 }
 
-function close() {
+const initialValues = new WeakMap();
+const values = form => JSON.stringify([...new FormData(form)]);
+
+function businessModal(...args) {
+  modal(...args);
+  const form = dialog.querySelector('form');
+  // Editors prefill dates, owners, amounts and checkboxes immediately after opening.
+  if (form.dataset.form) queueMicrotask(() => initialValues.set(form, values(form)));
+}
+
+function requestLeave(leave) {
+  if (savingAttachments(dialog) || dialog.querySelector('[role=alertdialog]')) return;
+  const form = dialog.querySelector('form');
+  if (initialValues.has(form)) {
+    if (form.querySelector('[type=submit]:disabled')) return message('正在保存，请稍后再关闭', true);
+    if (initialValues.get(form) === values(form)) return leave();
+  } else if (!unsavedAttachments(dialog)) return leave();
+
+  // Keep the original form mounted. A forced session refresh removes both dialogs.
+  const prompt = document.createElement('dialog');
+  prompt.setAttribute('role', 'alertdialog');
+  prompt.setAttribute('aria-labelledby', 'discard-title');
+  prompt.className = 'discard';
+  prompt.innerHTML = `<h2 id="discard-title">放弃未保存的修改？</h2>
+    <div class="dialog-actions">
+      <button type="button" class="button primary" autofocus>继续编辑</button>
+      <button type="button" class="button danger">放弃修改</button>
+    </div>`;
+  const [keep, discard] = prompt.querySelectorAll('button');
+  function dismiss() {
+    prompt.close();
+    prompt.remove();
+  }
+  prompt.oncancel = event => {
+    event.preventDefault();
+    dismiss();
+  };
+  keep.onclick = dismiss;
+  discard.onclick = () => {
+    dismiss();
+    leave();
+  };
+  dialog.append(prompt);
+  prompt.showModal();
+}
+
+function close({ reset = false } = {}) {
+  if (savingAttachments(dialog)) {
+    if (!reset) return;
+    // Never keep a queue or its filenames alive across a session/access refresh.
+    interrupted = true;
+  }
   dialog.close();
   dialog.replaceChildren();
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -184,7 +244,7 @@ function clear() {
   people = [];
   area = undefined;
   trigger = undefined;
-  close();
+  close({ reset: true });
   app.replaceChildren();
   markScrollableTables(app);
 }
@@ -205,7 +265,8 @@ async function load(note = '', { profile, previous, page, state } = {}) {
       };
       const refresh = (note, next) => load(note, { page, state: { ...next, user: account.id } });
       const module = { permissions, customers: parties, sales: trade }[page];
-      area = module({ me, api: current, app, dialog, showPage, modal, refresh, message, page });
+      area = module({ me, api: current, app, dialog, showPage, refresh, message, page, requestLeave,
+        modal: page === 'permissions' ? modal : businessModal });
       await area.show(state?.user === account.id ? state : {});
       if (version === generation) message(note);
       return;
@@ -224,6 +285,17 @@ async function load(note = '', { profile, previous, page, state } = {}) {
     login();
     if (err.status === 401) message(note);
     else message('暂时无法读取账号，请重新登录。', true);
+  } finally {
+    if (interrupted && version === generation) {
+      interrupted = false;
+      // A resumed party may have a long account list. Show this warning first.
+      if (dialog.open) {
+        const alert = dialog.querySelector('.form-error');
+        alert.classList.add('full-width');
+        dialog.querySelector('.form-grid').prepend(alert);
+      }
+      message('附件保存已中断，请重新打开原记录核对保存结果。', true);
+    }
   }
 }
 
@@ -270,7 +342,6 @@ async function act(control) {
       control.setAttribute('aria-label', control.textContent + input.labels[0].querySelector('.field-name').textContent);
       break;
     }
-    case 'close': close(); break;
     case 'clear-filters':
       control.form.reset();
       rows(control.form);
@@ -365,6 +436,7 @@ async function run(control, task) {
 
 document.addEventListener('click', event => {
   const control = event.target.closest('button[data-action]');
+  if (control?.dataset.action === 'close') return requestLeave(close);
   if (control) run(control, () => act(control));
 });
 document.addEventListener('submit', event => {
@@ -372,7 +444,12 @@ document.addEventListener('submit', event => {
   run(event.submitter, () => save(event.target));
 });
 document.addEventListener('input', event => refreshFieldError(event.target));
-dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+dialog.addEventListener('cancel', event => {
+  // A native file picker also emits a bubbling cancel on its input.
+  if (event.target !== dialog) return;
+  event.preventDefault();
+  requestLeave(close);
+});
 window.addEventListener('pagehide', clear);
 window.addEventListener('pageshow', () => load());
 channel.onmessage = () => load();
